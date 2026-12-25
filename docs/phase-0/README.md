@@ -6,7 +6,7 @@
 
 1. [01 · 总体架构与依赖规则](01-architecture.md)：先看架构原则如何变成结构、程序集边界和并发/派发边界。
 2. [02 · 核心数据契约与外部端口](02-domain-contracts.md)：类型、字段、接口与契约级不变量。
-3. [03 · 状态机与判定规则](03-state-machines.md)：State Core 判定表、行动 18 条合法转换、验证四分类与硬守卫。
+3. [03 · 状态机与判定规则](03-state-machines.md)：State Core 判定表、行动 19 条合法转换、验证四分类与硬守卫。
 4. [04 · 持久化、恢复、调度与重放](04-persistence-recovery-replay.md)：事务、SQLite、崩溃窗口、恢复顺序、Replay 隔离。
 5. [05 · 自动化测试方案](05-test-strategy.md)：Fake 12 场景、属性/并发/故障/崩溃/架构测试与追踪矩阵。
 6. [06 · 架构决策、风险与待确认事项](06-risks-decisions.md)：ADR、残余风险、已知限制、Q1–Q7。

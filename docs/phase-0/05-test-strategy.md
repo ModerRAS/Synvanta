@@ -64,8 +64,8 @@
 
 ### 5.1 转换矩阵测试
 
-- 参数化测试遍历全部 11×11 状态对：只有 [03 · 状态机](03-state-machines.md#32-合法转换表) 的 18 条边允许；所有终态出边、跳过验证、`INDETERMINATE` 自动转 `FAILED` 等全部拒绝且不写任何变化。
-- 对每条合法边分别测每个守卫的通过/不通过版本：槽位不属于本行动、基础 revision 过期、投影不一致、模式非 Normal、截止未到/已到、回执类型错误、硬守卫不满足、`attempt_count=1`。
+- 参数化测试遍历全部 11×11 状态对：只有 [03 · 状态机](03-state-machines.md#32-合法转换表) 的 19 条边允许；所有终态出边、跳过验证、`INDETERMINATE` 自动转 `FAILED` 等全部拒绝且不写任何变化。
+- 对每条合法边分别测每个守卫的通过/不通过版本：槽位不属于本行动、基础 revision 过期、投影不一致、模式非 Normal、截止未到/已到、回执类型错误、硬守卫不满足、`attempt_count=1`、验证器缺失、恢复发现遗留态（T12/T19）；`DISPATCHED → INDETERMINATE` 无论来自超时、异常还是恢复均保留槽位，T19 不得把遗留验证当作成功/失败。
 - 属性测试 `P-ActionStateMachine`：从 `PROPOSED` 起随机生成命令序列，检查 (a) 任意时刻至多一个非终态行动；(b) 槽位持有者与唯一非终态行动一致；(c) 终态不再变化；(d) `DISPATCHED` 次数 ≤ 1；(e) `FinalStatus` 仅在四个已解决终态出现且与当前状态一致。
 - 崩溃插入：在每类转换的提交前/后强制中断，重开后按恢复规则检查。
 
@@ -82,7 +82,8 @@
 | --- | --- |
 | `Confirmed` + 观察到预期状态 + 权威因果证明 + 无未解释意外变化 | `CONFIRMED`，保存 `VerificationRecord`，释放槽位 |
 | `Confirmed` 但因果为 `Unproven/NotAssessed` | 硬守卫降级 `INDETERMINATE`，记 `VerificationContractViolation`，不释放槽位 |
-| `Confirmed` 但还有未解释意外路径，或当前投影不一致 | 不确认；`INDETERMINATE` |
+| `Confirmed` 但有未解释意外路径 | 不确认；忽略违约结论并降级 `INDETERMINATE`，记 `VerificationContractViolation`，槽位不释放；后续证据仍可按 T18 重验 |
+| 截止时投影不一致或验证器未注册，无法启动验证 | 不确认也不失败；按 T12 进入 `INDETERMINATE`；投影恢复一致且有新证据时按 T18 重验 |
 | `ExpectedStateObserved` + `Unproven`（对应“相关变化但无法证明因果”） | `INDETERMINATE` |
 | `ObservedEffects=Unknown` + `Indeterminate` | `INDETERMINATE` |
 | `NeedMoreEvidence` 且截止未到 | 保存本轮记录，回 `AWAITING_OBSERVATION`，槽位保留 |
@@ -107,6 +108,9 @@
 
 - 注入点覆盖 `TX-Observation` 的每条写入之后（观察 blob、投影、审计、Outbox、检查点）抛错/触发 `RAISE(ABORT)`，最终连接检查：五类表要么全部反映该事务，要么全部没有；随后合法观察仍可提交且不出现隔离/槽位漂移。
 - 注入审计插入失败、Outbox 插入失败、槽位获取失败、行动终态释放槽位失败，验证各自整个事务回滚。
+- 回执原子性：在 `TX-DispatchReceipt` 的 `dispatch_receipts`、行动转换、各条 `inbound_observations`、审计写入之后注入失败，断言全部回滚、行动仍为 `DISPATCHED`，无孤立回执/半批 Inbox；重开后恢复按 T9 处理且不调用执行器。
+- Inbox 只经 Pipeline 生效：回执提交后、Inbox 消费前，断言投影不因响应观察改变；消费同一 `InboundObservationId` 两次只产生一条 `observations`、一个 `ingest_sequence`、一次状态应用/审计，第二次幂等返回原观察。
+- Inbox 消费事务故障：在新建观察/更新投影/标记已消费/写审计之间注入失败，断言观察、投影、消费标记与审计全部回滚且 Inbox 项仍待消费；恢复重试后恰好应用一次。Normalizer 明确拒绝/抛出 `NormalizationException` 时，则已提交 `InvalidNormalization` 观察并标记消费，不得无限重试。
 - 重新打开同一真实 SQLite 文件后读取，确认已提交数据与 WAL 持久化；验证外键和 `CHECK`（重复槽位持有者、第二个非终态行动、`attempt_count=2`、非法终态）被数据库拒绝。
 - 故障恢复测试使用真实写串行队列，而不是绕过 `IUnitOfWork` 直写仓储；否则不能证明业务事务边界。
 
@@ -193,7 +197,7 @@ Phase 5 运行模拟循环（目标至少 10,000 次“观察/准入尝试/完�
 
 | 要求/不变量 | 主要测试 |
 | --- | --- |
-| 外部观察只经 Observation Pipeline | 架构：Core 不引用 Adapter；动作回执测试断言响应观察走 `IObservationIngress`；原始载荷可读回 |
+| 外部观察只经 Observation Pipeline | 架构：Core 不引用 Adapter；动作回执的响应观察仅持久化 Inbox，断言由 `ObservationPipeline.IngestInboundAsync` 消费后才改投影；原始载荷可读回 |
 | 增量原子提交 | `P-AtomicDelta`、`P-AbsoluteDominates`、事务故障注入 |
 | 绝对值优先、不重复应用 | `P-AbsoluteDominates`、场景 8、混合批次用例 |
 | 未知基准 DELTA 不应用 | `P-DeltaBaseRequired`、场景 3/9；位置缺失/迟到旧 DELTA |
@@ -201,7 +205,7 @@ Phase 5 运行模拟循环（目标至少 10,000 次“观察/准入尝试/完�
 | 投影与 RemotePosition 同事务 | `P-PositionAtomic`、`state_projections` 单行更新/回滚测试 |
 | 本地 revision 不冒充远端版本 | 属性：不同 `RemotePosition` + revision 独立；无位置场景测试 |
 | 行动严格串行 | 转换属性、并发准入、槽位唯一约束、场景完整闭环 |
-| 未完成验证的行动阻止下一个 | 槽位忙在 `DISPATCHED/AWAITING/VERIFYING/INDETERMINATE` 各状态分别测试 |
+| 未完成验证的行动阻止下一个 | 槽位忙在 `DISPATCHED/AWAITING_OBSERVATION/INDETERMINATE` 分别做集成测试；`PROPOSED/VALIDATING/ACCEPTED/VERIFYING` 用转换纯函数属性测试断言其占槽且禁止后续准入，并覆盖恢复留下的 `VERIFYING` 经 T19 收敛 |
 | 发送成功≠成功 | DISPATCHED/AWAITING 不确认；跳过验证的转换非法；场景 4 |
 | 结果必须验证、四类区分 | 第 5.3 节完整表 + 硬守卫测试 |
 | 超时/丢响应不盲目重发 | 场景 6/10；执行器调用计数 ≤1；`INDETERMINATE` 出边测试 |

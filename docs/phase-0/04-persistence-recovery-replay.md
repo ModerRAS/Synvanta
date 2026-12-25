@@ -34,6 +34,7 @@
 | `schema_migrations` | `version PK, applied_at, checksum` | 迁移只能前进 |
 | `observations` | `observation_id PK, ingest_sequence UNIQUE, inbound_id UNIQUE NULL, source, request_id, action_id, received_at, protocol_version, remote_position_json, raw_blob, raw_sha256, normalizer_id, normalizer_version, schema_json, normalized_json, normalized_missing, status, conflict_json` | 原始载荷与标准化结果不可变；`ingest_sequence` 用 `AUTOINCREMENT` 并在事务内取得，提交顺序即序号顺序；禁止 UPDATE 业务列/触发式只读保护；`inbound_id` 保证回执投递幂等 |
 | `inbound_observations` | `inbound_id PK, action_id, stored_at, source, request_id, protocol_version, remote_position_json, raw_blob, raw_sha256, consumed_observation_id NULL, consumed_at NULL` | 持久化 Inbox：回执响应与行动转换同事务写入；只有 Observation Pipeline 可标记消费，消费后在 `observations` 留下不可变记录 |
+| `dispatch_receipts` | `dispatch_receipt_id PK, action_id UNIQUE FK, kind, reason_code, recorded_at` | 只追加、不 UPDATE/DELETE；`action_id UNIQUE` + `actions` 的 `dispatch_attempt_count <= 1` 保证每次派发最多一个持久化回执 |
 | `state_projections` | `scope_id PK CHECK(scope_id='default'), revision, remote_position_json, last_snapshot_id, last_observation_id, consistency, game_state_json, derived_state_json, schema_id, schema_version, projection_sha256, updated_at` | 单行；所有投影字段一次 UPDATE；`revision` 条件更新；`CHECK(consistency IN ...)` |
 | `state_checkpoints` | `checkpoint_id PK, revision, through_ingest_sequence, projection_json, content_sha256, created_at, reason` | 只追加；内容带哈希；`(revision, through_ingest_sequence)` 索引 |
 | `decisions` | `decision_id PK, proposal_json, based_on_observation_id, based_on_revision, policy_id, policy_version, deterministic_seed, trigger_json, prior_feedback_json, input_sha256, outcome, reasons_json, decided_at, action_id NULL UNIQUE` | 接受和拒绝均保留；不 UPDATE 内容，仅可追加后续引用（如 Action 结果通过 action 查询） |
@@ -62,10 +63,9 @@
 | `TX-DecisionRejected` | `Decision(Rejected)` + 审计 | 无外部动作 |
 | `TX-AdmitDispatch` | `Decision(Accepted)` + `Action(PROPOSED)` + 槽位占用 + 转换记录 `PROPOSED→VALIDATING→ACCEPTED→DISPATCHED` + 基线/截止时间 + `DispatchIntent` + 审计 + Outbox | 提交后由 `ActionDispatcher` 调用 `IActionExecutor` 一次 |
 | `TX-ActionRejected` | `Decision(Accepted)`（若门禁已过）+ `Action` 创建与 `VALIDATING→REJECTED` + 槽位获取后立即释放（或门禁前拒绝不建 Action）+ 审计 | 无 |
-| `TX-DispatchReceipt` | 回执对应的行动转换（`AWAITING_OBSERVATION`/`FAILED`/`INDETERMINATE`）+ 回执摘要审计 + 回执附带的全部原始观察原样写入 `inbound_observations` + 消费 Outbox | Inbox 消费器逐条调用 `ObservationPipeline.IngestInboundAsync`；每个 Pipeline 事务插入 `observations(inbound_id UNIQUE)`、标记 Inbox 已消费、应用投影、写审计 |
-| `TX-Verification` | `VerificationRecord` + 证据关联 + 行动转换 + 终态槽位释放（仅已解决终态）+ 审计 + Outbox | 无外部动作 |
-| `TX-Verification`（观察提交后） | 由验证协调器在观察提交后开启：保存证据关联与 `VERIFYING` 转换；若已可结论，同一事务再写验证记录与下一状态。绝不把纯验证结果提前写进观察事务；本轮验证失败则整体回滚、下次重新评估 | 无 |
-| `TX-RecoveryAction` | 恢复阶段对未完成行动的 `INDETERMINATE`/`CANCELLED` 转换、恢复审计、检查点（若需要） | 无 |
+| `TX-DispatchReceipt` | 回执对应的行动转换（T8/T9/T10）+ 若执行器实际返回了 `DispatchReceipt`，写 `DispatchReceiptRecord`（T8/T9/T10；抛异常/取消且无回执时 T9 不伪造回执）+ 回执摘要审计 + 回执附带的全部原始观察原样写入 `inbound_observations`（同一批次、同一 `action_id`）+ 消费 Outbox | 提交后 Inbox 消费器逐条调用 `ObservationPipeline.IngestInboundAsync`；每个 Pipeline 事务插入 `observations(inbound_id UNIQUE)`、标记 Inbox 已消费、应用投影、写审计 |
+| `TX-Verification` | 由验证协调器在观察提交后开启单个事务：证据关联（`action_evidence`）+ 行动转换至 `VERIFYING`（T11/T18）+ 纯同步验证 + `VerificationRecord` + 结论转换（T13–T17，含终态槽位释放）+ 审计/Outbox。绝不把验证结果提前写进观察事务；本轮任何失败/异常整体回滚，行动保持进入前状态，下次重新评估 | 无外部动作；幂等重复唤醒直接跳过 |
+| `TX-RecoveryAction` | 恢复阶段对未完成行动的 `INDETERMINATE`（T9/T12/T19）或派发前 `CANCELLED`（T2/T5/T7）转换、恢复审计、检查点（若需要） | 无；**禁止**调用执行器 |
 | `TX-ScheduleClaim` | 占用 occurrence、推进 `NextDueAt`/`Armed`、审计、Outbox `DecisionRefreshRequested` | 后续请求快照/等待新观察 |
 | `TX-Checkpoint` | 追加检查点 + 审计（可选同一事务顺带） | 无 |
 
@@ -80,11 +80,13 @@
 | 准入事务提交前任意时刻 | 无行动/槽位/决策（整事务回滚） | 无未完成行动 | 否：执行器尚未被调用 |
 | 意图提交后，调用执行器前 | `DISPATCHED`，槽位被持有，`attempt_count=1` | 标 `INDETERMINATE`；只读快照 + 验证；不重发 | 否 |
 | 请求已到远端并生效，但进程在记录回执前崩溃 | `DISPATCHED`，槽位被持有 | `INDETERMINATE`；快照对账；验证器可凭权威证据 `CONFIRMED` | 否 |
-| 回执 `Accepted` 已写库（含 Inbox），之后崩溃 | `AWAITING_OBSERVATION` + 待消费 Inbox | 恢复 T12/T16 路径先 `INDETERMINATE`；Inbox 仍经 Pipeline 消费；再用快照验证 | 否 |
-| 验证/取消事务提交前崩溃 | 仍为非终态（多半 `VERIFYING`/`INDETERMINATE`） | 保持槽位；快照 + 重新验证 | 否 |
+| 回执 `Accepted` 已写库（含 `dispatch_receipts` 与 Inbox），之后崩溃 | `AWAITING_OBSERVATION` + 待消费 Inbox | 恢复先按 T12 转 `INDETERMINATE`；Inbox 仍逐条经 Pipeline 消费（不丢原始载荷）；再用新快照按 T18 验证 | 否 |
+| 单事务验证/取消在提交前崩溃 | 仍为非终态（`AWAITING_OBSERVATION`/`INDETERMINATE`；若扩展为分步提交留下 `VERIFYING`，R2 按 T19 收敛） | 保持槽位；R3 新快照后 R5 重新验证 | 否 |
 | 终态事务已提交 | `CONFIRMED/FAILED/CANCELLED`，`holder=null` | 不重复处理；已解决终态不可离开 | 不适用 |
 
 **最多一次自动发送**由此保证；**恰好一次执行**不被声称，因为远端可能执行后未留下任何可读取证据，此时行动保持 `INDETERMINATE` 并永久挡住后续行动，直到获得可验证证据。
+
+**回执与 Inbox 原子性**：执行器返回后，`DispatchReceiptRecord`、对应的 T8/T9/T10 转换、回执内全部原始观察写入 `inbound_observations`、审计在同一 `TX-DispatchReceipt` 提交；抛出超时/取消/异常而无回执时，只提交对应的 T9 转换与异常摘要审计，不伪造回执或 Inbox 项。不存在“状态已更新但响应载荷只留在内存”或“Inbox 只写一半”的提交。该事务失败时整项回滚、行动仍为 `DISPATCHED`（已落盘意图），恢复按 T9 处理；进程若在回执写入前崩溃同理。Inbox 消费不反向修改回执事实。
 
 ## 5. Recovery Manager 启动恢复
 
@@ -112,14 +114,14 @@ flowchart TD
 **R2 未完成行动**：在写事务中找出所有 `final_status IS NULL` 行动与槽位持有者。
 
 - 若发现多于一个未解决行动、槽位与行动不一致或 `dispatch_attempt_count > 1`：判定持久层不变量损坏，**拒绝就绪**，写 `RecoveryInvariantViolation` 审计并要求人工处理；不自动修槽/释放，以免重复写。
-- `DISPATCHED`：T9 → `INDETERMINATE`；`AWAITING_OBSERVATION`/`VERIFYING`：对应转换为 `INDETERMINATE`；已是 `INDETERMINATE` 则只记阶段发现。**均保留槽位**。
+- `DISPATCHED`：T9 → `INDETERMINATE`；`AWAITING_OBSERVATION`：T12 → `INDETERMINATE`；`VERIFYING`：T19 → `INDETERMINATE`；已是 `INDETERMINATE` 则只记阶段发现。**均保留槽位**；不把尚未完成的验证当成功或失败。
 - `PROPOSED`/`VALIDATING`/`ACCEPTED`：意图从未提交，执行器不可能被调用；按 T2/T5/T7 → `CANCELLED`，释放槽位。
 
-**R3 排空 Inbox 并强制最新快照**：禁用策略/派发/调度；先按 `inbound_id`/入库顺序把 `inbound_observations` 中未消费项全部经 `ObservationPipeline.IngestInboundAsync` 消费（已消费项只校验关联观察存在），再通过注入的 `IObservationSource.FetchSnapshotAsync`（只读能力）请求完整快照，原始信封进入正常 `ObservationPipeline.IngestAsync`，必须被 State Core 接受为 `FullSnapshot`、结果 `Consistent`。消费 Inbox 的崩溃发生在 Pipeline 事务提交前则该项仍待消费；提交后重试按 `inbound_id` 幂等返回原观察。Adapter 不可用、超时、快照标准化失败或被隔离时保持 `Recovering`，按有界退避重试并报告健康降级，不开始派发。若启动时投影已经是 `Consistent`，仍必须成功完成一次新的完整快照，不能拿上次遗留投影跳过恢复。
+**R3 排空 Inbox 并强制最新快照**：禁用策略/派发/调度；先按 `inbound_id`/入库顺序把 `inbound_observations` 中未消费项全部经 `ObservationPipeline.IngestInboundAsync` 消费（已消费项只校验 `consumed_observation_id` 关联观察存在，不重复应用）；恢复模式暂停验证器，消费只更新投影/证据，不产生 `CONFIRMED`/`FAILED` 结论，再通过注入的 `IObservationSource.FetchSnapshotAsync`（只读能力）请求完整快照，原始信封进入正常 `ObservationPipeline.IngestAsync`，必须被 State Core 接受为 `FullSnapshot`、结果 `Consistent`。单项 Pipeline 消费在一个事务内插入 `observations(inbound_id UNIQUE)`、标记 Inbox 已消费、应用投影并写审计：若在提交前崩溃/写失败，该项仍待消费且旧投影不变；若提交后崩溃，重试按 `inbound_id` 检测到已消费并返回原 `Observation`，不再新建/再次应用。只有正常完成并消费了 Inbox 项（或正常记录为 `InvalidNormalization`/`Quarantined` 的已提交观察）才视为该项完成；数据库/事务故障使其保持待消费并重试，不能跳过。Adapter 不可用、超时、快照标准化失败或被隔离时保持 `Recovering`，按有界退避重试并报告健康降级，不开始派发。若启动时投影已经是 `Consistent`，仍必须成功完成一次新的完整快照，不能拿上次遗留投影跳过恢复。
 
 **R4 对账**：把快照应用前可信投影、检查点与快照后投影的差异写入 `RecoveryReconciliationRecorded` 审计（记录哪些路径变化，不把它们当失败）。必要时写入恢复检查点。快照是新的权威基线；旧观察日志仍在，供重放。
 
-**R5 未完成行动验证**：对每个因 R2 保留的未解决行动，把新快照观察及所有已有相关观察交给验证协调器（纯验证器 + 硬守卫），路径一律经 `VERIFYING`：
+**R5 未完成行动验证**（仅在 R3/R4 的最新快照已提交且 `Consistent` 后）：对每个因 R2 保留的未解决行动，把新快照观察及所有已有相关观察（含 R3 消费/隔离的 Inbox 观察）交给验证协调器（纯验证器 + 硬守卫），路径一律经 `VERIFYING`：
 
 - 快照/权威回执足以证明预期效果且因果成立 → `CONFIRMED`，释放槽位；
 - 证明从未执行且现在不可能执行（例如适配器可证明启动期间根本没有发出该请求的会话状态，或远端权威回执明确拒绝）→ `FAILED` 或经验证的非执行取消；
@@ -137,7 +139,7 @@ flowchart TD
 | --- | --- |
 | `IObservationSource.FetchSnapshotAsync/PullChangesAsync` 经 Pipeline 入库 | 允许 |
 | State Core 应用快照/隔离冲突 | 允许 |
-| 验证未完成行动 | 允许（只读+写运营验证结果） |
+| 验证未完成行动 | 仅允许在 R3/R4 最新快照提交后的 R5（纯验证 + 写运营验证结果）；R2 的归并与 R3 的 Inbox 消费不调用验证器 |
 | Strategy 评估 | 禁止 |
 | Decision 准入 / Action 派发 | 禁止 |
 | Scheduler 触发 | 禁止；仅恢复元数据 |

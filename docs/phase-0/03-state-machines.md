@@ -95,16 +95,16 @@ stateDiagram-v2
     Accepted --> Dispatched: 写意图+行动槽位原子提交，随后单次调用
     Accepted --> Cancelled: 派发前取消（无外部写）
     Dispatched --> AwaitingObservation: 回执 Accepted
-    Dispatched --> Indeterminate: 回执 Ambiguous/异常/超时/恢复发现
+    Dispatched --> Indeterminate: 回执 Ambiguous/异常/超时/恢复发现遗留
     Dispatched --> Failed: 回执 NotExecuted（证明未执行且不会再执行）
-    AwaitingObservation --> Verifying: 相关新观察到达或截止时间到达
-    AwaitingObservation --> Indeterminate: 截止时间到达且无法评估/证据不足
+    AwaitingObservation --> Verifying: 相关新观察/截止到达且验证器可用、投影一致
+    AwaitingObservation --> Indeterminate: 截止到达但无法启动验证/恢复发现遗留
     Verifying --> Confirmed: 硬守卫满足的成功验证
     Verifying --> Failed: 失败证明成立
     Verifying --> AwaitingObservation: NeedMoreEvidence 且未到截止
     Verifying --> Cancelled: 已核实 NonExecutionProof 且人工取消
-    Verifying --> Indeterminate: 无法确认/因果未证/证据冲突/截止
-    Indeterminate --> Verifying: 新相关证据或恢复对账重新验证
+    Verifying --> Indeterminate: 无法确认/因果未证/证据冲突/截止/恢复发现遗留
+    Indeterminate --> Verifying: 新证据或恢复对账，且验证器可用、投影一致
 ```
 
 `Confirmed`、`Failed`、`Rejected`、`Cancelled` 是**已解决终态**，没有出边，不持有槽位。`Indeterminate` 是**未解决保留态**：没有自动出边，永远持有槽位，直到新证据把它送回 `Verifying`。所有边都必须由转换函数检查，不允许调用方直接赋值 `Status`。
@@ -118,21 +118,24 @@ stateDiagram-v2
 | T3 | `VALIDATING → ACCEPTED` | 所有前置条件评估为 `Satisfied`；模式允许；投影仍 `Consistent`；`BasedOnProjectionRevision` 与 `LastObservationId` 仍等于当前；槽位由本行动持有 | 转换记录；保存捕获的 `ActionBaseline` 与 `VerificationDeadline` |
 | T4 | `VALIDATING → REJECTED` | 任一前置条件 `Unsatisfied/Unknown`、目录/参数不合法、模式不允许、基础过期或投影不一致 | `FinalStatus=REJECTED`；释放槽位；原因码 |
 | T5 | `VALIDATING → CANCELLED` | 派发前取消/停止 | `FinalStatus=CANCELLED`；释放槽位 |
-| T6 | `ACCEPTED → DISPATCHED` | 仍在 `Normal` 模式；槽位仍由本行动持有；基础 revision/observation 未变、前置条件仍满足；`DispatchAttemptCount=0`；持久化 `DispatchIntent` 与请求哈希；**先提交此转换** | `DispatchTime=now`；`DispatchAttemptCount=1`；日志事件 `ActionDispatchedIntent` |
+| T6 | `ACCEPTED → DISPATCHED` | 仍在 `Normal` 模式；槽位仍由本行动持有；基础 revision/observation 未变、前置条件仍满足；`DispatchAttemptCount=0`；持久化 `DispatchIntent` 与请求哈希；**先提交此转换** | `DispatchTime=now`；`DispatchAttemptCount=1`；审计事件 `ActionDispatchedIntent` |
 | T7 | `ACCEPTED → CANCELLED` | 未调用执行器；基础过期/模式切换/停止/人工取消 | `FinalStatus=CANCELLED`；释放槽位 |
-| T8 | `DISPATCHED → AWAITING_OBSERVATION` | 执行器返回 `DispatchReceiptKind.Accepted`；回执与响应观察写入持久化 Inbox 同一事务，响应随后只经 Pipeline 消费 | 转换记录；Inbox 项 + 消费 Outbox；回执观察不能直接改状态 |
-| T9 | `DISPATCHED → INDETERMINATE` | 回执 `Ambiguous`；抛出超时/取消/任何传输异常；或启动恢复发现停在此状态 | 转换记录；`FinalStatus=null`；**保留槽位** |
-| T10 | `DISPATCHED → FAILED` | 回执 `NotExecuted`：适配器明确证明请求未生效且之后不可能生效 | `FinalStatus=FAILED`；释放槽位 |
-| T11 | `AWAITING_OBSERVATION → VERIFYING` | 收到相关观察（`IsRelevant`）或验证截止时间到达 | 转换记录；汇集相关证据引用；调用验证器 |
-| T12 | `AWAITING_OBSERVATION → INDETERMINATE` | 截止时间到达且没有任何可评估证据/状态不可信导致无法评估 | 保留槽位；安排后续证据唤醒 |
+| T8 | `DISPATCHED → AWAITING_OBSERVATION` | 执行器返回 `DispatchReceiptKind.Accepted`；同一事务写 `DispatchReceiptRecord` + 响应观察入持久化 Inbox + 本转换；响应随后只经 Pipeline 消费 | 转换记录；`DispatchReceiptRecord` + Inbox 项 + 消费 Outbox；回执观察不能直接改状态 |
+| T9 | `DISPATCHED → INDETERMINATE` | 回执 `Ambiguous`（同一事务写 `DispatchReceiptRecord`）；抛出超时/取消/任何传输异常（无回执记录）；或启动恢复发现停在此状态 | 有回执时写 `DispatchReceiptRecord`；转换记录；`FinalStatus=null`；**保留槽位** |
+| T10 | `DISPATCHED → FAILED` | 回执 `NotExecuted`：适配器明确证明请求未生效且之后不可能生效；同一事务写 `DispatchReceiptRecord` | `FinalStatus=FAILED`；释放槽位；不重试 |
+| T11 | `AWAITING_OBSERVATION → VERIFYING` | 收到相关观察（`IsRelevant`）或验证截止时间到达；行动类型已注册验证器且当前投影为 `Consistent` | 转换记录；汇集相关证据引用；在同一写事务内调用验证器并按 T13–T17 落结论 |
+| T12 | `AWAITING_OBSERVATION → INDETERMINATE` | 启动恢复发现遗留 `AWAITING_OBSERVATION`；或截止到达但无法启动验证（无注册验证器/投影不一致） | 保留槽位；后续证据/恢复快照到达后按 T18 处理 |
 | T13 | `VERIFYING → CONFIRMED` | 验证器返回 `Confirmed`；硬守卫：`ObservedEffects=ExpectedStateObserved` 且 `Causality ∈ {ProvenByAuthoritativeLink, ProvenByExplicitExclusion}`；无未解释的意外变化；投影为 `Consistent` | 保存 `VerificationRecord`；`FinalStatus=CONFIRMED`；释放槽位 |
-| T14 | `VERIFYING → FAILED` | 验证器返回 `Failed` 并提供失败证明（如权威拒绝回执、无效果且不可能再发生）；结果已保存 | 保存 `VerificationRecord`；`FinalStatus=FAILED`；释放槽位 |
+| T14 | `VERIFYING → FAILED` | 验证器返回 `Failed` 并提供失败证明（如权威拒绝回执、无效果且不可能再发生）；不满足 T17 的显式取消 + `NonExecution` 证明组合 | 保存 `VerificationRecord`；`FinalStatus=FAILED`；释放槽位 |
 | T15 | `VERIFYING → AWAITING_OBSERVATION` | 验证器返回 `NeedMoreEvidence` 且 `now < VerificationDeadline`；等待期间继续轮询 | 保存本轮 `VerificationRecord`；保留槽位 |
-| T16 | `VERIFYING → INDETERMINATE` | 验证器返回 `Indeterminate`；或返回 `Confirmed` 但不满足硬守卫（降级并记违约审计）；或 `NeedMoreEvidence` 但截止已到；或当前投影不一致无法判断 | 保存本轮 `VerificationRecord`（若有）；保留槽位 |
-| T17 | `VERIFYING → CANCELLED` | 验证器给出并保存 `NonExecutionProof`，同时存在操作员/运行时显式取消请求；非执行证明与证据被记录 | `FinalStatus=CANCELLED`；释放槽位 |
-| T18 | `INDETERMINATE → VERIFYING` | 新的相关观察（含迟到回执/恢复快照证据）到达，或恢复对账/操作员请求重新验证 | 转换记录；**不**再次调用执行器 |
+| T16 | `VERIFYING → INDETERMINATE` | 验证器返回 `Indeterminate`；或返回 `Confirmed` 但不满足硬守卫（降级并记违约审计）；或 `NeedMoreEvidence` 但截止已到 | 保存本轮 `VerificationRecord`（若有）；保留槽位 |
+| T17 | `VERIFYING → CANCELLED` | 验证器给出并保存 `NonExecutionProof` 且存在操作员/运行时显式取消请求（与 T14 同时满足时优先 T17）；非执行证明与证据被记录 | `FinalStatus=CANCELLED`；释放槽位 |
+| T18 | `INDETERMINATE → VERIFYING` | 新的相关观察（含迟到回执/恢复快照证据）到达，或恢复对账/操作员请求重新验证；行动类型已注册验证器且投影为 `Consistent` | 转换记录；**不**再次调用执行器；按 T13–T17 得出或保持结论 |
+| T19 | `VERIFYING → INDETERMINATE` | 启动恢复发现遗留 `VERIFYING`（如扩展为分步/异步验证时持久化了该态）；本轮评估未提交，不得假设成功或失败 | 保留槽位；既有证据与尝试记录不清除；后续按 T18 重新验证 |
 
 **非法转换（示例，测试必须逐一断言拒绝）**：任何终态出边；跳过验证直接 `→ CONFIRMED`；`DISPATCHED → ACCEPTED/PROPOSED`；`INDETERMINATE → FAILED/REJECTED/CANCELLED/AWAITING_OBSERVATION`；`AWAITING_OBSERVATION → CONFIRMED/FAILED`；`DISPATCHED → CANCELLED`；`ACCEPTED → REJECTED/FAILED`；同一行动第二次 `ACCEPTED → DISPATCHED`。
+
+**验证事务性**：正常实现中 T11/T18 的“进入 `VERIFYING` → 纯验证 → T13–T17 结论”在一个写事务内完成；验证器抛错/写库失败整体回滚，行动保持原状态，不会留下半评估的 `VERIFYING`。T19 是对未来异步/分步验证或恢复发现遗留态的保守兜底；任何已持久化的 `VERIFYING` 在重启后只能变 `INDETERMINATE`。
 
 ### 3.3 槽位与串行
 
@@ -144,6 +147,8 @@ stateDiagram-v2
 
 ### 3.4 派发回执映射
 
+`NotExecuted` 是执行器对**未生效且之后不可能生效**的派发前拒绝证明（请求未执行，不是行动执行结果）；它按 T10 直接进入 `FAILED`，不产生验证器结论。任何已经执行、可能已执行或结果未知的请求，都只能经观察 + `VERIFYING` 得出 `CONFIRMED/FAILED/INDETERMINATE`，不存在从回执 `Accepted/Ambiguous` 直接成功或失败的路径。
+
 ```mermaid
 flowchart LR
     A[ActionDispatcher<br/>读取 DISPATCHED 且已提交意图] --> B{调用 IActionExecutor 一次}
@@ -154,8 +159,8 @@ flowchart LR
     E --> F[继续轮询 + 新证据 → VERIFYING]
 ```
 
-- 回执中的 `ResponseObservations` 只交给 `IObservationIngress`；不得在 ActionRuntime 中解析业务字段。
-- 回执事务把 `ResponseObservations` 原样写入 `inbound_observations`（持久化 Inbox）并提交状态转换；随后 Inbox 消费器调用 `IObservationPipeline.IngestInboundAsync`，在 Pipeline 事务里新建观察、标记 Inbox 已消费并应用状态。崩溃后未消费 Inbox 重新投递；同一 `InboundObservationId` 唯一约束保证不重复新建观察。
+- 回执中的 `ResponseObservations` 不在 ActionRuntime 中解析或直接应用；它们与回执事实在同一事务原样写入 `inbound_observations`（持久化 Inbox）并提交状态转换。
+- 提交后 Inbox 消费器调用 `IObservationPipeline.IngestInboundAsync`，在 Pipeline 事务里新建观察（`inbound_id` 唯一）、标记 Inbox 已消费并交给 State Core 应用。崩溃后未消费 Inbox 重新投递，已消费重试幂等返回原观察，不重复新建或应用；回执写库失败时行动仍为 `DISPATCHED`。
 - 若回执已返回但写库失败/进程崩溃：状态仍是 `DISPATCHED`，下次恢复按 T9 进入 `INDETERMINATE`，唯一正确性依靠后续完整快照/验证。
 - `OperationCanceledException` 只有在调用前就能证明未发送时才算“取消”；调用一旦发生，默认 `Ambiguous → INDETERMINATE`。
 - Adapter 可选择实现远端幂等能力，但框架不假设、不利用它自动重发。
@@ -163,7 +168,7 @@ flowchart LR
 ### 3.5 超时与截止
 
 - `VerificationDeadline` 在 `ACCEPTED` 时由 `IClock + ActionTypeDefinition.VerificationTimeout` 设定，写入行动记录。
-- 到达截止：`AWAITING_OBSERVATION → VERIFYING`；验证器看到 `DeadlineReached=true`。结果只能是 `Confirmed/Failed`（有充分证据）或 `Indeterminate`；`NeedMoreEvidence` 被映射为 `Indeterminate`。**截止绝不直接映射 `FAILED`**。
+- 到达截止且验证器已注册、投影一致：`AWAITING_OBSERVATION → VERIFYING`（T11）；验证器看到 `DeadlineReached=true`，即便没有新证据也必须评估一次。结果只能是 `Confirmed/Failed`（有充分证据）或 `Indeterminate`；`NeedMoreEvidence` 被映射为 `Indeterminate`（T16）。若截止时无法启动验证（验证器缺失/投影不一致）则按 T12 进入 `INDETERMINATE`。**截止绝不直接映射 `FAILED`**。
 - 截止后到达的新观察仍可把 `INDETERMINATE` 送回 `VERIFYING`；这不会发新请求。
 
 ### 3.6 状态转换命令的形状
@@ -196,7 +201,8 @@ flowchart TD
 
 - 行动在 `DISPATCHED` 之后，所有通过 Observation Pipeline 提交的观察都会通知 `VerificationCoordinator`。
 - 协调器只对当前未解决行动调用注册的 `IActionVerifier.IsRelevant(action, observation, current)`；相关观察 ID 追加到 `ActionRecord.VerificationObservationIds`（幂等、按 `IngestSequence` 排序），原始载荷永不复制/改写。
-- 若 `IsRelevant` 为真，按 T11 进入 `VERIFYING`（若当前 `AWAITING_OBSERVATION`/`INDETERMINATE`）并调用 `Evaluate`。一次评估的证据是截至该时点的全部相关观察引用 + 当前投影 + 行动基线与预期效果。
+- 恢复模式（`Recovering`）暂停正常验证；Inbox 消费只应用投影/保留证据，待 R3/R4 最新快照提交后的 R5 再统一验证，不允许用旧投影先宣告结果。
+- 若 `IsRelevant` 为真，在正常模式下按 T11（`AWAITING_OBSERVATION → VERIFYING`）或 T18（`INDETERMINATE → VERIFYING`）进入验证并调用 `Evaluate`；进入前要求投影 `Consistent` 且验证器已注册，否则保持等待，截止时按 T12/T16 收敛。一次评估的证据是截至该时点的全部相关观察引用 + 当前投影 + 行动基线与预期效果。
 - `VERIFYING` 中不会并发执行同一行动的下一次验证；写串行队列保证同一行动转换有确定顺序。
 
 ### 5.2 结果映射与硬守卫
@@ -206,10 +212,10 @@ flowchart TD
 | `Confirmed` | 同时 `ExpectedStateObserved`、`Causality` 为两类证明之一、无未解释意外变化、投影一致 | `CONFIRMED`（T13） | 其他情况硬守卫降级 `INDETERMINATE`（T16）并记 `VerificationContractViolation` |
 | `Failed` | 失败证明非空（原因码 + 证据引用）；无需 `ObservedEffects=NotObserved` 才能失败（已执行但被远端拒绝也属失败证明） | `FAILED`（T14） | 无证明的“失败”视为 `Indeterminate` |
 | `NeedMoreEvidence` | 截止未到且投影一致 | `AWAITING_OBSERVATION`（T15） | 不释放槽位；等待新观察/截止 |
-| `NeedMoreEvidence` | 截止已到或投影不一致 | `INDETERMINATE`（T16） | 不是失败 |
+| `NeedMoreEvidence` | 截止已到（投影不一致时按 T12，不进入本表） | `INDETERMINATE`（T16） | 不是失败 |
 | `Indeterminate` | 任意 | `INDETERMINATE`（T16） | 保留证据与槽位 |
 
-`NonExecutionProof` 是 `VerificationResult` 的可选结构化证明（`ProofKind=NonExecution` + 证据引用），只用于 T17 的 `CANCELLED`；没有它不能取消已派发行动。
+`VerificationResult.Proofs` 中的 `NonExecution` 证明（附证据引用）是 T17 的必需条件，同时必须存在显式取消请求；没有它不能把已派发行动取消为无效果。若验证器返回 `Failed` 且证明类型是 `NonExecution` 并有取消请求，优先走 T17 `CANCELLED`；否则走 T14 `FAILED`。没有 `Proofs` 的 `Failed` 降级为 `INDETERMINATE`。
 
 ### 5.3 预期外变化
 
@@ -234,7 +240,7 @@ stateDiagram-v2
     Stopping --> Stopped
 ```
 
-`Ready` 是宿主生命周期阶段；健康报告另有 `IsReady`，只有在投影 `Consistent`、恢复完成、数据库可写且调度的策略/适配器可用时才为真。冲突导致 `IsReady=false` 并停止接单，但轮询/重校准继续。恢复阶段禁止策略评估、决策准入、派发和调度触发；只允许读适配器、恢复对账、写恢复审计。详细步骤见 [04 · 持久化、恢复与重放](04-persistence-recovery-replay.md)。
+`Ready` 是宿主生命周期阶段；健康报告另有 `IsReady`，只有在投影 `Consistent`、恢复完成、数据库可写且调度的策略/适配器可用时才为真。冲突导致 `IsReady=false` 并停止接单，但轮询/重校准继续。恢复阶段禁止策略评估、决策准入、派发和调度触发；允许通过只读适配器观察入库、对账，以及在 R3/R4 最新快照提交后于 R5 运行纯验证器，并写恢复/验证审计。详细步骤见 [04 · 持久化、恢复与重放](04-persistence-recovery-replay.md)。
 
 ## 7. 调度触发状态
 
