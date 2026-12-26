@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phase 1 scaffold: fictional external system lands in Phase 2/3. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <!-- Snake_case test names document behavior; CA1707 is a naming rule for production APIs. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <RootNamespace>Synvanta.Automation.Integration.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\TestSupport\RepositoryRoot.cs" Link="TestSupport\RepositoryRoot.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="FsCheck" />
+    <PackageReference Include="FsCheck.Xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Synvanta.Automation.Runtime\Synvanta.Automation.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\Synvanta.Automation.Host\Synvanta.Automation.Host.csproj" />
+  </ItemGroup>
+</Project>

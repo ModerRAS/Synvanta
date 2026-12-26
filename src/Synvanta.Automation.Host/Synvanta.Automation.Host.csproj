@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Synvanta.Automation.Host</RootNamespace>
+    <AssemblyName>Synvanta.Automation.Host</AssemblyName>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+    <ProjectReference Include="..\Synvanta.Automation.Core\Synvanta.Automation.Core.csproj" />
+    <ProjectReference Include="..\Synvanta.Automation.Runtime\Synvanta.Automation.Runtime.csproj" />
+    <ProjectReference Include="..\Synvanta.Automation.Persistence.Sqlite\Synvanta.Automation.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="..\Synvanta.Automation.FakeAdapter\Synvanta.Automation.FakeAdapter.csproj" />
+    <ProjectReference Include="..\Synvanta.Automation.Simulation\Synvanta.Automation.Simulation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.CommandLine" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Configuration" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

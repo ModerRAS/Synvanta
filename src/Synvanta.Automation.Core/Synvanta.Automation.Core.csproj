@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phase 1 scaffold: observation/state/action domain logic lands in Phase 2/3. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+  </ItemGroup>
+</Project>
