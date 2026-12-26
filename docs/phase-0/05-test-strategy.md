@@ -132,6 +132,7 @@
 - 外部世界使用独立整数/JSON 线格式；`FakeGameNormalizer` 将响应/轮询载荷映射为 `GameState`/更新；`FakeGameVerifier` 解释虚构 `ExpectedEffects` 并返回四类判断；`FakeGameStrategy` 是纯策略示例。
 - 测试验证的是框架不变量：是否通过 Pipeline、是否原子、是否串行、是否验证、是否持久化、是否重发；不对虚构游戏平衡性/最佳策略做断言。
 - Fake Adapter 可模拟两类不同能力的远端：一类提供权威操作回执（带远端操作关联证据），一类不提供任何因果关联；后者用来证明系统在没有远端保证时保守地停在 `INDETERMINATE`。
+- **补充验证语义（不属于 12 类故障）——活动加赠/超预期到账**：`BuyItem`/`GainExperience` 的虚构验证规则可以声明“成功条件为领取成功且到账不少于应得数量”。当限时活动加赠使预期 +1 的物品实际 +3 时，测试断言投影记录真实 +3、`VerificationRecord` 给出 `Confirmed` 并记录实际变化量与已解释偏差、槽位释放；不误判为失败或 `INDETERMINATE`。反向用例：多出的数量没有任何回执/活动规则可解释时，不得 `Confirmed`；由业务规则决定是否进入 `INDETERMINATE` 或告警复核。该场景保护“预期效果是验证条件，不是 Core 固定差量”的语义。
 
 ### 7.2 12 类场景
 
@@ -208,6 +209,7 @@ Phase 5 运行模拟循环（目标至少 10,000 次“观察/准入尝试/完�
 | 未完成验证的行动阻止下一个 | 槽位忙在 `DISPATCHED/AWAITING_OBSERVATION/INDETERMINATE` 分别做集成测试；`PROPOSED/VALIDATING/ACCEPTED/VERIFYING` 用转换纯函数属性测试断言其占槽且禁止后续准入，并覆盖恢复留下的 `VERIFYING` 经 T19 收敛 |
 | 发送成功≠成功 | DISPATCHED/AWAITING 不确认；跳过验证的转换非法；场景 4 |
 | 结果必须验证、四类区分 | 第 5.3 节完整表 + 硬守卫测试 |
+| 超预期到账（如活动加赠）不被误判 | 第 7.1 节活动加赠补充用例：实际到账 +3、预期条件“至少 +1”、权威回执解释 → `CONFIRMED` 并记录已解释偏差；无证据的超额不得 `CONFIRMED` |
 | 超时/丢响应不盲目重发 | 场景 6/10；执行器调用计数 ≤1；`INDETERMINATE` 出边测试 |
 | Strategy 不能直接外部写 | 架构 + 门禁拒绝 + 执行器计数 0；纯策略输出测试 |
 | 初始快照/重校准/检查点 | 场景 1/7/8/12；检查点哈希损坏恢复测试 |
