@@ -30,7 +30,7 @@ Phase 2 已把“外部观察 → 标准化 → 状态裁决 → SQLite 原子�
 
 | 检查 | 命令 | 实际结果 |
 | --- | --- | --- |
-| 干净重建 | `dotnet build Synvanta.Automation.slnx -c Release --no-incremental` | 成功，**0 警告 / 0 错误**（实际最终运行见下方记录） |
+| 干净重建 | `dotnet build Synvanta.Automation.slnx -c Release --no-incremental` | 成功，**0 警告 / 0 错误** |
 | 全量测试 | `dotnet test --solution Synvanta.Automation.slnx -c Release --no-build` | **93 通过 / 0 失败 / 0 跳过** |
 | 架构测试 | `dotnet test tests/Synvanta.Automation.Architecture.Tests/... -c Release --no-build` | 9 通过 |
 | 核心状态测试 | `dotnet test tests/Synvanta.Automation.Core.Tests/... -c Release --no-build` | 22 通过（含 4 组 FsCheck 属性测试） |
@@ -38,7 +38,9 @@ Phase 2 已把“外部观察 → 标准化 → 状态裁决 → SQLite 原子�
 | 集成/宿主/CLI 测试 | `dotnet test tests/Synvanta.Automation.Integration.Tests/... -c Release --no-build` | 54 通过（其中 9 项为 Phase 2 观察链路/并发/回滚） |
 | Host 真实运行 | `dotnet src/Synvanta.Automation.Host/bin/Release/net10.0/Synvanta.Automation.Host.dll run --run-for 00:00:01.300 --poll-interval 00:00:00.200 --instance-name phase2-smoke --database artifacts/phase2-smoke.db` | 退出码 **0**；日志出现 `runtime.ready` → `observation.snapshot status=Applied sequence=1 revision=1 consistency=Consistent` → `runtime.stopping` → `runtime.stopped`；数据库文件与 WAL 生成 |
 
-说明：Host 自动冒烟使用一次性临时数据库路径（`artifacts/` 已被忽略，不提交运行数据）；重复运行会重新生成。最终提交前执行的命令与输出以阶段报告末尾的“最终门禁”记录为准。
+说明：Host 自动冒烟使用一次性临时数据库路径（`artifacts/` 已被忽略，不提交运行数据）；重复运行会重新生成。
+
+**最终门禁（2026-12-26，提交前执行）**：`dotnet build Synvanta.Automation.slnx -c Release --no-incremental` 0 警告 / 0 错误；`dotnet test --solution Synvanta.Automation.slnx -c Release --no-build` 93 通过 / 0 失败 / 0 跳过（总耗时约 5.05 秒）；Host 手动冒烟退出码 0，`observation.snapshot` 日志显示 `status=Applied sequence=1 revision=1 consistency=Consistent`。
 
 ### 3.1 已覆盖的核心不变量
 
@@ -94,7 +96,8 @@ dotnet run --project src/Synvanta.Automation.Host -c Release --no-build -- run `
 
 ## 7. Git 提交
 
-- 实现与文档提交：以 `git log -1` 为准（提交信息 `feat: implement phase 2 observation and state core`），已推送 `origin/main`。
+- 阶段实现与文档提交：`fdb28e17017426d0458414516edc9a5292a1816d`（`feat: implement phase 2 observation and state core`，52 个文件，+5135/-64），已推送 `origin/main`。
+- 本报告随后补充了“最终门禁”和提交号记录，最终 HEAD 以 `git log -1` 为准。
 - 前序：`a40c288`（Phase 1）、`32ad988`（Phase 0 评审收尾）。
-- 当前工作区在提交后应为干净状态；未修改真实游戏或旧项目代码。
+- 未修改真实游戏或旧项目代码；当前工作区在最终文档提交后保持干净。
 
