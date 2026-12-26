@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>true</IsTestProject>
+    <!-- Snake_case test names document behavior; CA1707 is a naming rule for production APIs. -->
+    <NoWarn>$(NoWarn);CA1707;xUnit1051</NoWarn>
+    <RootNamespace>Synvanta.Automation.Persistence.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TemporaryDatabase.cs" Link="TestSupport\TemporaryDatabase.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Synvanta.Automation.Persistence.Sqlite\Synvanta.Automation.Persistence.Sqlite.csproj" />
+  </ItemGroup>
+</Project>

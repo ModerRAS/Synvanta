@@ -4,7 +4,16 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
+using Synvanta.Automation.Contracts.Adapters;
+using Synvanta.Automation.Contracts.Observation;
+using Synvanta.Automation.Contracts.Persistence;
+using Synvanta.Automation.Contracts.State;
+using Synvanta.Automation.Core.Observation;
+using Synvanta.Automation.Core.State;
+using Synvanta.Automation.FakeAdapter;
+using Synvanta.Automation.Persistence.Sqlite;
 using Synvanta.Automation.Runtime;
+using Synvanta.Automation.Simulation;
 
 namespace Synvanta.Automation.Host;
 
@@ -12,12 +21,14 @@ namespace Synvanta.Automation.Host;
 public static class HostApplication
 {
     private static readonly Dictionary<string, string> CommandLineSwitchMappings =
-        new Dictionary<string, string>(StringComparer.Ordinal)
+        new(StringComparer.Ordinal)
         {
             ["--instance-name"] = "Runtime:InstanceName",
             ["--run-for"] = "Runtime:RunDuration",
             ["--health-interval"] = "Runtime:HealthCheckInterval",
             ["--shutdown-timeout"] = "Runtime:ShutdownTimeout",
+            ["--database"] = "Persistence:DatabasePath",
+            ["--poll-interval"] = "ObservationPolling:PollInterval",
         };
 
     public static IHost Build(string[] args, Action<HostApplicationBuilder>? configure = null)
@@ -31,7 +42,48 @@ public static class HostApplication
         });
 
         builder.Configuration.AddCommandLine(args, CommandLineSwitchMappings);
+        ConfigureLogging(builder);
+        ConfigureRuntime(builder);
+        ConfigureGameIntegration(builder);
+        configure?.Invoke(builder);
 
+        var startupRuntimeOptions = BindStartupRuntimeOptions(builder.Configuration);
+        builder.Services.AddOptions<HostOptions>()
+            .Configure(options => options.ShutdownTimeout = startupRuntimeOptions.ShutdownTimeout);
+
+        var host = builder.Build();
+        try
+        {
+            // Force binding and validation before any hosted service or game-facing module can start.
+            _ = host.Services.GetRequiredService<IOptions<RuntimeOptions>>().Value;
+            var persistenceOptions = host.Services.GetRequiredService<IOptions<PersistenceOptions>>().Value;
+            _ = host.Services.GetRequiredService<IOptions<ObservationPollingOptions>>().Value;
+            var database = new SqliteDatabase(persistenceOptions.DatabasePath);
+            database.EnsureCreated();
+            return host;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            host.Dispose();
+            if (exception is OptionsValidationException)
+            {
+                throw;
+            }
+
+            if (exception is InvalidOperationException)
+            {
+                throw new OptionsValidationException(
+                    PersistenceOptions.SectionName,
+                    typeof(PersistenceOptions),
+                    [exception.Message]);
+            }
+
+            throw;
+        }
+    }
+
+    private static void ConfigureLogging(HostApplicationBuilder builder)
+    {
         builder.Logging.ClearProviders();
         builder.Logging.AddConfiguration(builder.Configuration.GetSection("Logging"));
         builder.Logging.AddSimpleConsole(static options =>
@@ -41,41 +93,48 @@ public static class HostApplication
             options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fff ";
             options.UseUtcTimestamp = true;
         });
+    }
 
-        builder.Services.AddSingleton<IValidateOptions<RuntimeOptions>, RuntimeOptionsValidator>();
-        builder.Services.AddOptions<RuntimeOptions>()
+    private static void ConfigureRuntime(HostApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        services.AddSingleton<IValidateOptions<RuntimeOptions>, RuntimeOptionsValidator>();
+        services.AddOptions<RuntimeOptions>()
             .BindConfiguration(RuntimeOptions.SectionName)
             .ValidateOnStart();
-        builder.Services.AddRuntimeCore();
-        configure?.Invoke(builder);
+        services.AddSingleton<IValidateOptions<PersistenceOptions>, PersistenceOptionsValidator>();
+        services.AddOptions<PersistenceOptions>()
+            .BindConfiguration(PersistenceOptions.SectionName)
+            .ValidateOnStart();
+        services.AddOptions<ObservationPollingOptions>()
+            .BindConfiguration(ObservationPollingOptions.SectionName)
+            .ValidateOnStart();
 
-        // Resolve the shutdown timeout before Build so malformed configuration is reported as a validation error
-        // and never escapes later from HostOptions construction.
-        _ = BindStartupRuntimeOptions(builder.Configuration);
-        builder.Services.AddOptions<HostOptions>()
-            .Configure<IOptions<RuntimeOptions>>(static (options, runtime) =>
-                options.ShutdownTimeout = runtime.Value.ShutdownTimeout);
+        services.AddSingleton(static provider =>
+        {
+            var options = provider.GetRequiredService<IOptions<PersistenceOptions>>().Value;
+            return new SqliteDatabase(options.DatabasePath);
+        });
+        services.AddSingleton(static provider => new SqliteUnitOfWork(provider.GetRequiredService<SqliteDatabase>()));
+        services.AddSingleton<IUnitOfWork>(static provider => provider.GetRequiredService<SqliteUnitOfWork>());
 
-        var host = builder.Build();
-        try
-        {
-            // Force binding and validation before any hosted service or game-facing module can start.
-            _ = host.Services.GetRequiredService<IOptions<RuntimeOptions>>().Value;
-            return host;
-        }
-        catch (OptionsValidationException)
-        {
-            host.Dispose();
-            throw;
-        }
-        catch (InvalidOperationException exception)
-        {
-            host.Dispose();
-            throw new OptionsValidationException(
-                RuntimeOptions.SectionName,
-                typeof(RuntimeOptions),
-                [exception.Message]);
-        }
+        services.AddObservationPolling();
+        services.AddRuntimeCore();
+    }
+
+    private static void ConfigureGameIntegration(HostApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        services.AddSingleton<FakeExternalSystem>();
+        services.AddSingleton<IObservationSource>(static provider => provider.GetRequiredService<FakeExternalSystem>());
+        services.AddSingleton<FakeWorldSchema>();
+        services.AddSingleton<IGameStateSchema>(static provider => provider.GetRequiredService<FakeWorldSchema>());
+        services.AddSingleton<PortfolioScoreProjector>();
+        services.AddSingleton<IDerivedStateProjector>(static provider => provider.GetRequiredService<PortfolioScoreProjector>());
+        services.AddSingleton<StateProjector>();
+        services.AddSingleton<IStateProjector>(static provider => provider.GetRequiredService<StateProjector>());
+        services.AddSingleton<IObservationNormalizer, FakeWorldNormalizer>();
+        services.AddSingleton<IObservationPipeline, ObservationPipeline>();
     }
 
     private static RuntimeOptions BindStartupRuntimeOptions(ConfigurationManager configuration)

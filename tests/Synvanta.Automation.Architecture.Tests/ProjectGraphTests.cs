@@ -46,7 +46,7 @@ public sealed class ProjectGraphTests
             "Microsoft.Extensions.Logging.Abstractions",
             "Microsoft.Extensions.Options",
         ],
-        ["Synvanta.Automation.Persistence.Sqlite"] = [],
+        ["Synvanta.Automation.Persistence.Sqlite"] = ["Microsoft.Data.Sqlite"],
         ["Synvanta.Automation.FakeAdapter"] = [],
         ["Synvanta.Automation.Simulation"] = [],
         ["Synvanta.Automation.Host"] =
@@ -70,6 +70,16 @@ public sealed class ProjectGraphTests
             "FsCheck",
             "FsCheck.Xunit.v3",
         ],
+        ["Synvanta.Automation.Core.Tests"] =
+        [
+            "xunit.v3",
+            "FsCheck",
+            "FsCheck.Xunit.v3",
+        ],
+        ["Synvanta.Automation.Persistence.Tests"] =
+        [
+            "xunit.v3",
+        ],
     };
 
     [Fact]
@@ -80,7 +90,14 @@ public sealed class ProjectGraphTests
             .Select(file => Normalize(Path.GetRelativePath(root, file)))
             .Order(StringComparer.Ordinal)
             .ToArray();
-        var expected = (ProductionProjects.Concat(["Synvanta.Automation.Architecture.Tests", "Synvanta.Automation.Integration.Tests"]))
+        string[] testProjects =
+        [
+            "Synvanta.Automation.Architecture.Tests",
+            "Synvanta.Automation.Core.Tests",
+            "Synvanta.Automation.Integration.Tests",
+            "Synvanta.Automation.Persistence.Tests",
+        ];
+        var expected = ProductionProjects.Concat(testProjects)
             .Select(name => $"{(ProductionProjects.Contains(name) ? "src" : "tests")}/{name}/{name}.csproj")
             .Order(StringComparer.Ordinal)
             .ToArray();
@@ -95,7 +112,7 @@ public sealed class ProjectGraphTests
     }
 
     [Fact]
-    public void Production_project_references_match_the_phase_one_graph()
+    public void Production_project_references_match_the_approved_graph()
     {
         var root = RepositoryRoot.Find();
         var actualProjects = EnumerateProjectFiles(Path.Combine(root, "src"))

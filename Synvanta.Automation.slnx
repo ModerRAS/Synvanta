@@ -10,6 +10,8 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Synvanta.Automation.Architecture.Tests/Synvanta.Automation.Architecture.Tests.csproj" />
+    <Project Path="tests/Synvanta.Automation.Core.Tests/Synvanta.Automation.Core.Tests.csproj" />
     <Project Path="tests/Synvanta.Automation.Integration.Tests/Synvanta.Automation.Integration.Tests.csproj" />
+    <Project Path="tests/Synvanta.Automation.Persistence.Tests/Synvanta.Automation.Persistence.Tests.csproj" />
   </Folder>
 </Solution>

@@ -106,6 +106,8 @@ public static class HostCli
           --instance-name <name>        运行实例名（1–64 字符，无首尾空白）
           --health-interval <hh:mm:ss>  健康心跳周期（100ms 至 5min，默认 5s）
           --shutdown-timeout <hh:mm:ss> 停止等待超时（1s 至 5min，默认 15s）
+          --database <path>             SQLite 数据库文件路径（默认 data/synvanta.db）
+          --poll-interval <hh:mm:ss>    观察轮询周期（100ms 至 5min，默认 1s）
           --help, -h                    显示本帮助
           --version                     显示版本
 

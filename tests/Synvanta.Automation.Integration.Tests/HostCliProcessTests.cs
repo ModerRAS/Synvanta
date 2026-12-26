@@ -10,7 +10,8 @@ public sealed class HostCliProcessTests
     public async Task Run_for_smoke_exits_zero_and_logs_ordered_lifecycle_events()
     {
         var result = await RunHostAsync(
-            ["run", "--run-for", "00:00:00.400", "--health-interval", "00:00:00.100", "--instance-name", "cli-smoke"]);
+            ["run", "--run-for", "00:00:00.400", "--health-interval", "00:00:00.100", "--instance-name", "cli-smoke"],
+            provideDatabase: true);
 
         Assert.True(result.ExitCode == 0, $"Expected exit code 0 but got {result.ExitCode}. stderr: {result.StdErr}");
         Assert.Equal(string.Empty, result.StdErr);
@@ -75,7 +76,8 @@ public sealed class HostCliProcessTests
                 ["Runtime__HealthCheckInterval"] = "00:00:00.100",
                 ["Runtime__InstanceName"] = "env-smoke",
             },
-            Path.GetTempPath());
+            Path.GetTempPath(),
+            provideDatabase: true);
 
         Assert.True(result.ExitCode == 0, $"Expected exit code 0 but got {result.ExitCode}. stderr: {result.StdErr}");
         Assert.Equal(string.Empty, result.StdErr);
@@ -87,8 +89,10 @@ public sealed class HostCliProcessTests
     private static async Task<ProcessResult> RunHostAsync(
         string[] arguments,
         IReadOnlyDictionary<string, string?>? environment = null,
-        string? workingDirectory = null)
+        string? workingDirectory = null,
+        bool provideDatabase = false)
     {
+        using var database = provideDatabase ? new TemporaryDatabase() : null;
         var root = RepositoryRoot.Find();
         var configuration = new DirectoryInfo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)).Parent?.Name
             ?? throw new InvalidOperationException("Unable to determine the build configuration from the test output path.");
@@ -110,6 +114,12 @@ public sealed class HostCliProcessTests
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
+        }
+
+        if (database is not null)
+        {
+            startInfo.ArgumentList.Add("--database");
+            startInfo.ArgumentList.Add(database.Path);
         }
 
         if (environment is not null)

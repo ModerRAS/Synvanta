@@ -5,6 +5,7 @@ using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Runtime;
 using Synvanta.Automation.Host;
 using Synvanta.Automation.Runtime;
+using Synvanta.Automation.TestSupport;
 
 namespace Synvanta.Automation.Integration.Tests;
 
@@ -13,11 +14,13 @@ public sealed class HostLifecycleTests
     [Fact]
     public void Colon_style_command_line_configuration_binds_to_runtime_options()
     {
+        using var database = new TemporaryDatabase();
         using var host = HostApplication.Build(
         [
             "--Runtime:InstanceName=colon-test",
             "--Runtime:RunDuration=00:00:00.250",
             "--Runtime:HealthCheckInterval=00:00:00.100",
+            "--database", database.Path,
         ]);
 
         var options = host.Services.GetRequiredService<IOptions<RuntimeOptions>>().Value;
@@ -29,7 +32,8 @@ public sealed class HostLifecycleTests
     [Fact]
     public async Task Host_builds_then_runs_through_graceful_stop_with_consistent_health()
     {
-        using var host = HostApplication.Build(["--instance-name", "lifecycle-test", "--health-interval", "00:00:00.100"]);
+        using var database = new TemporaryDatabase();
+        using var host = HostApplication.Build(["--instance-name", "lifecycle-test", "--health-interval", "00:00:00.100", "--database", database.Path]);
         var health = host.Services.GetRequiredService<IRuntimeHealth>();
         var observed = new List<RuntimeHealthReport>();
         var gate = new object();
@@ -109,11 +113,13 @@ public sealed class HostLifecycleTests
     [Fact]
     public async Task Host_with_run_duration_stops_automatically()
     {
+        using var database = new TemporaryDatabase();
         using var host = HostApplication.Build(
         [
             "--instance-name", "auto-stop-test",
             "--health-interval", "00:00:00.100",
             "--run-for", "00:00:00.250",
+            "--database", database.Path,
         ]);
         var health = host.Services.GetRequiredService<IRuntimeHealth>();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -152,8 +158,9 @@ public sealed class HostLifecycleTests
     {
         var start = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
         var clock = new ManualClock(start);
+        using var database = new TemporaryDatabase();
         using var host = HostApplication.Build(
-            ["--instance-name", "clock-test", "--health-interval", "00:00:10"],
+            ["--instance-name", "clock-test", "--health-interval", "00:00:10", "--database", database.Path],
             builder => builder.Services.AddSingleton<IClock>(clock));
         var health = host.Services.GetRequiredService<IRuntimeHealth>();
         var heartbeat = new TaskCompletionSource<RuntimeHealthReport>(TaskCreationOptions.RunContinuationsAsynchronously);

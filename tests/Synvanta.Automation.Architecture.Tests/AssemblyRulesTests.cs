@@ -58,6 +58,12 @@ public sealed class AssemblyRulesTests
         {
             foreach (var type in GetLoadableTypes(LoadAssembly(assemblyName)))
             {
+                // Compiler-generated helpers (for example collection-expression cache types) are not authored domain surface.
+                if (IsCompilerGeneratedType(type))
+                {
+                    continue;
+                }
+
                 CheckName(type.Name, $"type {type.FullName}", violations);
 
                 foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
@@ -108,7 +114,7 @@ public sealed class AssemblyRulesTests
             foreach (var type in GetLoadableTypes(LoadAssembly(assemblyName)))
             {
                 // Static lambdas and other compiler-generated caches are not authored mutable state.
-                if (type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) || type.Name.Contains('<', StringComparison.Ordinal))
+                if (IsCompilerGeneratedType(type))
                 {
                     continue;
                 }
@@ -193,6 +199,20 @@ public sealed class AssemblyRulesTests
         {
             throw new InvalidOperationException($"Unable to load production assembly '{name}'. Is it built and copied to the test output?", exception);
         }
+    }
+
+    private static bool IsCompilerGeneratedType(Type type)
+    {
+        for (var current = type; current is not null; current = current.DeclaringType)
+        {
+            if (current.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
+                || current.Name.Contains('<', StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)

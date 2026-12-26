@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Phase 1 scaffold: Microsoft.Data.Sqlite repositories and migrations land in Phase 2. -->
   <ItemGroup>
     <ProjectReference Include="..\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <EmbeddedResource Include="Migrations\*.sql" />
   </ItemGroup>
 </Project>
