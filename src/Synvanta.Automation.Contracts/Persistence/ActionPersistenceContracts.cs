@@ -32,6 +32,9 @@ public interface IActionRepository
     ValueTask<DispatchReceiptRecord?> GetDispatchReceiptAsync(ActionId actionId, CancellationToken cancellationToken = default);
 
     ValueTask SaveAsync(ActionSaveRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Reconciliation-only slot repair used by Recovery R2; never called by normal action admission.</summary>
+    ValueTask RepairSlotAsync(ActionId? holderActionId, CancellationToken cancellationToken = default);
 }
 
 public interface IDecisionRepository

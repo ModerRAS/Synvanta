@@ -27,6 +27,11 @@ public static class HostCli
             return ExitSuccess;
         }
 
+        if (args.Length > 0 && args[0] == "replay")
+        {
+            return await ReplayCli.RunAsync(args[1..], output, error, cancellationToken).ConfigureAwait(false);
+        }
+
         var hostArgs = args;
         if (args.Length > 0 && args[0] == "run")
         {
@@ -100,6 +105,7 @@ public static class HostCli
         用法:
           Synvanta.Automation.Host [run] [选项]
           dotnet run --project src/Synvanta.Automation.Host -c Release -- [run] [选项]
+          dotnet run --project src/Synvanta.Automation.Host -c Release -- replay --database <path> [--from <iso-8601>] [--to <iso-8601>] [--output <json-path>]
 
         选项:
           --run-for <hh:mm:ss>          运行指定时间后优雅停止（100ms 至 24h）
@@ -111,9 +117,12 @@ public static class HostCli
           --action-interval <hh:mm:ss>  行动维护周期（50ms 至 1min，默认 1s）
           --strategy-interval <hh:mm:ss> 纯策略建议周期（50ms 至 1min，默认 1s）
           --help, -h                    显示本帮助
+          --recovery-interval <hh:mm:ss> 恢复失败重试间隔（100ms 至 1min，默认 1s）
+          --scheduler-interval <hh:mm:ss> 调度器候选评估周期（50ms 至 1min，默认 1s）
           --version                     显示版本
 
-        配置也可通过 appsettings.json 的 Runtime 节、环境变量或 --Runtime:<属性> 提供。
+        配置也可通过 appsettings.json 的 Runtime/Recovery/Scheduler 节、环境变量或 --<节>:<属性> 提供。
+        只读重放请使用 run 以外的 replay 子命令；replay 不占用宿主锁且不写运营库。
         退出码: 0 成功；1 运行失败；2 配置无效；64 命令用法错误。
         """;
 }

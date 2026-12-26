@@ -424,6 +424,16 @@ internal sealed class SqliteActionRepository : IActionRepository
             reader.GetInt64(18));
     }
 
+    public async ValueTask RepairSlotAsync(ActionId? holderActionId, CancellationToken cancellationToken = default)
+    {
+        using var command = CreateCommand("UPDATE action_slot SET holder_action_id = $holder WHERE slot_id = 1;");
+        command.Parameters.AddWithValue("$holder", holderActionId is null ? DBNull.Value : holderActionId.Value.ToString());
+        if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
+        {
+            throw new PersistenceException("The action slot row is missing.");
+        }
+    }
+
     private SqliteCommand CreateCommand(string text)
     {
         var command = _connection.CreateCommand();

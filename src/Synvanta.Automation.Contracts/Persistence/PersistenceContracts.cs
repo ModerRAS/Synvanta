@@ -1,5 +1,6 @@
 using Synvanta.Automation.Contracts.Audit;
 using Synvanta.Automation.Contracts.Observation;
+using Synvanta.Automation.Contracts.Recovery;
 using Synvanta.Automation.Contracts.State;
 using ObservationRecord = Synvanta.Automation.Contracts.Observation.Observation;
 
@@ -35,11 +36,19 @@ public interface IUnitOfWorkContext
     IDecisionRepository Decisions { get; }
 
     IInboundObservationStore Inbound { get; }
+
+    IStateCheckpointRepository Checkpoints { get; }
+
+    IRecoveryRepository Recovery { get; }
+
+    IScheduleRepository Schedules { get; }
 }
 
 public interface IObservationStore
 {
     ValueTask<ObservationRecord> AddAsync(ObservationRecord observation, CancellationToken cancellationToken = default);
+
+    ValueTask<long> GetMaxIngestSequenceAsync(CancellationToken cancellationToken = default);
 
     ValueTask<ObservationRecord?> GetAsync(ObservationId id, CancellationToken cancellationToken = default);
 

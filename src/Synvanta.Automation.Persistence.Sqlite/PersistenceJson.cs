@@ -34,5 +34,13 @@ internal static class PersistenceJson
         return new UtcInstant(DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
     }
 
+    public static string FormatInstant(UtcInstant value) => ToDatabase(value);
+
+    public static UtcInstant ParseInstant(string value) => FromDatabase(value);
+
+    public static string ToDatabase<T>(T value) => Serialize(value);
+
+    public static T FromDatabase<T>(string json) => Deserialize<T>(json);
+
     public static byte[] Utf8(string value) => Encoding.UTF8.GetBytes(value);
 }

@@ -51,9 +51,14 @@ internal sealed partial class RuntimeHealthMonitor : IRuntimeHealth
         Publish(CreateLifecycleReport(RuntimeLifecycleState.Starting, RuntimeHealthStatus.Degraded, "Runtime is starting."));
     }
 
-    public void MarkReady()
+    public void MarkReady(string? reason = null)
     {
-        Publish(CreateLifecycleReport(RuntimeLifecycleState.Ready, RuntimeHealthStatus.Healthy, "Runtime host skeleton is ready."));
+        Publish(CreateLifecycleReport(RuntimeLifecycleState.Ready, RuntimeHealthStatus.Healthy, reason ?? "Runtime host skeleton is ready."));
+    }
+
+    public void MarkRecovering(string? reason = null)
+    {
+        Publish(CreateLifecycleReport(RuntimeLifecycleState.Recovering, RuntimeHealthStatus.Degraded, reason ?? "Runtime is recovering and gated."));
     }
 
     public void MarkStopping()

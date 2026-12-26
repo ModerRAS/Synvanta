@@ -103,6 +103,14 @@ internal sealed class SqliteObservationStore : IObservationStore
         return results;
     }
 
+    public async ValueTask<long> GetMaxIngestSequenceAsync(CancellationToken cancellationToken = default)
+    {
+        using var command = CreateCommand();
+        command.CommandText = "SELECT COALESCE(MAX(ingest_sequence), 0) FROM observations;";
+        var scalar = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
+    }
+
     private SqliteCommand CreateCommand()
     {
         var command = _connection.CreateCommand();

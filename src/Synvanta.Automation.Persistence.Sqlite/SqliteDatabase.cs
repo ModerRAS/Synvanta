@@ -97,6 +97,17 @@ public sealed class SqliteDatabase
             }
         }
 
+        using (var integrity = connection.CreateCommand())
+        {
+            integrity.Transaction = transaction;
+            integrity.CommandText = "PRAGMA integrity_check;";
+            var result = Convert.ToString(integrity.ExecuteScalar(), CultureInfo.InvariantCulture);
+            if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"SQLite integrity_check failed: {result}");
+            }
+        }
+
         transaction.Commit();
     }
 

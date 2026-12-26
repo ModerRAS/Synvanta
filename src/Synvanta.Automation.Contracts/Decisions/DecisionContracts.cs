@@ -1,4 +1,5 @@
 using Synvanta.Automation.Contracts.Actions;
+using Synvanta.Automation.Contracts.Scheduling;
 using Synvanta.Automation.Contracts.State;
 
 namespace Synvanta.Automation.Contracts.Decisions;
@@ -26,7 +27,10 @@ public sealed record DecisionRecord(
 public sealed record StrategyContext(
     StateProjection Projection,
     UtcInstant Now,
-    int DeterministicSeed);
+    int DeterministicSeed)
+{
+    public TriggerInfo? Trigger { get; init; }
+}
 
 public interface IStrategy
 {

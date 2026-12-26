@@ -16,6 +16,9 @@ namespace Synvanta.Automation.Core.Verification;
 public interface IVerificationCoordinator : IObservationCommittedHandler
 {
     ValueTask<int> ProcessDueDeadlinesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>R5-only explicit verification; allowed while the runtime gate is still closed during recovery.</summary>
+    ValueTask<ActionRecord?> VerifyForRecoveryAsync(ObservationId observationId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Pure-verifier orchestration: gathers persisted evidence, enforces hard guards, and commits transitions atomically.</summary>
@@ -24,17 +27,50 @@ public sealed class VerificationCoordinator : IVerificationCoordinator
     private readonly IUnitOfWork _unitOfWork;
     private readonly IActionVerifier _verifier;
     private readonly IClock _clock;
+    private readonly IRuntimeGate? _gate;
 
-    public VerificationCoordinator(IUnitOfWork unitOfWork, IActionVerifier verifier, IClock clock)
+    public VerificationCoordinator(IUnitOfWork unitOfWork, IActionVerifier verifier, IClock clock, IRuntimeGate? gate = null)
     {
         _unitOfWork = unitOfWork;
         _verifier = verifier;
         _clock = clock;
+        _gate = gate;
+    }
+
+    public async ValueTask<ActionRecord?> VerifyForRecoveryAsync(ObservationId observationId, CancellationToken cancellationToken = default)
+    {
+        var candidate = await _unitOfWork.ReadAsync(async (context, token) =>
+        {
+            var holderId = await context.Actions.GetSlotHolderAsync(token);
+            if (holderId is null)
+            {
+                return ((ActionRecord?)null, (StateProjection?)null);
+            }
+
+            var action = await context.Actions.GetAsync(holderId.Value, token);
+            var projection = await context.States.GetCurrentAsync(token);
+            return ((ActionRecord?)action, (StateProjection?)projection);
+        }, cancellationToken);
+        if (candidate.Item1 is null || candidate.Item2 is null)
+        {
+            return null;
+        }
+
+        if (candidate.Item1.Status is not (ActionStatus.AwaitingObservation or ActionStatus.Indeterminate or ActionStatus.Dispatched))
+        {
+            return null;
+        }
+
+        return await VerifyAsync(candidate.Item1.Id, observationId, cancellationToken);
     }
 
     public async ValueTask OnObservationCommittedAsync(IngestResult result, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(result);
+        if (_gate is not null && !_gate.IsReady)
+        {
+            return;
+        }
         var candidate = await _unitOfWork.ReadAsync(async (context, token) =>
         {
             var holderId = await context.Actions.GetSlotHolderAsync(token);

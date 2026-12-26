@@ -14,6 +14,9 @@ internal sealed class SqliteUnitOfWorkContext : IUnitOfWorkContext
         Actions = new SqliteActionRepository(connection, transaction);
         Decisions = new SqliteDecisionRepository(connection, transaction);
         Inbound = new SqliteInboundObservationStore(connection, transaction);
+        Checkpoints = new SqliteStateCheckpointRepository(connection, transaction);
+        Recovery = new SqliteRecoveryRepository(connection, transaction);
+        Schedules = new SqliteScheduleRepository(connection, transaction);
     }
 
     public IObservationStore Observations { get; }
@@ -29,4 +32,10 @@ internal sealed class SqliteUnitOfWorkContext : IUnitOfWorkContext
     public IDecisionRepository Decisions { get; }
 
     public IInboundObservationStore Inbound { get; }
+
+    public Synvanta.Automation.Contracts.State.IStateCheckpointRepository Checkpoints { get; }
+
+    public Synvanta.Automation.Contracts.Recovery.IRecoveryRepository Recovery { get; }
+
+    public Synvanta.Automation.Contracts.Persistence.IScheduleRepository Schedules { get; }
 }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Synvanta.Automation.Contracts.Runtime;
 using Synvanta.Automation.Core.Actions;
 using Synvanta.Automation.Core.Verification;
 
@@ -12,17 +13,20 @@ public sealed partial class ActionMaintenanceService : BackgroundService
     private readonly IActionDispatcher _dispatcher;
     private readonly IVerificationCoordinator _verification;
     private readonly ActionMaintenanceOptions _options;
+    private readonly IRuntimeGate _gate;
     private readonly ILogger<ActionMaintenanceService> _logger;
 
     public ActionMaintenanceService(
         IActionDispatcher dispatcher,
         IVerificationCoordinator verification,
         IOptions<ActionMaintenanceOptions> options,
+        IRuntimeGate gate,
         ILogger<ActionMaintenanceService> logger)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _verification = verification ?? throw new ArgumentNullException(nameof(verification));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+        _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -37,6 +41,11 @@ public sealed partial class ActionMaintenanceService : BackgroundService
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
+            }
+
+            if (!_gate.IsReady)
+            {
+                continue;
             }
 
             try

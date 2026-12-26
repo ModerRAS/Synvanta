@@ -18,6 +18,7 @@ internal sealed partial class ObservationPollingService : BackgroundService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
     private readonly ObservationPollingOptions _options;
+    private readonly IRuntimeGate _gate;
     private readonly ILogger<ObservationPollingService> _logger;
 
     public ObservationPollingService(
@@ -26,6 +27,7 @@ internal sealed partial class ObservationPollingService : BackgroundService
         IUnitOfWork unitOfWork,
         IClock clock,
         IOptions<ObservationPollingOptions> options,
+        IRuntimeGate gate,
         ILogger<ObservationPollingService> logger)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -33,6 +35,7 @@ internal sealed partial class ObservationPollingService : BackgroundService
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(gate);
         ArgumentNullException.ThrowIfNull(logger);
 
         _source = source;
@@ -40,6 +43,7 @@ internal sealed partial class ObservationPollingService : BackgroundService
         _unitOfWork = unitOfWork;
         _clock = clock;
         _options = options.Value;
+        _gate = gate;
         _logger = logger;
     }
 
@@ -49,7 +53,10 @@ internal sealed partial class ObservationPollingService : BackgroundService
         {
             try
             {
-                await RunCycleAsync(stoppingToken).ConfigureAwait(false);
+                if (_gate.IsReady)
+                {
+                    await RunCycleAsync(stoppingToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

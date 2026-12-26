@@ -18,6 +18,7 @@ public sealed partial class StrategyLoopService : BackgroundService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
     private readonly ActionMaintenanceOptions _options;
+    private readonly IRuntimeGate _gate;
     private readonly ILogger<StrategyLoopService> _logger;
 
     public StrategyLoopService(
@@ -26,6 +27,7 @@ public sealed partial class StrategyLoopService : BackgroundService
         IUnitOfWork unitOfWork,
         IClock clock,
         IOptions<ActionMaintenanceOptions> options,
+        IRuntimeGate gate,
         ILogger<StrategyLoopService> logger)
     {
         _strategy = strategy ?? throw new ArgumentNullException(nameof(strategy));
@@ -33,6 +35,7 @@ public sealed partial class StrategyLoopService : BackgroundService
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+        _gate = gate ?? throw new ArgumentNullException(nameof(gate));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -47,6 +50,11 @@ public sealed partial class StrategyLoopService : BackgroundService
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
+            }
+
+            if (!_gate.IsReady)
+            {
+                continue;
             }
 
             try

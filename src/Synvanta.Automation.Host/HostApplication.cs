@@ -9,11 +9,17 @@ using Synvanta.Automation.Contracts.Adapters;
 using Synvanta.Automation.Contracts.Decisions;
 using Synvanta.Automation.Contracts.Observation;
 using Synvanta.Automation.Contracts.Persistence;
+using Synvanta.Automation.Contracts.Recovery;
+using Synvanta.Automation.Contracts.Replay;
+using Synvanta.Automation.Contracts.Scheduling;
 using Synvanta.Automation.Contracts.State;
 using Synvanta.Automation.Contracts.Verification;
 using Synvanta.Automation.Core.Actions;
 using Synvanta.Automation.Core.Decisions;
 using Synvanta.Automation.Core.Observation;
+using Synvanta.Automation.Core.Recovery;
+using Synvanta.Automation.Core.Replay;
+using Synvanta.Automation.Core.Scheduling;
 using Synvanta.Automation.Core.State;
 using Synvanta.Automation.Core.Verification;
 using Synvanta.Automation.FakeAdapter;
@@ -37,6 +43,8 @@ public static class HostApplication
             ["--poll-interval"] = "ObservationPolling:PollInterval",
             ["--action-interval"] = "Actions:MaintenanceInterval",
             ["--strategy-interval"] = "Actions:StrategyInterval",
+            ["--recovery-interval"] = "Recovery:RetryInterval",
+            ["--scheduler-interval"] = "Scheduler:PollInterval",
         };
 
     public static IHost Build(string[] args, Action<HostApplicationBuilder>? configure = null)
@@ -60,6 +68,7 @@ public static class HostApplication
             .Configure(options => options.ShutdownTimeout = startupRuntimeOptions.ShutdownTimeout);
 
         var host = builder.Build();
+        SqliteHostLease? lease = null;
         try
         {
             // Force binding and validation before any hosted service or game-facing module can start.
@@ -67,13 +76,17 @@ public static class HostApplication
             var persistenceOptions = host.Services.GetRequiredService<IOptions<PersistenceOptions>>().Value;
             _ = host.Services.GetRequiredService<IOptions<ObservationPollingOptions>>().Value;
             _ = host.Services.GetRequiredService<IOptions<ActionMaintenanceOptions>>().Value;
+            _ = host.Services.GetRequiredService<IOptions<RecoveryOptions>>().Value;
+            _ = host.Services.GetRequiredService<IOptions<SchedulerOptions>>().Value;
+            lease = SqliteHostLease.Acquire(persistenceOptions.DatabasePath);
             var database = new SqliteDatabase(persistenceOptions.DatabasePath);
             database.EnsureCreated();
-            return host;
+            return new LeasedHost(host, lease);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             host.Dispose();
+            lease?.Dispose();
             if (exception is OptionsValidationException)
             {
                 throw;
@@ -121,6 +134,12 @@ public static class HostApplication
         services.AddOptions<ActionMaintenanceOptions>()
             .BindConfiguration(ActionMaintenanceOptions.SectionName)
             .ValidateOnStart();
+        services.AddOptions<RecoveryOptions>()
+            .BindConfiguration(RecoveryOptions.SectionName)
+            .ValidateOnStart();
+        services.AddOptions<SchedulerOptions>()
+            .BindConfiguration(SchedulerOptions.SectionName)
+            .ValidateOnStart();
 
         services.AddSingleton(static provider =>
         {
@@ -149,16 +168,21 @@ public static class HostApplication
         services.AddSingleton<IStateProjector>(static provider => provider.GetRequiredService<StateProjector>());
         services.AddSingleton<IObservationNormalizer, FakeWorldNormalizer>();
         services.AddSingleton<IObservationPipeline, ObservationPipeline>();
-        services.AddSingleton(static _ => new FakeActionCatalog(TimeSpan.FromSeconds(3)));
-        services.AddSingleton<IActionCatalog>(static provider => provider.GetRequiredService<FakeActionCatalog>());
+        services.AddSingleton<IActionCatalog>(static _ => new FakeActionCatalog(TimeSpan.FromSeconds(3)));
         services.AddSingleton<IPreconditionEvaluator, FakeBalanceAtLeastEvaluator>();
         services.AddSingleton<IActionVerifier, FakeGameVerifier>();
         services.AddSingleton<IStrategy, FakeGameStrategy>();
+        services.AddSingleton<IDecisionPipeline, DecisionPipeline>();
+        services.AddSingleton<ActionDispatcher>();
+        services.AddSingleton<IActionDispatcher>(static provider => provider.GetRequiredService<ActionDispatcher>());
         services.AddSingleton<VerificationCoordinator>();
         services.AddSingleton<IVerificationCoordinator>(static provider => provider.GetRequiredService<VerificationCoordinator>());
         services.AddSingleton<IObservationCommittedHandler>(static provider => provider.GetRequiredService<VerificationCoordinator>());
-        services.AddSingleton<IDecisionPipeline, DecisionPipeline>();
-        services.AddSingleton<IActionDispatcher, ActionDispatcher>();
+        services.AddSingleton<ITriggerConditionEvaluator, FakeWorldConditionEvaluator>();
+        services.AddSingleton<SchedulerCore>();
+        services.AddSingleton<IScheduler>(static provider => provider.GetRequiredService<SchedulerCore>());
+        services.AddSingleton<RecoveryManager>();
+        services.AddSingleton<IRecoveryManager>(static provider => provider.GetRequiredService<RecoveryManager>());
     }
 
     private static RuntimeOptions BindStartupRuntimeOptions(ConfigurationManager configuration)
