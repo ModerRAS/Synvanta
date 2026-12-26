@@ -11,6 +11,9 @@ internal sealed class SqliteUnitOfWorkContext : IUnitOfWorkContext
         States = new SqliteStateRepository(connection, transaction);
         Audit = new SqliteAuditRepository(connection, transaction);
         Outbox = new SqliteOutboxRepository(connection, transaction);
+        Actions = new SqliteActionRepository(connection, transaction);
+        Decisions = new SqliteDecisionRepository(connection, transaction);
+        Inbound = new SqliteInboundObservationStore(connection, transaction);
     }
 
     public IObservationStore Observations { get; }
@@ -20,4 +23,10 @@ internal sealed class SqliteUnitOfWorkContext : IUnitOfWorkContext
     public IAuditRepository Audit { get; }
 
     public IOutboxRepository Outbox { get; }
+
+    public IActionRepository Actions { get; }
+
+    public IDecisionRepository Decisions { get; }
+
+    public IInboundObservationStore Inbound { get; }
 }

@@ -18,12 +18,14 @@ public sealed class ObservationPipeline : IObservationPipeline
     private readonly IStateProjector _stateProjector;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IClock _clock;
+    private readonly IReadOnlyList<IObservationCommittedHandler> _handlers;
 
     public ObservationPipeline(
         IEnumerable<IObservationNormalizer> normalizers,
         IStateProjector stateProjector,
         IUnitOfWork unitOfWork,
-        IClock clock)
+        IClock clock,
+        IEnumerable<IObservationCommittedHandler>? handlers = null)
     {
         ArgumentNullException.ThrowIfNull(normalizers);
         ArgumentNullException.ThrowIfNull(stateProjector);
@@ -42,21 +44,62 @@ public sealed class ObservationPipeline : IObservationPipeline
         _stateProjector = stateProjector;
         _unitOfWork = unitOfWork;
         _clock = clock;
+        _handlers = (handlers ?? []).Where(static handler => handler is not null).ToArray();
     }
 
-    public ValueTask<IngestResult> IngestAsync(
+    public async ValueTask<IngestResult> IngestAsync(
         RawObservationEnvelope envelope,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        return _unitOfWork.ExecuteAsync(
-            (context, token) => IngestInTransactionAsync(context, envelope, token),
+        var result = await _unitOfWork.ExecuteAsync(
+            (context, token) => IngestInTransactionAsync(context, envelope, null, token),
             cancellationToken);
+        await NotifyCommittedAsync(result, cancellationToken);
+        return result;
+    }
+
+    public async ValueTask<IngestResult> IngestInboundAsync(
+        InboundObservationId inboundId,
+        CancellationToken cancellationToken = default)
+    {
+        var outcome = await _unitOfWork.ExecuteAsync(async (context, token) =>
+        {
+            var consumedObservationId = await context.Inbound.GetConsumedObservationIdAsync(inboundId, token);
+            if (consumedObservationId is ObservationId existingId)
+            {
+                var existing = await context.Observations.GetAsync(existingId, token)
+                    ?? throw new InvalidOperationException($"Consumed inbound observation '{inboundId}' references missing observation '{existingId}'.");
+                var currentProjection = await context.States.GetCurrentAsync(token);
+                return (Result: new IngestResult(existing, currentProjection), Fresh: false);
+            }
+
+            var inbound = await context.Inbound.GetAsync(inboundId, token)
+                ?? throw new InvalidOperationException($"Inbound observation '{inboundId}' does not exist.");
+            var freshResult = await IngestInTransactionAsync(context, inbound.Envelope, inboundId, token);
+            return (Result: freshResult, Fresh: true);
+        }, cancellationToken);
+
+        if (outcome.Fresh)
+        {
+            await NotifyCommittedAsync(outcome.Result, cancellationToken);
+        }
+
+        return outcome.Result;
+    }
+
+    private async ValueTask NotifyCommittedAsync(IngestResult result, CancellationToken cancellationToken)
+    {
+        foreach (var handler in _handlers)
+        {
+            await handler.OnObservationCommittedAsync(result, cancellationToken);
+        }
     }
 
     private async ValueTask<IngestResult> IngestInTransactionAsync(
         IUnitOfWorkContext context,
         RawObservationEnvelope envelope,
+        InboundObservationId? inboundId,
         CancellationToken cancellationToken)
     {
         var now = _clock.UtcNow;
@@ -220,8 +263,28 @@ public sealed class ObservationPipeline : IObservationPipeline
                 cancellationToken).ConfigureAwait(false);
         }
 
+        if (inboundId is not null)
+        {
+            await context.Inbound.MarkConsumedAsync(inboundId.Value, inserted.Id, now, cancellationToken).ConfigureAwait(false);
+            var inboundPayload = Payload("audit.inbound.consumed",
+                ("inboundObservationId", Text(inboundId.Value.ToString())),
+                ("observationId", Text(inserted.Id.ToString())));
+            await context.Audit.AppendAsync(
+                new AuditEventDraft(
+                    now,
+                    AuditEventTypes.InboundObservationConsumed,
+                    PipelineActor,
+                    inboundId.Value.ToString(),
+                    inserted.Id,
+                    null,
+                    null,
+                    inboundPayload),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         return new IngestResult(inserted, resultingProjection);
     }
+
     private static async ValueTask AppendAuditAsync(
         IUnitOfWorkContext context,
         UtcInstant occurredAt,

@@ -4,12 +4,18 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
+using Synvanta.Automation.Contracts.Actions;
 using Synvanta.Automation.Contracts.Adapters;
+using Synvanta.Automation.Contracts.Decisions;
 using Synvanta.Automation.Contracts.Observation;
 using Synvanta.Automation.Contracts.Persistence;
 using Synvanta.Automation.Contracts.State;
+using Synvanta.Automation.Contracts.Verification;
+using Synvanta.Automation.Core.Actions;
+using Synvanta.Automation.Core.Decisions;
 using Synvanta.Automation.Core.Observation;
 using Synvanta.Automation.Core.State;
+using Synvanta.Automation.Core.Verification;
 using Synvanta.Automation.FakeAdapter;
 using Synvanta.Automation.Persistence.Sqlite;
 using Synvanta.Automation.Runtime;
@@ -29,6 +35,8 @@ public static class HostApplication
             ["--shutdown-timeout"] = "Runtime:ShutdownTimeout",
             ["--database"] = "Persistence:DatabasePath",
             ["--poll-interval"] = "ObservationPolling:PollInterval",
+            ["--action-interval"] = "Actions:MaintenanceInterval",
+            ["--strategy-interval"] = "Actions:StrategyInterval",
         };
 
     public static IHost Build(string[] args, Action<HostApplicationBuilder>? configure = null)
@@ -58,6 +66,7 @@ public static class HostApplication
             _ = host.Services.GetRequiredService<IOptions<RuntimeOptions>>().Value;
             var persistenceOptions = host.Services.GetRequiredService<IOptions<PersistenceOptions>>().Value;
             _ = host.Services.GetRequiredService<IOptions<ObservationPollingOptions>>().Value;
+            _ = host.Services.GetRequiredService<IOptions<ActionMaintenanceOptions>>().Value;
             var database = new SqliteDatabase(persistenceOptions.DatabasePath);
             database.EnsureCreated();
             return host;
@@ -109,6 +118,9 @@ public static class HostApplication
         services.AddOptions<ObservationPollingOptions>()
             .BindConfiguration(ObservationPollingOptions.SectionName)
             .ValidateOnStart();
+        services.AddOptions<ActionMaintenanceOptions>()
+            .BindConfiguration(ActionMaintenanceOptions.SectionName)
+            .ValidateOnStart();
 
         services.AddSingleton(static provider =>
         {
@@ -119,6 +131,7 @@ public static class HostApplication
         services.AddSingleton<IUnitOfWork>(static provider => provider.GetRequiredService<SqliteUnitOfWork>());
 
         services.AddObservationPolling();
+        services.AddActionWorkers();
         services.AddRuntimeCore();
     }
 
@@ -127,6 +140,7 @@ public static class HostApplication
         var services = builder.Services;
         services.AddSingleton<FakeExternalSystem>();
         services.AddSingleton<IObservationSource>(static provider => provider.GetRequiredService<FakeExternalSystem>());
+        services.AddSingleton<IActionExecutor>(static provider => provider.GetRequiredService<FakeExternalSystem>());
         services.AddSingleton<FakeWorldSchema>();
         services.AddSingleton<IGameStateSchema>(static provider => provider.GetRequiredService<FakeWorldSchema>());
         services.AddSingleton<PortfolioScoreProjector>();
@@ -135,6 +149,16 @@ public static class HostApplication
         services.AddSingleton<IStateProjector>(static provider => provider.GetRequiredService<StateProjector>());
         services.AddSingleton<IObservationNormalizer, FakeWorldNormalizer>();
         services.AddSingleton<IObservationPipeline, ObservationPipeline>();
+        services.AddSingleton(static _ => new FakeActionCatalog(TimeSpan.FromSeconds(3)));
+        services.AddSingleton<IActionCatalog>(static provider => provider.GetRequiredService<FakeActionCatalog>());
+        services.AddSingleton<IPreconditionEvaluator, FakeBalanceAtLeastEvaluator>();
+        services.AddSingleton<IActionVerifier, FakeGameVerifier>();
+        services.AddSingleton<IStrategy, FakeGameStrategy>();
+        services.AddSingleton<VerificationCoordinator>();
+        services.AddSingleton<IVerificationCoordinator>(static provider => provider.GetRequiredService<VerificationCoordinator>());
+        services.AddSingleton<IObservationCommittedHandler>(static provider => provider.GetRequiredService<VerificationCoordinator>());
+        services.AddSingleton<IDecisionPipeline, DecisionPipeline>();
+        services.AddSingleton<IActionDispatcher, ActionDispatcher>();
     }
 
     private static RuntimeOptions BindStartupRuntimeOptions(ConfigurationManager configuration)

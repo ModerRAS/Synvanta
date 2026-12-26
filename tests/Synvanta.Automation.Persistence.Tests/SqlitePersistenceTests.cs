@@ -33,10 +33,18 @@ public sealed class SqlitePersistenceTests
         Assert.Contains("audit_events", tables);
         Assert.Contains("outbox_events", tables);
         Assert.Contains("schema_migrations", tables);
+        Assert.Contains("actions", tables);
+        Assert.Contains("action_transitions", tables);
+        Assert.Contains("action_slot", tables);
+        Assert.Contains("decisions", tables);
+        Assert.Contains("verification_records", tables);
+        Assert.Contains("dispatch_receipts", tables);
+        Assert.Contains("inbound_observations", tables);
+        Assert.Contains("action_evidence", tables);
 
         using var count = connection.CreateCommand();
         count.CommandText = "SELECT COUNT(*) FROM schema_migrations;";
-        Assert.Equal(1L, (long)(await count.ExecuteScalarAsync())!);
+        Assert.Equal(2L, (long)(await count.ExecuteScalarAsync())!);
     }
 
     [Fact]

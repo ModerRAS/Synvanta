@@ -24,6 +24,24 @@ public readonly record struct CheckpointId(Guid Value)
     public override string ToString() => Value.ToString("D");
 }
 
+public readonly record struct VerificationId(Guid Value)
+{
+    public static VerificationId New() => new(Guid.CreateVersion7());
+    public override string ToString() => Value.ToString("D");
+}
+
+public readonly record struct DispatchReceiptId(Guid Value)
+{
+    public static DispatchReceiptId New() => new(Guid.CreateVersion7());
+    public override string ToString() => Value.ToString("D");
+}
+
+public readonly record struct InboundObservationId(Guid Value)
+{
+    public static InboundObservationId New() => new(Guid.CreateVersion7());
+    public override string ToString() => Value.ToString("D");
+}
+
 public readonly record struct AuditSequence(long Value);
 
 public readonly record struct ProjectionRevision(long Value);

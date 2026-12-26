@@ -89,9 +89,22 @@ public interface IObservationNormalizer
     NormalizedObservation Normalize(RawObservationEnvelope envelope);
 }
 
+public sealed record InboundObservation(
+    InboundObservationId Id,
+    RawObservationEnvelope Envelope,
+    UtcInstant StoredAt);
+
+public interface IObservationCommittedHandler
+{
+    ValueTask OnObservationCommittedAsync(IngestResult result, CancellationToken cancellationToken = default);
+}
+
 public interface IObservationPipeline
 {
     ValueTask<IngestResult> IngestAsync(RawObservationEnvelope envelope, CancellationToken cancellationToken = default);
+
+    /// <summary>Durably consumes an inbound observation exactly once; a consumed id returns the original observation idempotently.</summary>
+    ValueTask<IngestResult> IngestInboundAsync(InboundObservationId inboundId, CancellationToken cancellationToken = default);
 }
 
 public class NormalizationException : Exception

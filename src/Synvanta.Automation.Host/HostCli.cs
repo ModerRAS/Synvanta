@@ -108,6 +108,8 @@ public static class HostCli
           --shutdown-timeout <hh:mm:ss> 停止等待超时（1s 至 5min，默认 15s）
           --database <path>             SQLite 数据库文件路径（默认 data/synvanta.db）
           --poll-interval <hh:mm:ss>    观察轮询周期（100ms 至 5min，默认 1s）
+          --action-interval <hh:mm:ss>  行动维护周期（50ms 至 1min，默认 1s）
+          --strategy-interval <hh:mm:ss> 纯策略建议周期（50ms 至 1min，默认 1s）
           --help, -h                    显示本帮助
           --version                     显示版本
 

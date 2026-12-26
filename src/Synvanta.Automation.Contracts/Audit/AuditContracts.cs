@@ -8,6 +8,11 @@ public static class AuditEventTypes
     public const string ObservationQuarantined = "ObservationQuarantined";
     public const string ProjectionConsistencyChanged = "ProjectionConsistencyChanged";
     public const string RecalibrationRequested = "RecalibrationRequested";
+    public const string DecisionRecorded = "DecisionRecorded";
+    public const string ActionTransitioned = "ActionTransitioned";
+    public const string DispatchReceiptRecorded = "DispatchReceiptRecorded";
+    public const string VerificationRecorded = "VerificationRecorded";
+    public const string InboundObservationConsumed = "InboundObservationConsumed";
 }
 
 public static class OutboxEventTypes

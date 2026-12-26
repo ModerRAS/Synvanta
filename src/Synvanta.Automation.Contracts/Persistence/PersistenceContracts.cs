@@ -29,6 +29,12 @@ public interface IUnitOfWorkContext
     IAuditRepository Audit { get; }
 
     IOutboxRepository Outbox { get; }
+
+    IActionRepository Actions { get; }
+
+    IDecisionRepository Decisions { get; }
+
+    IInboundObservationStore Inbound { get; }
 }
 
 public interface IObservationStore

@@ -21,6 +21,17 @@ public static class RuntimeServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>Registers action maintenance and pure-strategy workers. Register after game services and before <see cref="AddRuntimeCore"/>.</summary>
+    public static IServiceCollection AddActionWorkers(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IValidateOptions<ActionMaintenanceOptions>, ActionMaintenanceOptionsValidator>();
+        services.AddHostedService<ActionMaintenanceService>();
+        services.AddHostedService<StrategyLoopService>();
+        return services;
+    }
+
     /// <summary>Registers the generic observation poller. Register this before <see cref="AddRuntimeCore"/> so it starts first.</summary>
     public static IServiceCollection AddObservationPolling(this IServiceCollection services)
     {
