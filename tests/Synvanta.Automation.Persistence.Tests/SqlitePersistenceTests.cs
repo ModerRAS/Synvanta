@@ -44,7 +44,7 @@ public sealed class SqlitePersistenceTests
 
         using var count = connection.CreateCommand();
         count.CommandText = "SELECT COUNT(*) FROM schema_migrations;";
-        Assert.Equal(3L, (long)(await count.ExecuteScalarAsync())!);
+        Assert.Equal(4L, (long)(await count.ExecuteScalarAsync())!);
         foreach (var phase4Table in new[] { "state_checkpoints", "recovery_runs", "schedules", "schedule_occurrences" })
         {
             Assert.Contains(phase4Table, tables);

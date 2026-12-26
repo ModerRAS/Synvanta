@@ -344,7 +344,19 @@ public sealed class SchedulerCore : IScheduler
                 var next = schedule;
                 if (schedule.Kind == ScheduleKind.OneShot)
                 {
-                    next = schedule with { State = ScheduleState.Completed, Enabled = false, NextDueAt = null, RowVersion = schedule.RowVersion + 1 };
+                    if (!outcome.Completed && outcome.RearmCondition)
+                    {
+                        // A retryable infrastructure/refresh skip never reached strategy evaluation. Keep the
+                        // one-shot intent alive under a fresh occurrence: the skipped occurrence remains as audit
+                        // evidence, and the retry is scheduled strictly after now when now equals the original slot
+                        // so the UNIQUE(schedule_id, scheduled_for) guard cannot swallow every retry at the same instant.
+                        var retryDue = now.Value > occurrence.ScheduledFor.Value ? now : new UtcInstant(now.Value.AddTicks(10));
+                        next = schedule with { State = ScheduleState.Active, Enabled = true, NextDueAt = retryDue, RowVersion = schedule.RowVersion + 1 };
+                    }
+                    else
+                    {
+                        next = schedule with { State = ScheduleState.Completed, Enabled = false, NextDueAt = null, RowVersion = schedule.RowVersion + 1 };
+                    }
                 }
                 else if (schedule.Kind == ScheduleKind.ConditionWatch)
                 {

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Synvanta.Automation.CrashTestHost</RootNamespace>
+    <AssemblyName>CrashTestHost</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\src\Synvanta.Automation.Core\Synvanta.Automation.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Synvanta.Automation.Persistence.Sqlite\Synvanta.Automation.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="..\..\..\src\Synvanta.Automation.FakeAdapter\Synvanta.Automation.FakeAdapter.csproj" />
+    <ProjectReference Include="..\..\..\src\Synvanta.Automation.Simulation\Synvanta.Automation.Simulation.csproj" />
+  </ItemGroup>
+</Project>

@@ -80,6 +80,7 @@ public sealed class ProjectGraphTests
         [
             "xunit.v3",
         ],
+        ["CrashTestHost"] = [],
     };
 
     [Fact]
@@ -99,6 +100,7 @@ public sealed class ProjectGraphTests
         ];
         var expected = ProductionProjects.Concat(testProjects)
             .Select(name => $"{(ProductionProjects.Contains(name) ? "src" : "tests")}/{name}/{name}.csproj")
+            .Concat(["tests/Tools/CrashTestHost/CrashTestHost.csproj"])
             .Order(StringComparer.Ordinal)
             .ToArray();
 

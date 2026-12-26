@@ -52,6 +52,17 @@ public sealed class SqliteDatabase
             _ = wal.ExecuteScalar();
         }
 
+        // A forward migration may rebuild a table that other tables reference (Phase 5 rebuilds actions
+        // to correct its dispatch CHECK). SQLite ignores foreign_keys changes inside a transaction, so
+        // migration work runs with enforcement off and must pass foreign_key_check before COMMIT.
+        using (var migrationPragmas = connection.CreateCommand())
+        {
+            migrationPragmas.CommandText = "PRAGMA foreign_keys = OFF;";
+            _ = migrationPragmas.ExecuteNonQuery();
+        }
+
+        try
+        {
         using var transaction = connection.BeginTransaction(deferred: false);
         using (var createMigrations = connection.CreateCommand())
         {
@@ -108,7 +119,26 @@ public sealed class SqliteDatabase
             }
         }
 
+        using (var foreignKeys = connection.CreateCommand())
+        {
+            foreignKeys.Transaction = transaction;
+            foreignKeys.CommandText = "PRAGMA foreign_key_check;";
+            using var reader = foreignKeys.ExecuteReader();
+            if (reader.Read())
+            {
+                throw new InvalidOperationException(
+                    $"SQLite foreign_key_check failed after migration: {reader.GetString(0)} rowid={reader.GetValue(1)} parent={reader.GetString(2)}.");
+            }
+        }
+
         transaction.Commit();
+        }
+        finally
+        {
+            using var restore = connection.CreateCommand();
+            restore.CommandText = "PRAGMA foreign_keys = ON;";
+            _ = restore.ExecuteNonQuery();
+        }
     }
 
     internal SqliteConnection OpenWriteConnection()

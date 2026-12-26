@@ -14,4 +14,7 @@
     <Project Path="tests/Synvanta.Automation.Integration.Tests/Synvanta.Automation.Integration.Tests.csproj" />
     <Project Path="tests/Synvanta.Automation.Persistence.Tests/Synvanta.Automation.Persistence.Tests.csproj" />
   </Folder>
+  <Folder Name="/tests/Tools/">
+    <Project Path="tests/Tools/CrashTestHost/CrashTestHost.csproj" />
+  </Folder>
 </Solution>

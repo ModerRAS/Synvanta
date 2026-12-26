@@ -107,12 +107,12 @@ dotnet src/Synvanta.Automation.Host/bin/Release/net10.0/Synvanta.Automation.Host
 - **单机协作式宿主租约**：锁由 .NET FileShare.None 持有，依赖操作系统句柄语义；只挡住同样通过 HostApplication / SqliteHostLease 的宿主。不是分布式锁，也不阻止任意直接打开 SQLite 的程序。锁文件本身可以保留。
 - **恢复失败不自动修复一切**：门禁关闭并固定间隔重试，无重试次数上限、无告警/运维端点。检查点只做内容完整性校验，不是 HMAC/签名认证，也不用于回滚；恢复依靠 R3 全量快照取得一致基线。快照长期不可用或多于一个非终态行动等损坏不变量会持续 NotReady。
 - **恢复成本随历史增长**：R5 会分页重读全部持久化观察来关闭“观察已提交但验证回调未运行”的窗口；这是 O(历史观察数) 扫描，没有增量索引、归档或保留/压缩策略。
-- **R2 预派发清理分支的测试覆盖**：正常 Phase 3 准入在单事务内从 Proposed 到 Dispatched，不会自然持久化 Accepted/Validating/Proposed。代码对人为遗留的这三种状态按 Cancelled 清理并释放槽位，但集成测试没有构造这种数据库遗留；当前真实测试覆盖的是 Dispatched（以及在恢复验证路径中经 Indeterminate/AwaitingObservation 的非终态）。
+- **R2 预派发清理（Phase 5 已补测并修复）**：正常 Phase 3 准入不会自然持久化 Proposed/Validating/Accepted，但一旦数据库确有这些遗留，R2 清理原会与旧 actions CHECK 冲突。Phase 5 新增 0004 迁移修正约束，新增三态真实持久化取消回归与 v3→v4 原位升级测试；详见 [Phase 5 最终报告](../phase-5/README.md) 与 [验收设计](../phase-5/design.md)。
 - **行动不确定时的最终状态**：经 R5 后，证据不足且未到截止时间的行动可能从 Indeterminate 合法转回 AwaitingObservation；它仍占唯一槽位、不能重派发，只有证据满足硬守卫才到 Confirmed/Failed。截止后的 Indeterminate 等行为沿用 Phase 3 验证/维护语义。
-- **调度范围有限**：只有 OneShot / FixedInterval / ConditionWatch；不支持日历/Cron/时区规则/优先级/并发多槽。错过的固定间隔不补跑；一次性调度被认领后无论成功或 Skipped 都记为 Completed（一次尝试已消耗）；条件监视的失败分支与布防规则见设计文档，不会用旧投影无限重触发。当前演示策略 FakeGameStrategy 仍按库存/等级给通用提案，没有专门“定时动作”；TriggerInfo 已放入 StrategyContext 供可替换策略使用。
+- **调度范围有限**：只有 OneShot / FixedInterval / ConditionWatch；不支持日历/Cron/时区规则/优先级/并发多槽。错过的固定间隔不补跑；一次性调度暂停期间错过或恢复中未决认领过期仍不补发，但 Phase 5 修正了已认领后遇到可重试刷新/门禁失败仍永久消耗的缺陷：保留 Active 并由新 occurrence 重试，直至成功/取消/暂停或不可重试失败（重试当前无次数上限/退避，见 [Phase 5 报告](../phase-5/README.md)）；条件监视的失败分支与布防规则见设计文档，不会用旧投影无限重触发。当前演示策略 FakeGameStrategy 仍按库存/等级给通用提案，没有专门“定时动作”；TriggerInfo 已放入 StrategyContext 供可替换策略使用。
 - **Replay 是审计而不是再执行**：不重新归一化原始载荷、不重新运行策略/准入/验证器/执行器；不证明当时策略必然提出同一提案。From/To 只筛决策列表；逐表读取不是跨表单事务快照，并发运行时重放可能与即时提交交错；报告 GeneratedAt/ReplayId 每次变化。大库观察/行动全部载入内存，无流式/分页重放。
 - **旧库/缺失库**：Replay 不创建、不迁移数据库；旧 schema 或损坏库会作为重放失败返回非零退出码，不自动升级。
-- **无 Phase 5**：尚未进行长时间 soak、资源/吞吐压测、故障注入矩阵穷举、真实游戏协议/适配器验证、发布打包或最终验收。
+- **Phase 4 时尚未进行 Phase 5（后已在 Phase 5 完成）**：Phase 5 已补真实子进程硬杀、确定性 1000 行动/250 tick 压测、故障/升级边界及最终验收；它是加速确定性压力而非数天真实挂机，仍不含真实游戏协议/适配器、发布打包或分布式验证。详见 [Phase 5 最终报告](../phase-5/README.md)。
 
 ### 5.2 本阶段有意不做
 

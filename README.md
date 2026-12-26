@@ -1,13 +1,13 @@
 # Synvanta · 独立游戏自动化运行时内核
 
-> 当前阶段：**Phase 4 崩溃恢复、重启对账、只读 Replay 与持久化调度已完成，等待用户审核**。已实现单宿主排他租约、R0–R7 恢复与就绪门禁、持久化调度器、只读审计重放与 Fake 闭环；尚未开始 Phase 5，未接入真实游戏。
+> 当前阶段：**Phase 5 系统验收、长稳与压力测试已完成，等待用户最终审核**。在 Phase 4 的恢复/调度/只读 Replay 与 Fake 闭环上，补齐真实子进程崩溃重启、确定性压力与故障边界验收，修复两个生产缺陷；当前只验收虚构运行时内核，仍未接入真实游戏。
 
 ## 项目目标
 
 构建一个与具体游戏无关、单进程、模块化的自动化运行时框架。框架把外部观察、状态投影、策略决策、行动执行、结果验证、持久化、崩溃恢复和可审计重放组织成一条可靠闭环。
 
 - 技术栈：C#、.NET 10。
-- 当前实现范围：Runtime 生命周期骨架；Observation Pipeline、类型化 Normalizer、State Projector、SQLite 状态/观察/审计/Outbox 仓储；行动状态机、决策门禁与原子准入、严格串行槽位、单次派发与回执、持久化 Inbox、可替换验证器与硬守卫；宿主排他锁与 0003 迁移、R0–R7 恢复和状态检查点、持久化调度器（OneShot / FixedInterval / ConditionWatch）、只读独立 Replay 组合与 JSON 报告；FakeAdapter 虚构世界/行动故障注入/纯验证器/示例策略。
+- 当前实现范围：Runtime 生命周期骨架；Observation Pipeline、类型化 Normalizer、State Projector、SQLite 状态/观察/审计/Outbox 仓储；行动状态机、决策门禁与原子准入、严格串行槽位、单次派发与回执、持久化 Inbox、可替换验证器与硬守卫；宿主排他锁与 SQLite 前向迁移 0001–0004、R0–R7 恢复和状态检查点、持久化调度器（OneShot / FixedInterval / ConditionWatch）、只读独立 Replay 组合与 JSON 报告；FakeAdapter 虚构世界/行动故障注入/纯验证器/示例策略。Phase 5 仅补验收、迁移与两处缺陷修复，不新增真实接入；测试专用崩溃宿主位于 tests/，不属于生产组件。
 - 不做：接入真实游戏、迁移旧代码、实现具体游戏规则。
 
 ## 快速开始
@@ -33,7 +33,7 @@ dotnet run --project src/Synvanta.Automation.Host -c Release --no-build -- repla
   --database artifacts/demo.db --output artifacts/replay.json
 ```
 
-演示数据库的四条行动全部确认时，报告为 `readOnly=true`、`mismatches=0`。Phase 4 的实测记录、已知边界与未完成项见 [Phase 4 阶段报告](docs/phase-4/README.md)。
+演示数据库的四条行动全部确认时，报告为 `readOnly=true`、`mismatches=0`。Phase 5 最终验证：Release clean build 0 警告/0 错误，**170/170** 测试通过；真实子进程硬杀后重启不重派发并由后续权威证据确认；1000 次串行行动与 250 tick 固定间隔调度的确定性压力、恢复和 Replay 全通过。完整实测、发现并修复的两个缺陷、已知边界与未完成项见 [Phase 5 最终报告](docs/phase-5/README.md)。Phase 4 的历史记录见 [Phase 4 阶段报告](docs/phase-4/README.md)。
 
 需要 .NET SDK 10.0.301（见 `global.json`）。退出码：0 成功，1 运行失败，2 配置无效，64 命令用法错误。
 
@@ -44,5 +44,6 @@ dotnet run --project src/Synvanta.Automation.Host -c Release --no-build -- repla
 3. [Phase 2 · 状态基础设施阶段报告](docs/phase-2/README.md) / [设计与接口](docs/phase-2/design.md)
 4. [Phase 3 · 行动执行与验证阶段报告](docs/phase-3/README.md) / [设计与接口](docs/phase-3/design.md)
 5. [Phase 4 · 崩溃恢复、只读 Replay 与持久化调度阶段报告](docs/phase-4/README.md) / [设计与接口](docs/phase-4/design.md)
+6. [Phase 5 · 系统验收、长稳与压力测试最终报告](docs/phase-5/README.md) / [验收与缺陷修复设计](docs/phase-5/design.md)
 
-每个阶段完成后暂停并等待审核；当前停在 Phase 4。Phase 5（长稳/压力与最终验收，需用户审核批准后才开始）尚未开始。
+每个阶段完成后暂停并等待审核；**当前停在 Phase 5，等待用户最终审核**。未自行推进真实游戏接入或其他阶段。

@@ -108,7 +108,7 @@ VerificationCoordinator 仍负责唯一允许的 Confirmed/Failed 等转换：�
    - 触发处理在认领提交之后：先再检查门禁；从 IObservationSource.FetchSnapshotAsync 取新快照，经 ObservationPipeline.IngestAsync 提交。要求新观察 IngestSequence 大于 occurrence 认领水位，归一化为 FullSnapshot，处理状态为 Applied 或 AppliedNoChange，投影 Consistent 且有 GameState，门禁仍 Ready。
    - ConditionWatch 在刚刷新的投影上再次评估：False → Skipped/ConditionFalse（不产生策略建议）；Unknown → Skipped/ConditionUnknown；True 继续。
    - 构造带 Trigger=TriggerInfo(occurrenceId, scheduleId, scheduledFor, refreshObservationId) 的 StrategyContext，调用 IStrategy.ProposeAsync；每个非空 ActionProposal 依次经 IDecisionPipeline.SubmitAsync（策略 Policy、由 occurrence ID 派生的确定性种子）提交。调度器不直接调用行动派发器或外部执行器。
-   - 解决事务重新确认 occurrence 仍为 Claimed 且 ID 匹配，原子更新 occurrence 为 Completed 或 Skipped（含解决时间、原因码、刷新观察、已准入决策 IDs），再更新定义并写 ScheduleOccurrenceCompleted/ScheduleOccurrenceSkipped 审计。OneShot 无论 Completed 还是因刷新/策略失败而 Skipped 都规范为 Completed/Enabled=false，即一次认领机会已消耗。
+   - 解决事务重新确认 occurrence 仍为 Claimed 且 ID 匹配，原子更新 occurrence 为 Completed 或 Skipped（含解决时间、原因码、刷新观察、已准入决策 IDs），再更新定义并写 ScheduleOccurrenceCompleted/ScheduleOccurrenceSkipped 审计。OneShot 成功或不可重试失败才规范为 Completed/Enabled=false；可重试的基础设施/刷新/策略前 Skip 在 Phase 5 验收中修正为保留 Active/Enabled 并由新 occurrence 重试（见 [Phase 5 设计](../phase-5/design.md)），不再消耗一次性意图。
 
 ### 8.3 触发失败与条件监视状态
 
