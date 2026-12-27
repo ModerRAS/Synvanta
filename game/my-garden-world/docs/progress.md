@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round85）分享奖励纯规则加严：新增 `ShareRewardSettingsParser` 只接受缺省或 JSON 布尔，任一三线字段非布尔即整组 invalid 且全关；新增 `LevelUpShareEligibilityRules` 只对调用方提供的观测/本地已尝试等级集合/今日次数/pending/冷却做纯合取，全部满足仅输出候选等级一次，不构造请求/写账/调用SDK。2新Rules测试，本轮完整Rules450与Game91双套通过，共541。仅纯规则，无同步解析/耐久状态/自动计数/旧直接分享绕过。
+> 2026-12-27（round86）分享奖励纯资格扩展：新增 `FlowerArtFirstShareEligibilityRules` 与 `CultivationShareEligibilityRules`，只在调用方提供已知集合/已解码行上做保守合取，返回稳定最低合法目标或阻断原因；花艺单轮1/日5，培育只 status=2 且 isRecvShareRwd=0、单轮1/日3/30分钟失败冷却常量。3新Rules测试，本轮完整Rules453与Game91双套通过=544。不解析真实同步、不写/推断账本、不调用SDK/分享/广告，不构造任何请求。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -665,6 +665,13 @@
 - `LevelUpShareEligibilityRules.Evaluate(settings?, previousBaseline, observed, attemptsToday, locallyAttemptedLevels?, pendingState, cooldownBlocked)`：仅精确LevelUp设置开；负计数、未知pending枚举、null已尝试集合、非正/重复已尝试等级fail closed；任何Pending或未知pending（非None）阻断、调用方冷却阻断；调用已实现的观测规则，只有严格升高目标当前级且未本地尝试且今日次数<3才 Eligible/CandidateLevel。其余给出稳定Blocked原因；不返回请求参数、不证明服务端可领。
 - 本轮新增2项Rules测试（覆盖strict parser各坏输入全关/显式独立开，资格默认关/未知关/首观测/重复/已尝试/日3上限/pending未知/冷却/坏状态）。完整Rules本轮实际450项通过（448+2），并重新构建跑Game91项通过，共541项本轮实际通过。
 - 限制仍严格：尚未实现配置源文件读取、可信同步字段解析、花艺首次/培育资格、服务端sRecvList/isRecvShareRwd/cultivateMap/status读取、每日/每轮/按目标耐久账本、观察基线持久、自动消耗尝试、pending写入/恢复或冷却记录；未接Game/Host或任何发送器，没有平台合法分享凭证流程。禁止直接分享、模拟广告或绕过；这些纯函数存在不表示任何分享奖励可运行或实机可用。
+
+## 本轮新增（goal round 86）
+
+- 新增纯 `FlowerArtFirstShareEligibilityRules.Evaluate(settings?, madeArtIds?, serverReceivedArtIds?, locallyAttemptedArtIds?, pendingState, attemptsThisRun, attemptsToday)`：精确 Art 线开关；负次数/未知pending枚举拒绝，Pending/Unknown阻断；null集合按未知拒绝，重复或非正ID按invalid拒绝（不再混同未知）；超单轮1或日5阻断；仅made中不在serverReceived且不在locallyAttempted的最小ID输出Eligible CandidateTargetId，无候选/坏集合有明确原因。仅输入调用方提供的已解码ID集合，不读取makeList/sRecvList、不证明服务端可领、失败后不自动计次。
+- 新增纯 `CultivationShareEligibilityRules.Evaluate(settings?, cultivatedFlowers?, locallyAttemptedFlowerIds?, pendingState, attemptsThisRun, attemptsToday, failureCooldownBlocked)`：精确 Cultivation 线开关；负次数/未知pending枚举拒绝，Pending/Unknown/调用方冷却bool阻断；null观察或尝试集合拒绝，尝试重复/非正、观察空/非正花ID/重复花ID invalid；超单轮1/日3阻断；仅 status精确2、isRecvShareRwd精确0、未本地尝试的最小flowerId为候选；公开 `FailureCooldownMilliseconds=30*60*1000` 常量，未实现时间窗/跨日/冷却记账。
+- 新增3项Rules测试：花艺稳定最小未领候选、必需集合空/未知/invalid、单轮与日限、pending、负计数；培育 exact status/isRecv字段筛选、最低候选且已尝试排除、冷却/轮/日/pending、null与坏行；重复/零ID与冷却常量。本轮完整Rules453项通过（450+3），并重新构建跑Game91项通过，共544项本轮实际通过。
+- 限制：两个资格函数只在已解析的内存输入上运行；尚未实现真实同步字段提取、c3配置、服务端已领/状态/类型严格解析、耐久账本或每目标去重、attempts自动增加、pending写入/恢复、失败分类或冷却计时、平台合法分享凭证/流程、Game/Host/发送器/实机。禁止直接分享、模拟广告或绕过；有候选不构成发送授权。
 
 ## 已知边界
 
