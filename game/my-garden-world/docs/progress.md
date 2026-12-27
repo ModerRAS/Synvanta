@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round96）等级分享只读预检接入持久尝试账本：新增 `ShareRewardLevelUpPrecheck.Evaluate(settings?, previousBaselineLevel?, observedLevel?, ledger, nowUnixMs, tz)`，显式开启后验时钟与账本kind/day，将持久Consumed作为已尝试等级、AttemptsToday、Pending/Unknown交给既有纯观测与资格规则；基线/观测仍由调用方提供且不持久。3真实临时文件测试覆盖缺失空账/基线与坏等级、Pending阻断、Confirmed消耗目标与新run、同run第3次日限3、Unknown拒绝日滚、显式RollToDay保留Consumed与旧日stale、错kind/坏账本；Game完整109本轮通过（106+3），Rules未改沿用上轮461，共570证据。无自动基线存储/回执/SDK/发送。
+> 2026-12-27（round97）开始实现顾客订单纯规则域 `MyGardenWorld.Rules.CustomerOrders`：`CustomerOrderRewardRules.Evaluate(orderQuantity, pricePairs?)` 只依据已解码cPrice对，唯一itemId1002且basePrice正才按checked base×正orderQuantity返回known；缺失/未知/重复/非正/溢出均unknown且RewardAmount=0。3新Rules测试，本轮Rules完整464+Game完整109实际通过=573。仅纯货币奖励算术，不读配置/同步、不判订单接受/可交付/奖励到账/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -756,6 +756,13 @@
 - 新增3项真实临时目录Game测试：关闭/null最早短路不读不建、缺失账本按空候选6/首次只建基线/同级不变/观测非正拒/零时钟拒；Reserve6后Pending阻断，Confirmed后新协调器读持久Consumed拒already-attempted，确认7后观测6→8可Eligible8，再确认8后AttemptsToday=3/Consumed[6,7,8]，观测8→9 daily-limit且6仍already-attempted；Unknown持久pending阻断且RollToDay拒，次日本地日stale；另一Confirmed账本显式RollToDay次日清日计数但Consumed保留，观测5→6仍attempted而基线6→7 Eligible；FlowerArtFirst错kind invalid、坏JSON unavailable。
 - 完整Game109项本轮通过（106+3）；Rules未改沿用上轮461项，共570项已有通过证据。测试仅本机临时文件与调用方合成等级输入。
 - 限制：仅只读单账本组合，不保存观测基线/等级历史，不证明真实等级上升或从同步提取；无自动预留/成功/拒绝结果消费、回执验证/业务分类、每日时区日期由调用方now显式传、日切需手动RollToDay、无轮次计数包装/配置解析。无策略/命令执行/Host/SDK合法分享凭证/发送；Eligible不是平台允许或到账，继续禁止直接分享、广告模拟或绕过。
+
+## 本轮新增（goal round 97）
+
+- 新开 `Rules/CustomerOrders/CustomerOrderRewardRules.cs`：`CustomerOrderPricePair(ItemId, BasePrice)`、`CustomerOrderRewardResult(Known, Reason, OrderQuantity, RewardAmount)`、`CurrencyItemId=1002`。Evaluate(orderQuantity, pricePairs?) 纯读取已给内存对，不解析JSON/配置/同步，不判订单是否可接受/完成。
+- 算法：orderQuantity<=0 unknown quantity-invalid；pricePairs null unknown price-pairs-unknown；遍历遇null pair invalid；仅看itemId1002，多过一个重复duplicate，无则missing，非正base invalid；仅有效唯一正价对执行checked(basePrice×orderQuantity)，成功Known=true reason customer-order-reward-known并返回乘积；溢出unknown amount-overflow RewardAmount=0。其它itemId对被忽略，不默认替代1002。
+- 新增3项Rules测试：其它项忽略/7×25=175/最小与近long.Max边界；零负数量/null/空/缺币种/重复/零负base/溢出；所有unknown RewardAmount=0且不抛异常。本轮Rules完整464项通过（461+3），重建并实际运行Game109项通过，共573项本轮实际通过。
+- 限制：仅对已解码的顾客订单货币奖励做纯算术；未实现cPrice真实配置发现/字段校验、订单池/货物需求/星级/时间窗口/接受或交付资格、库存/奖励上限/经验保护/奖励到账或回执、耐久意图/请求/发送、Game/Host/实机。没有将其接入任何动作或宣称可自动完成订单；Known只表示算术可确定，不是订单可做或奖励承诺。
 
 ## 已知边界
 

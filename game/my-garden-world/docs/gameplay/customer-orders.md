@@ -116,3 +116,8 @@
 - **【待实机确认】高价值优先与贵族饿死**：`customer-order-noble-starvation.test.mjs` 文件名与测试本身不是规则依据，是否存在线上可验证的“ nobles/高价值 NPC”规则、其阈值与饿死保护窗口均待查。
 - **【待实机确认】失败后的通知与并发**：拒单/提交失败的服务端错误码表、是否返回最新订单列表、玩家同时手动操作时的冲突行为未知；新实现以单写者、账本先行的保守方式处理。
 - 旧 `work/customer-order-scheduler-helpers.mjs`、`work/customer-order-refresh.mjs`、`work/customer-order-line.mjs` 后半段（约 500 行之后）在本轮未逐行读完，相关刷新后回填与队列快照细节未验证。
+
+## 当前实现进度（round97）
+
+- 新增纯Rules `CustomerOrderRewardRules`：仅对调用方提供的已解码价格对和正订单数量计算顾客订单的货币奖励，唯一itemId=1002有效正价对时checked乘法；未知集合/缺失/重复/非正价或数量/溢出均fail-closed且返回0奖励。3项测试；本轮Rules464+Game109实际通过=573。
+- 未实现：真实cPrice配置/同步读取、订单匹配与接受/交付条件、货物成本/库存/上限/经验守卫、结果/到账验证、任何动作请求或发送、持久账本/Game/Host/实机。此处仅建立安全算术起点，不表示顾客订单玩法已可运行。
