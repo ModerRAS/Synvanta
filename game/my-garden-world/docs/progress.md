@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round158）特殊订单共享订单板纯预算：显式调用方快照BoardCompleted/FlowerOrdersToday/VideoUsed/SatinCompleted/DecorateCompleted+可配置Satin/Decorate日上限(默认120)、花单日目标(默认200,0关)、视频轮上限(默认3最大5)。仅板当前恰49/99全阻；花目标或各kind达上限只阻相应花单；视频used>=cap只阻视频预算；坏/负/不一致全阻。3新Rules测试；本轮重建完整实跑Rules585+Game160=745。仅事实评估非预留/授权，未接真实计数或视频奖励。
+> 2026-12-28（round159）特殊订单交花纯预检组合：`SpecialOrderHandinPrecheckRules`按资格→显式缺货冻结评估→按Kind（Satin仅看Satin预算/Decorate仅看Decorate）共享板预算组合；任一阻即拒并保留首个理由。即使证据自称无冻结或预算允许，仍独立受冻结指纹/库存与重算预算约束；视频预算满不阻交花，但坏板事实全阻。3新Rules测试；本轮重建完整实跑Rules588+Game160=748。纯候选未预留/未持久化/未发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1332,3 +1332,12 @@
 - 新3项Rules测试：默认与板恰49/99全阻、48/50/98/100边邻及long边界；花目标200/199/0、satin/decorate 120/119/0分别阻断、视频used0..5与cap0及花/视频隔离、long上限邻界；null与各负值/目标1001/视频cap6/used>cap全阻。
 - 本轮重建后分别实际完整跑Rules585（582+3）和Game160，总计745，0警告0错误。
 - 限制：仅纯函数评估单次调用方快照，无每日重置/时序、真实cntMap或订单板来源、真实服务端上限核对；不保留/推进计数、不跨并发统一预留或记账、不保证多个候选顺序执行合计不跨点；无视频冷却/分享/奖励，无连接交花资格/Host/耐久账本/发送/到账。
+
+## 本轮新增（goal round 159）
+
+- 新 `Rules/SpecialOrders/SpecialOrderHandinPrecheckRules.cs`：`Evaluate(policy,evidence,freeze,currentFingerprint,observedMissingInventory,boardFacts)`返回`SpecialOrderHandinPrecheckDecision(Eligible,Reason)`，纯组合已落地三个规则，无副作用。
+- 固定顺序：先`SpecialOrderSubmissionEligibilityRules.Evaluate`，失败或默认关直接返回其原理由；通过后即使evidence.StockRejectionFreezeActive=false/SharedOrderBoardBudgetAllows=true，仍调用`SpecialOrderStockFreezeRules.EvaluateFreeze`对显式当前指纹/缺失花库存求值，若仍冻结则返回其原理由；最后重新调用`SpecialOrderSharedBoardRules.Evaluate(boardFacts)`，仅按已验证Kind=7 Satin取SatinCandidateAllowed/Reason、Kind=8 Decorate取DecorateCandidateAllowed/Reason；失败原样返回；全过才`special-order-handin-precheck-further-checks-candidate`。
+- 因此前面布尔仅额外前置，不能绕过当前冻结值或明确板预算事实；库存恢复/订单指纹变化可释放旧冻结，但同指纹低/等/未知库存仍阻。Satin已满时Decorate事实可过，Decorate仍只受自己预算；视频used达到cap不影响交花；非交花视频证据仍先被资格门拒。事实null/坏配置（含仅视频参数坏）仍由板规则全阻。
+- 新3项Rules测试：两Kind全绿仅候选；默认关/null策略/证据/Video Yes+Unknown/CanFinish Unknown/库存不足/冻结true/预算false/guardfalse/pending 的原顺序理由；证据无冻结仍被当前同指纹等于/低于/未知库存阻断、仅高库存或指纹改可过；kind各自达到限额/target/stop；视频cap满不阻Satin；null板/bad视频配置阻断。
+- 本轮重建并实际完整跑Rules588（585+3）与Game160，总计748，0警告0错误。
+- 限制：纯函数组合一次快照，无真实订单同步/stock truth/字段完整性来源/权威时钟，无耐久缺货冻结、待处理意图、库存原子预留或服务回执到账，无共享板计数推进或并发闸门；未接入Game/Host/Cli/传输，不能生成实际请求或发送gs.orderFlower.finishSatinOrder/finishDecorateOrder，更没有任何视频奖励/分享/SDK。候选仍非授权。
