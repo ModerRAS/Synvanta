@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：材料商店刷新窗口纯规则——默认本地23:50至24:00左闭右开，显式TimeZoneInfo换算，严格HH:mm（24:00仅可作终点），无效起止/起>=止/非法时钟一律不刷新；可把 WindowValid/IsOpen 显式传给只读报价。**仍无商店账本/购买/发送/GameHost/实机，窗口不是刷新授权**。
+> 2026-12-27 本轮新增：材料商店行级购买默认禁用纯预检——严格行/价格/货币/余额类型，金币不足只跳过该行不丢后续可负担行，负数/零价/未知货币/重复行不扣预算；只产生 ShopId+价格候选，不构造真实 buy 参数/不发送。**仍无商店同步投影/进店/回执/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -276,6 +276,14 @@
 - 返回 `MaterialShopRefreshWindowReport(WindowValid,IsOpen,Reason,LocalDate,LocalTimeOfDay,StartMinuteOfDay,EndMinuteOfDay)`；无效配置/非法时钟不开放，outside 仅表示窗口外非坏配置。仅字符串输入，不读取环境变量或机器时区；仅判断，不触发 refresh。
 - 新增 `MaterialShopRefreshWindowTests` 3 项：默认窗口边界/延时到本地午夜；显式UTC+8避免UTC误判、左闭右开；缺省/null与非法格式/24:00起/起>=止/非法时钟不开放。Rules完整216项（本轮新增3）；Game重新构建54项，共270项通过。
 - 未实现：账号单一事实源/环境读取、c_shopCultivate/shopCultivate账本投影、购买/刷新发送、窗口结束时仍需重验/等待结果、每轮预算/成本确认、Game/Host或实机。
+
+## 本轮新增（goal round 36）
+
+- 新增 `MaterialShopPurchasePlanner` 与 `MaterialShopPurchaseRow(ShopId,CanBuy,PriceItemId,PriceNum?)`：纯输入为调用方已提取的行证据，PreflightOnly/WritesSupported=false。默认 bool enabled=false；余额 null/负或 rows null 整轮阻断；空/无候选 idle。
+- 行级规则：ShopId<=0 拒绝；重复 ShopId 后续拒绝；CanBuy=false 跳过；货币必须显式为金币 itemId11，缺失/非11拒绝；PriceNum 必须显式>0；价格>剩余余额仅跳过该行，继续后续行；余额/花费用 long 不产生负数。输出 PlannedRows(ShopId,PriceNum)、SkippedRows(ShopId?,reason)、PlannedGoldCost、RemainingGold；**不伪造或转发 action/wire 参数**，不写金币/库存。
+- 新增 `MaterialShopPurchasePlannerTests` 3 项：默认禁用/余额与行未知；余额40按序跳过50与20后买30与10，零价/已不可买/重复/其他货币均不扣预算；坏 ShopId、缺/零/负价与未知/非金币货币零候选。
+- 验证：新过滤 3 项通过；完整 Rules 首次进程运行超过90秒无输出被取消（已知偶发挂起，不记作失败），随后 --no-build 重跑完整 219 项通过；Game 重新构建 54 项通过，共273项。临时挂起 job 已请求取消；无真实网络。
+- 未实现：c_shop_cultivate 静态配置、shopCultivate.infoMap/bRecord/剩余限购与 action 的真正解析、金币余额/元宝余额同步投影、进店 enter、购买串行/更新库存/回执/停止、失败冷却/耐久意图、Refresh Planner接入窗口时区、Game/Host或实机。
 
 ## 已知边界
 
