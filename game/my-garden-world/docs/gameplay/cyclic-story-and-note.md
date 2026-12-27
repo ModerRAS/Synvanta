@@ -130,3 +130,8 @@
 - 轮回故事已开始纯规则 `CyclicStoryOrderCandidateRules`：提交默认关闭，仅最高经验为独立flag且不能启用提交；要求显式活动存在且类型4003、活跃阶段2、可信时间、会话保护和资源保护允许、正batchId、经验额度已知未耗尽、订单表完整合法（无重复/非法值）。
 - 普通模式按输入顺序最多`min(3,剩余额度)`，只取ready且本轮未attempted的订单；仅最高经验模式最多取1，另要求不冷却、剩余冷却精确0、经验已知非负，经验降序再orderIdx升序。所有结果为只读候选，不含实际库存/冷却/经验/活动解析。
 - 4新Rules测试；本轮重建完整实跑Rules613+Game187=800，零警告错误。尚无耐久尝试账本、幂等/恢复/回执确认、轮回便签实现、enter/recvOrderRwd/recvTaskRwd发送或Host；默认关闭，候选不是授权。
+
+## 当前实现进度（round177）
+
+- 新增 `CyclicStoryAttemptRules` 纯内存故事订单奖励尝试账本：按显式BatchId、非空周期标签和OrderIdx定位目标，Pending→InFlight→明确Confirmed/BusinessRejected/Unknown。仅显式ResolveUnknown可解Unknown；任何未决全局阻断新预留，任何已记目标终态也不重试。
+- 3新Rules测试；本轮重建完整实跑Rules616+Game187=803，零警告错误。仅内存值状态机，无codec/FileStore/协调器/恢复/回执；周期仅调用方不透明字符串，无权威防回拨绑定，未与Candidate/资源/冷却层组合，不调用enter或任何RPC，非授权。

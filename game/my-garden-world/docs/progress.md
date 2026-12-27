@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round176）开新域轮回故事纯候选：CyclicStoryOrderCandidateRules默认关独立OnlyHighestExp；显式模型需活动4003/进行phase2/可信时/会话及资源guard/合法batchId/经验额度已知未竭/订单全合法。普通按输入序最多min(3,额度)，仅高经验须ready且不冷却、余时0、经验已知，按经验降序orderIdx升序取1。4新Rules测试；本轮重建完整实跑Rules613+Game187=800零警告错误。无便签/账本/enter/提交/到账。
+> 2026-12-28（round177）轮回故事纯尝试账本：键(BatchId,非空不透明PeriodKey,OrderIdx)；AttemptId正严格升序，状态Pending→InFlight→Confirmed/BusinessRejected/Unknown；ResolveUnknown仅显式确认/拒绝；任一未决全局阻，任何已记目标永不再Reserve，不自动清。值Equals/哈希按内容。3新Rules测试；本轮重建完整实跑Rules616+Game187=803零警告错误。仅内存状态无codec/Store/网络/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1517,3 +1517,14 @@
 - 新增4项Rules Facts：默认双false与高模式不启用、null策略/模型、活动假/类型4002等/各非2 phase/不可信时间/会话guard/资源guard/batch null0负、Batch max边界；额度used/max null负/used>max/equal耗尽，rem1/2/3上限收紧与>3仍3、原顺序、不ready/attempted/冷却/经验null过滤、空无候选；高模式过滤冷却Unknown/剩余正或null/attempted/不ready/经验null，经验同值OrderIdx升序（9优先30），全0经验合法允许选小idx，remQuota1不影响最高值选择，经验负整表invalid；重复/负idx/坏Fact枚举/负余时/负预计经验/default数组/null条目；正常green单候选。
 - 本轮重建后分别实际完整跑Rules613（609+4）与Game187（重跑），总计800，0警告0错误。测试初版fixtures两处预期错误已按规则更正：剩余额度循环需同时设已用=0；高经验模式额度1仍先选经验最高50而非idx2。
 - 限制：仅轮回故事候选选择纯模型，无真实活动/batch解析、资源库存/冷却/经验权威来源；AlreadyAttemptedThisCycle仅是调用方布尔，无耐久尝试账本/同键幂等/回执/Unknown/恢复。无轮回便签任何实现（自然推进/纯领/recvMap/槽位验证/enter风险都未触碰），无活动enter或recvOrderRwd/recvTaskRwd/分享/广告/SDK/网络/Host。候选不是动作授权，活动仍默认关且无发送器。
+
+## 本轮新增（goal round 177）
+
+- 新 `Rules/CyclicStory/CyclicStoryAttemptRules.cs`：纯内存轮回故事订单奖励尝试账本，不读写存储/不发送。`CyclicStoryAttemptKey(BatchId,PeriodKey,OrderIdx)`：BatchId>0、OrderIdx>=0、PeriodKey必须非null/非空白且视为不透明字符串（ordinal记录相等，大小写/前后空格不自动归一）；BatchId是调用方batch/实例标签，PeriodKey是显式周期标签，二者均未从真实同步验证。
+- `CyclicStoryAttemptPhase Pending=1/InFlight=2/Confirmed=3/BusinessRejected=4/Unknown=5`；`Outcome Confirmed=1/BusinessRejected=2/Unknown=3`；`Entry(AttemptId,Key,Phase)`；`Ledger(ImmutableArray entries)`带Empty与结构值Equals/GetHashCode（逐AttemptId/Phase/Key，绕过不可变数组引用相等）。
+- `IsValid`要求entries非default、条目非null、AttemptId正且严格升序（唯一）、Key合法、Phase枚举1..5、Key在整个账本唯一、Pending/InFlight/Unknown未决全局最多一个。`Reserve(state,attemptId,key)`按坏state→id非法→key非法→id已记→同Key已记（任何阶段含终态）→存在未决的顺序拒；仅全通过插入Pending并按AttemptId升序。坏输入/坏state返回原合法state或归一Empty，不部分修改。
+- `MarkInFlight`仅Pending→InFlight；`SettleInFlight`仅InFlight接收明确Outcome→Confirmed/BusinessRejected/Unknown；非法outcome/不存在/相位不对拒。`ResolveUnknown`仅Unknown→Confirmed或BusinessRejected；再次Unknown/其他outcome/非Unknown相位拒。无自动推断、自动回滚、删除终态、把BusinessRejected重开或新增恢复API；同Key以后永远无法Reserve，其他未记Key在无未决时方可Reserve（必须另有受信周期来源；见限制）。
+- 安全性：任一未决全局阻断并发新预留（即使不同目标）；Unknown只能调用方显式权威对账，未对账前全阻；P1 default policy仍由上一轮CandidateRules管，本账本自身无Enable开关，必须由未来策略层仅在明确候选后才调用Reserve，当前无该接线/发送。
+- 新增3项Rules Facts：空/单Pending待补；非法id/key batch/order/period空白/null；重复id、同目标任何阶段、未决阻断其它目标；Pending→InFlight→Confirmed序列/严格相位/非法outcome/不存在；sent BusinessRejected/Unknown终态同键不可重试而其它order/period在新一轮可再记；Unknown阻断新键至显式ResolveConfirmed或BusinessRejected；错误解账本/phase一律拒且原Unknown保留；坏state多种default/null/乱序/重复id/两未决/重复目标/坏phase/null key/白space；坏state四入口都归一Empty；重放同Reserve值相等同哈希，Key字符串副本重建/InFlight两路径值哈希一致，终态不等同。
+- 本轮重建后分别实际完整跑Rules616（613+3）与Game187（重跑），总计803，0警告0错误。
+- 限制：仅内存值状态机，无codec/FileStore/版本迁移/掉电恢复/锁/协调器/Host。无Activity实例独立认证、无服务端周期来源或反回拨；若调用方错误/本机回拨传入新PeriodKey，纯账本会当成新目标允许Reserve，所以绝不能凭此实现跨周期解封。AlreadyAttemptedThisCycle尚未由本账本派生/整合，活动额度/资源/冷却门未组合；无enter/recvOrderRwd/Adb/分享/SDK/网络/奖励到账证据。Reserved/Applied仅为本地纯状态线索，非动作授权或成功回执。
