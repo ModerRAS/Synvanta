@@ -147,3 +147,7 @@
 ### round131 增补
 
 - Game `CultivationAttemptReadOnlyPreflight.EvaluateStart/EvaluateRecv`只读组合显式尝试文件与默认关资格：Missing为对应链Empty/Invalid不评估不覆写/Kind不匹配不评估；加载态次数与pending存在覆盖调用方尝试声明，持久Pending/Unknown阻、Confirmed占本轮、RollRound清本轮保今日。3新Game真实临时FS测试；本轮Game完整139实跑通过，Rules527未改未重跑（上轮通过）总666，0警告错误。只读无租约非原子，未自动接冷却/证据分类/预留/Host发送，非授权。
+
+### round132 增补
+
+- `CultivationComposedReadOnlyPreflight`按命名链顺序只读组合冷却文件与尝试文件，分别覆盖失败冷却与尝试次数/pending后调用默认关纯资格；任一坏文件不评估不覆写，Start/Recv互不串链，缺失为空，默认禁/轮次/冷却边界仍生效。3新Game真实临时FS测试；本轮Game完整142实跑通过，Rules527未改未重跑（上轮通过）总669，0警告错误。两份读取非原子且无共同租约/预留/证据分类/Host发送，非授权。

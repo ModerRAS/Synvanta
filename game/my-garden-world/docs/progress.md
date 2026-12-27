@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round131）培育尝试只读资格组合 `CultivationAttemptReadOnlyPreflight`：EvaluateStart/Recv按命名链读显式尝试文件（Missing=该链Empty、Invalid不评估不覆写、Kind不匹配不评估），以持久AttemptsThisRound/今日（开种）及pending存在覆盖调用方声明再调默认关纯资格；未持久无骗阻断，Confirmed清pending却本轮占额、RollRound清本轮保今日、Unknown残留仍阻。3新Game真实临时文件测试；本轮Game完整139实跑（Rules527未改未重跑）总666，零警告错误；只读非原子非授权/发送，冷却仍未自动组合。
+> 2026-12-27（round132）培育统一只读预检 `CultivationComposedReadOnlyPreflight`：EvaluateStart/Recv先读命名链冷却值并覆盖证据冷却，再读命名链尝试态并覆盖次数/pending，最后调默认关纯资格；两文件缺失各按空/坏任一不评估且不覆写，冷却更新失败不继续读尝试。3新Game真实临时目录测试（双侧伪造无效、Start冷却只挡Start、Confirmed/ roll后今日边界、坏冷却/尝试与Kind不匹配）。本轮Game完整142实跑通过（Rules527未改未重跑）总669，零警告错误；顺序读非原子非授权/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1073,3 +1073,12 @@
 - 新增3项Game真实临时目录测试：Missing默认关disabled、启用伪造次数/pending被忽略候选、Recv同理且无目录锁；Start/Recv持久生命周期覆盖调用方伪0→pending阻→Confirmed轮限→RollRound后候选（今日1）及Unknown阻；坏JSON Evaluated false/不覆盖、Kind mismatch不评估、store null、证据null仍读态并missing。修正fixture目标ID期望。
 - 本轮构建并实际完整跑Game139通过（新3+原136）；Rules527未改动未重跑（上轮实跑），当前集合666；0警告0错误。
 - 限制：读取不持租约，可能与协调器写并发形成旧快照；读取→资格→未来预留/冷却更新不原子、不自动预留/不签发请求。只读本地持久尝试不能证明真实账号/时钟/回执；RollDay/RollRound仍调用方声明不自动触发。失败冷却仍由调用方显式给，不自动合并冷却文件预检；无真实证据分类/到账、每日滚动24h自动计算、账号命名空间、故障注入/掉电恢复、GameHost接线或发送。默认关候选非授权。
+
+## 本轮新增（goal round 132）
+
+- 新增 `Game/Cultivation/CultivationComposedReadOnlyPreflight.cs`：`CultivationComposedPreflightResult(bool Evaluated,string? Error,Chain,AttemptState?,EffectiveCooldown?,Decision?)`、静态EvaluateStart/Recv(policy,evidence?,attemptStore?,cooldownStore?)。只读顺序组合两份显式文件与既有默认关纯资格；不写、不取锁、不预留、不发送。
+- Start流程：先`CultivationCooldownReadOnlyPreflight.EvaluateStart`读取冷却，失败则立即false保留具体Error，attempt/effective/decision均null，不继续读取attempt。成功则不论policy关闭与否以EffectiveCooldown替换证据FailureBlockedUntilUnixMs，再调用`CultivationAttemptReadOnlyPreflight.EvaluateStart`（它按加载态覆盖本轮/今日次数与pending）。attempt失败则false具体Error/null AttemptState/Decision，但保留已验证EffectiveCooldown供诊断。均成功true/null/链/AttemptState/EffectiveCooldown/Decision。Recv对称独立取Recv链冷却与Recv尝试。
+- 因此调用方不能凭伪造旧冷却或零次数候选；默认关闭仍disabled，缺失冷却=null、损坏不含糊；Start冷却仅挡Start不挡Recv；期限等于now已过期即不阻；Confirmed占本轮，RollRound后清本轮但今日仍1、每日上限仍生效。两份读取顺序非原子，可能混合两个时点状态；未预留任何库存/请求。
+- 新增3项Game真实临时目录测试：双缺失+调用方伪造次数/未决/冷却、默认关与显式开候选、Recv候选，零目录文件；持久Start冷却2_799_000仅Start阻，Recv忽略其伪造未来可候；持久Start Confirmed且到期时round-limit，RollRound后候选且今日1；坏冷却state-invalid最先停不读attempt，坏attempt schema-invalid保留冷却但无决策且不覆写，Kind不匹配、attemptStore null、cooldownStore null各自Error。修正冷却最终截止算术期望。
+- 本轮构建并实际完整跑Game142通过（新3+原139）；Rules527未改动未重跑（上轮实跑），当前集合669；0警告0错误。
+- 限制：两文件/两文件间无共同租约或原子快照，另一调用者可在读取间隙更新；仅合作者锁、无自动预留/写回/签发。冷却与尝试仅本地显式保存值，不证明真实业务拒绝/权威成功/同步Ready或到账；无自动证据分类、自动周期/冷却变更、高并发压力/IO故障/掉电恢复、账号活动作用域、GameHost策略/请求或发送。默认关，候选非授权。
