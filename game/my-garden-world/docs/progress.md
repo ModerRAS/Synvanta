@@ -578,6 +578,13 @@
 - 新增3项Game测试用真实临时目录（finally清理）：Missing与空状态区分、写入嵌套目录往返相等且无临时文件；空/日账Prepare及InFlight通过新store实例读回保持、阻断与Confirmed更新可覆盖；预置坏文件Read为Invalid且不修改，坏state写入抛ArgumentException不触碰原文件/不建目录，有效state可显式覆盖恢复。未连接引擎SQLite/持久化动作、不启动后台写入或自动派发。
 - 边界与未实现：只是纯日账的显式JSON文件存储，未接Game/Host策略或选择器，重启未自动Read恢复/对账、无跨进程锁/fsync/损坏自动修复、失败/在途对外响应未接、无动作参数/发送/回执来源/实机。游戏测试由63增至66（+3），Rules仍445，共511项通过。
 
+## 本轮新增（goal round 75）
+
+- 新增 `Game/FlowerUpgrade/FlowerUpgradeGuardLedgerCoordinator.cs`：显式文件存储上的协调器，`Read` 只读日切投影，`Reserve` 调用严格规则 Prepare 并在接受时先把新日账写入文件，`MarkInFlight`/`Settle` 先读文件并按显式时区日切，再从纯状态转移落盘。每次操作仅协调器实例内互斥；无守护线程、自动恢复轮询或发送器。
+- 实际 I/O 异常时返回 `Accepted=false, reason=flower-upgrade-ledger-write-failed, State=null`，不把未确认落盘的候选当耐久结果。损坏文件返回解析错误且不覆盖；缺失文件 Read 保持缺失，只有 Reserve 成功才写盘。无效/缺文件上的生命周期操作拒绝。
+- 真实临时目录新增 3 项 Game 测试：跨四个协调器实例读回 Pending→InFlight→Unknown 的阻断，次日新预留后 InFlight 与 Confirmed；损坏文件 Read/Reserve/MarkInFlight/Settle 全部失败且原字节保留；目标路径为目录致写入失败返回 write-failed/State=null 且无临时文件残留。Game 69 项通过（+3）；未改 Rules，沿用上轮 Rules 445 项通过，合计 514 项通过。
+- 仍仅显式文件上的操作编排；未接引擎数据库/先持久后真实发送、fsync、跨进程锁、独立版本比较、未知写结果回查、自动重启修复或人工恢复接口，无真实动作/回执；不得宣称已自动防重发或实机可用。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
