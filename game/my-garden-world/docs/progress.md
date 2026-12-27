@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级不可变内存拒绝冷却记录——仅显式业务拒绝调用并进入默认 now+5分钟窗口，0覆盖不新增，未知/未决不写入或清除，权威成功清空；`EvaluateWithCooldown` 在部分 SpendingGate 前显式检查窗口。**不分类网络/业务/未决结果，不持久化，无完整资格/发送/GameHost/实机**。
+> 2026-12-27 本轮新增：花升级权威等级严格只读投影——仅 canonical cultivateTot.cultivateMap，验证正花ID/对象行/等级同义字段一致正整数，坏行隔离并记原因；空 canonical map 是已知空，缺别名不回退。**仍无 c_flowerLevel 费用、材料库存、完整资格/发送/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -329,6 +329,13 @@
 - `FlowerUpgradeSpendingGate.EvaluateWithCooldown(...cooldown,now)`：仅当显式传入冷却 IsBlocked(now) 时先返回 blocked `flower-upgrade-rejection-cooldown` 且无投影；否则复用原部分 SpendingGate。仍由调用方负责只在业务拒绝时调用 RecordBusinessRejection；引擎错误类型/停止错误/未决结果的分类未实现，未知结果没有被错误记入冷却。
 - 明确边界：这是纯内存记录，不持久化/重载/版本/时钟持久化，不按日清理、不原子写，不自动把成功/拒绝/未决接入状态机；冷却到期不自动重试或核验；未新增 Game/Host 或发送。
 - 新增 `FlowerUpgradeRejectionCooldownTests` 3 项：5分钟即时/边界、0覆盖与未知/成功、非法输入及显式门阻断。Rules 完整 238 项通过；Game 重新构建 54 项通过，共 292 项。
+
+## 本轮新增（goal round 43）
+
+- 新增 `FlowerCultivateLevelReader.Read(sync)` → `FlowerCultivateMapReport(MapKnown,Error,Flowers,Issues)`。仅接受 `cultivateTot.cultivateMap` canonical 对象；其他旧别名 cultivate.cultivateMap/cultivateMap 不静默合并，缺/非对象 unknown+`flower-upgrade-cultivate-map-unavailable`；空 canonical map known-empty。
+- map 键必须正十进制花ID且规范数字不重复（01 与1等判重复）；行必须对象；若 flowerId 字段存在必须正且等于键。lvl/level/lv 可取同义等级，存在值必须正整数（double-backed整值兼容）；缺失/非法或同义字段互相矛盾该行拒绝并记 `...-level-invalid:<id>`，其他健康行保留；按 FlowerId 升序输出 `FlowerCultivateLevel(FlowerId,Level)`。不读费用、库存或命令。
+- 新增 `FlowerCultivateLevelReaderTests` 3项（等级同义/排序/双精度整数；坏花ID/矛盾或非法等级/坏行/重复/坏键隔离；缺非canonical unknown及空map known）。Rules 完整 241 项通过；Game 重新构建 54 项通过，共 295 项。
+- 未实现：c_flowerLevel 费用/精华ID/最大等级/解锁要求、库存与金币精华关联、白名单/可下种/增产/回本、候选/动作/Game/Host；无效行不会 silently 从候选列表消失而影响资格（尚无候选链）。
 
 ## 已知边界
 
