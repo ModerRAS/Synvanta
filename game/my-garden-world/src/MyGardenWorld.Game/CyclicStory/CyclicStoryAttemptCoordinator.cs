@@ -40,6 +40,32 @@ public sealed class CyclicStoryAttemptCoordinator
         return read.Ledger is null ? Unavailable(read.Error!) : new(CyclicStoryAttemptCoordinatorStatus.Observed, "cyclic-story-attempt-state-observed", read.Ledger);
     }
 
+    /// <summary>
+    /// Under one cooperative ledger lease re-reads the ledger, applies the default-off pure admission against
+    /// that exact snapshot and, only for an eligible plan, reserves its first proposed candidate as Pending.
+    /// The caller must supply AlreadyAttemptedThisCycle derived from trustworthy state; admission never promotes
+    /// past a conflicting proposed target. This persists a local intent only: no stock, period authority or RPC.
+    /// </summary>
+    public CyclicStoryAttemptCoordinatorResult AdmitAndReserveFirst(
+        long attemptId,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-story-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var admission = CyclicStoryOrderAdmissionRules.Evaluate(policy, model, current, periodKey);
+        if (!admission.Eligible) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, admission.Reason, current);
+        var chosen = admission.Candidates[0];
+        var key = new CyclicStoryAttemptKey(model!.BatchId!.Value, periodKey!, chosen.OrderIdx);
+        var change = CyclicStoryAttemptRules.Reserve(current, attemptId, key);
+        if (!change.Accepted) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
     public CyclicStoryAttemptCoordinatorResult Reserve(long attemptId, CyclicStoryAttemptKey? key) =>
         Execute(state => CyclicStoryAttemptRules.Reserve(state, attemptId, key));
 
@@ -61,6 +87,11 @@ public sealed class CyclicStoryAttemptCoordinator
         var current = read.Ledger;
         var change = transition(current);
         if (!change.Accepted) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
+    private CyclicStoryAttemptCoordinatorResult Persist(CyclicStoryAttemptLedger current, CyclicStoryAttemptTransition change)
+    {
         var next = change.State;
         if (next.Equals(current)) return new(CyclicStoryAttemptCoordinatorStatus.Applied, change.Reason, current);
         try { _store.Write(next); }

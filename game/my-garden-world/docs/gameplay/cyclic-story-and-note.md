@@ -160,3 +160,8 @@
 
 - 新增 `CyclicStoryOrderAdmissionFilePreflight` 只读文件预检：先纯默认关候选选择，选择失败不触盘；有候选才经协调器租约读取真实尝试账本并调用Admission。坏/占用为AttemptStateUnavailable；真实未决或拟议目标冲突为Rejected零候选并带回实际快照；全过仅返回进一步候选。
 - 3新Game真实临时目录测试；本轮重建完整实跑Rules624+Game196=820，零警告错误。不写不预留不RPC；与后续Reserve非原子同租约，无真实活动/库存/周期权威/回执/Host，Candidate不是授权。
+
+## 当前实现进度（round183）
+
+- `CyclicStoryAttemptCoordinator`新增`AdmitAndReserveFirst`：同一合作租约内读取真实账本→完整纯Admission→仅合格计划取第一个候选构造目标Key→Reserve为Pending→写入并结构读回确认。被拒不写，坏/忙不可用，只读IO失败不Applied。
+- 仅预留一首候选，不自动连续预留；旧模型含已完成目标会整计划拒，调用方必须以可信尝试事实更新AlreadyAttempted过滤后再预留下一目标。3新Game真实临时目录测试；本轮重建完整实跑Rules624+Game199=823，零警告错误。仍仅本地意图，无真实资源/周期/回执/RPC/Host或授权。

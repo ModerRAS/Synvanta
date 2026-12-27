@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round182）轮回故事只读文件准入预检：先纯候选选择，关闭/模型失败不触盘；有候选才经协调器合作租约实际Inspect账本并调用Admission；Candidate/Rejected/AttemptStateUnavailable分离，实际ledger快照随Rejected候选冲突/未决返回且不写；不占资源不预留不RPC。3新Game真实临时目录测试；本轮重建完整实跑Rules624重跑+Game196=820零警告错误。非授权。
+> 2026-12-28（round183）轮回故事同租约受保护预留：CyclicStoryAttemptCoordinator.AdmitAndReserveFirst在同一合作租约读→Admission用真实ledger→仅Eligible才取第一候选Key→Reserve Pending→写→结构读回Applied。拒/坏/忙/只读失败不Applied；已有Confirmed后旧模型整计划冲突拒，调用方更新AlreadyAttempted过滤后可预留下一目标。3新Game真实临时目录测试；本轮重建完整实跑Rules624重跑+Game199=823零警告错误。无RPC/真实资源/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1583,3 +1583,15 @@
 - 坏/忙/只读：覆盖坏schema JSON后enabled候选→AttemptStateUnavailable schema-invalid observed null候选空原字节保持，default policy仍Rejected disabled且不读；写Empty后持外部租约→Unavailable lock-busy/null候选空。写入两条Confirmed，最高经验模式bestModel选idx2（exp100同分idx2小）加另一period→Candidate只含idx2且observed两条真实确认，原文件设ReadOnly仍只读Candidate不改字节；相同Period→实际目标idx2冲突Rejected target-already-recorded observed完整、候选空，文件保持且无tmp/lock。
 - 本轮分别实际完整跑Rules624（无规则改动、重跑）与Game196（193+3），总计820，0警告0错误。
 - 限制：只读单次文件快照，随后协调器Reserve并未在同一租约内执行，从预检到实际写入存在窗口；无真正库存/冷却/经验/权威周期读取，候选资源guard等仍调用方声明。无耐久自动推进/回执/到账/重试/恢复/Host/RPC；便签全未实现。Candidate仅进一步检查候选，不是发送/预留/授权，文件只读也不代表未来写入会成功。
+
+## 本轮新增（goal round 183）
+
+- 在`Game/CyclicStory/CyclicStoryAttemptCoordinator.cs`新增`AdmitAndReserveFirst(long attemptId,CyclicStoryOrderPolicy? policy,CyclicStoryOrderReadModel? model,string? periodKey)`并抽取Persist helper（原Inspect/Reserve/Mark/Settle/Resolve行为与测试保持）。仍仅显式本地尝试账本，不是RPC/奖励/资源执行器。
+- 该方法自身先取合作TryAcquireExclusiveLease，再ReadState，因此即使policy默认关，只要账本坏/占用会先Unavailable（与只读preflight关闭不触盘不同，调用方不应在关闭时调用此写意图方法）。读取Missing→Empty/Invalid→Unavailable；随后用该实际current ledger调用CyclicStoryOrderAdmissionRules.Evaluate(policy,model,current,periodKey)。
+- Admission非Eligible→Rejected+原理由+current不写（默认关、模型/额度/冷却高经验/空白period/任一未决/任一拟议目标冲突均在写前拒）。仅Eligible才取`admission.Candidates[0]`，用已验证`model.BatchId.Value`+原样periodKey+candidate.OrderIdx构造期望Key，调Rules.Reserve(current,attemptId,key)；attemptId非法等Reserve拒绝→Rejected原因+current不写；成功→Persist：写后结构Equals才Applied reason reserved-in-memory+next Pending，IO权限失败PersistenceFailed/未核实Unverified null。
+- 一次调用只持久化首个拟议候选，绝不在Pending后自动连续预留其余候选。Pending全局阻后续调用；同一模型在首目标Confirmed后再次调用，因Candidates仍含旧目标，Admission会保守整计划拒target-already-recorded；调用方必须提供正确AlreadyAttemptedThisCycle已尝试事实（本层仍未从账本自动派生该bool）使选择[1,...]后，方可在同账本追加下一Pending。这是安全串行设计，不代表自动重选最高episode等。
+- 新增3项Game真实临时目录测试：missing空账本green→AdmitFirst id7 Applied reserved-in-memory单Pending key(batch99,day key,order0)，新实例Inspect值Equal仍Pending；未结算再id8→Rejected unresolved-blocks原ledger/file；显式Mark id7→Confirmed后旧Green模型id8→Rejected target-already-recorded原Confirmed不变；模型把order0标记attempted后重选[1,2]→id8 Applied，结果两有序条目[7 Confirmed,8 Pending key order1]，原Confirmed快照不变无tmp/lock。
+- 拒绝/选中：默认新策略false→Rejected submit-disabled、空ledger且无数据文件；null policy/model/phase3/空白period/无高经验合格→对应规则原因不写；attemptId0在green admission后由Reserve拒id-invalid且不建data文件。独立best.json最高经验模式最佳候选idx2(exp100优于idx3 50、排除remaining1 exp999及exp null)→仅持久key order2 Pending(id5)，新实例读回Equal；未结算二次id6拒unresolved原账本不变。
+- 可用/IO：覆盖坏schema账本后green及disabled调用均Unavailable schema-invalid/null原文不动/无覆盖；有效Empty持有外租约时AdmitFirst→Unavailable lock-busy/null；释放后Empty未变；合法Empty文件设只读后green真实写失败→PersistenceFailed persist-failed/null且Inspect仍Empty无Pending无tmp/lock，恢复可写后同id9成功Pending key order0。PersistenceUnverified仍仅实现，无确定性故障注入实测。
+- 本轮重建后分别实际完整跑Rules624（无规则改动重跑）与Game199（196+3），总计823，0警告0错误。测试fixture中高经验必拒用例改为所有候选无资格，避免初版Green实际合格造成误预期；未改生产语义。
+- 限制：单文件合作租约仅本地，无强制锁/跨文件事务/掉电恢复/迁移；仅缩小到该次预留的同租约原子序，其后发送/确认尚未实现，Pending无实际调度器将一直阻断；周期/活动/库存/冷却/经验/资源仍调用方声明，无权威防回拨、真实回执/到账/自动推进/自动重选/重试/对账/Host/RPC。Applied仅本地Pending落盘核实，非授权或发送到账证明。便签仍全未实现。
