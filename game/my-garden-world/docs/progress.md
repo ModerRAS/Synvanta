@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round164）特殊订单非视频交花尝试纯账本：不可变按AttemptId升序的Kind+指纹条目，阶段Pending/InFlight/Confirmed/BusinessRejected/Unknown；显式Reserve→MarkInFlight→SettleInFlight或Unknown仅显式Resolve；任何未决全局阻新预留，同Kind+指纹终生只记一次，不自动重试。结构值相等/哈希修复避免ImmutableArray引用坑。3新Rules测试；本轮重建完整实跑Rules597+Game166=763，0警告错误；仅内存纯状态无发送/预留。
+> 2026-12-28（round165）非视频交花尝试账本严格v1 JSON：仅version+entries，条目精确attemptId/kind/npcId/dialogId/finishCount/cTimeUtcMs/requiredFlowerIds数组/phase；无空白确定性输出、有序数组/边界往返，解析后整账本Rules验证；重复字段/未知/错类型/越界/版本/坏指纹/重复键/多未决全拒不部分返回。3新Rules测试；本轮重建完整实跑Rules600+Game166=766零警告错误。仅编解码无落盘/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1392,3 +1392,12 @@
 - 新增3项Rules Facts：空合法/Reserve→Pending/未决阻其它/重复ID或同Kind+指纹/非法构造输入；Pending→InFlight→Confirmed、未知处理/仅显式ResolveConfirmed或BusinessRejected、错误来源/目标相位/outcome/ID全部拒、同指纹永不再Reserve而不同Kind或新指纹在已结清后可；坏状态null/default/乱序/重复ID、两未决+重复指纹、重复规范键、非法Kind/id/0/null指纹/枚举、坏state四入口归一Empty，Reserve同输入结构相等及哈希相同、重建指纹拷贝值Equal。
 - 本轮重建并实际完整跑Rules597（594+3）与Game166（重跑），总计763，0警告0错误。测试期间修正了fixtures的错误预期（Pending首条需要先结清才能作为后续预留起点；错误相位按实现明示，规范reason使用business-rejected连字符），未改变上述安全语义。
 - 限制：仅内存不可变状态机，无严格codec/FileStore/耐久落盘/崩溃恢复/自动对账/手动Reopen/重试回滚；未验证真实回执、幂等或到账；无原子库存预留、冷却存证、实际presence/当前有效同步，无GameHost策略/发送/到账，不实现视频或分享路径。Reserve/MarkInFlight都是调用方给事实的纯线索，不是实机授权。
+
+## 本轮新增（goal round 165）
+
+- 新 `Rules/SpecialOrders/SpecialOrderHandinAttemptCodec.cs`：非视频交花尝试账本的严格v1规范JSON编解码。Serialize仅接受Rules.IsValid ledger，否则ArgumentException（null/default/乱序/非法指纹等）；精确输出`{"version":1,"entries":[...]}`不插空白、按ledger已升序AttemptId；条目8字段`attemptId,kind,npcId,dialogId,finishCount,cTimeUtcMs,requiredFlowerIds:[...],phase`全数值，全long/Int按InvariantCulture；空账本`entries:[]`。
+- TryDeserialize：null/空白→`special-handin-attempt-json-empty`；JsonException（语法/尾随）→`...-json-invalid`；根非object或字段名/数不是精确version+entries、重复/未知/缺失/类型非整数→`...-schema-invalid`；version非1→`...-version-unsupported`（越int为schema-invalid）；entry精确8字段，requiredFlowerIds必须数组且每项整数，任一重复/未知/缺失/错值类型→schema-invalid不部分返回。数值读取先确认JsonElement.Number避免错类型异常泄漏。
+- 解码候选后必须经`SpecialOrderHandinAttemptRules.IsValid`才返回：正且严格升序AttemptId、Kind7/8、Phase1..5、指纹身份/时间/数量与严格递增全正需求ID、同Kind+指纹规范唯一、全局未决<=1；坏业务字段/空数组/未排序更新/重复需求/重复键/两Pending一律`...-state-invalid`、ledger null。输出拒绝仅为结构与状态校验，不证明任何真实发送/成功/库存或回执。
+- 新增3项Rules Facts：空往返；含Confirmed与唯一Pending的两条混合Kind、finish=0、身份/时间/需求ID long.Max边界，精确JSON断言、结构值Equal/同哈希、重复需求值与重建独立数组序列核对；null空白/坏语法/根/重复/未知/缺字段/字符串/小数/null数组元素/错类型等完整分类不返回部分；版本0/2/-1/越int；非法AttemptId0/乱序/重复id同键/坏Kind/Phase0或6/坏npc/空未排序重复IDs/多未决均state-invalid；超long数值schema-invalid；Serialize null/default/非法状态ArgumentException。
+- 本轮重建后分别实际完整跑Rules600（597+3）与Game166（重跑），总计766，0警告0错误。
+- 限制：严格编解码只保证已给定合法内存账本结构，不观察真实结果；无FileStore/临时写/锁/回读/掉电或恢复、无自动推进/对账/未知解决证据；未接入资格或Host、无库存预留或发送、无视频/分享/SDK路径，候选或可编码状态均非授权。

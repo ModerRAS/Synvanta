@@ -153,3 +153,9 @@
 - 新增 `SpecialOrderHandinAttemptRules` 纯内存非视频交花尝试账本：按AttemptId有序保存Kind+完整订单指纹与阶段；Reserve→Pending、显式MarkInFlight、仅InFlight可Settle为Confirmed/BusinessRejected/Unknown；Unknown只能显式Resolve为确认或明确业务拒绝。
 - 任何Pending/InFlight/Unknown未决全局阻断新预留；同Kind+指纹终生只允许一条尝试，明确业务拒绝也不自动重试；账本值相等与哈希按内容而非数组引用。
 - 3新Rules测试；本轮重建完整实跑Rules597+Game166=763，零警告错误。仅内存状态，无codec/持久化/崩溃恢复/对账、真实回执或库存预留/发送；尚未结合资格或Host，不实现视频奖励或分享路径，不是授权。
+
+## 当前实现进度（round165）
+
+- 新增 `SpecialOrderHandinAttemptCodec` 严格v1 JSON：精确version与entries，每条8数值字段及有序需求花ID数组，无空白确定性序列化；空账本、混合阶段/Pending上限及long边界往返。
+- 解码逐层区分空JSON/语法/schema/版本与状态无效；重复/未知/缺失/非整数/越界、非法Kind/Phase/指纹、重复键、未排序尝试ID或多未决一律拒绝且不返回部分账本。
+- 3新Rules测试；本轮重建完整实跑Rules600+Game166=766，零警告错误。仅纯编解码，无持久化/锁/恢复/真实证据/对账或发送；不是交花或视频授权，不实现视频奖励/分享/SDK。
