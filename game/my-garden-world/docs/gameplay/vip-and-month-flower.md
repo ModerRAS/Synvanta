@@ -109,3 +109,4 @@
 - 未实现：配置/环境读取与热更新、背包1008明确库存、cardMap权威VIP生效/到期/今日礼包领取证据、机会成本门/月花扫描购买、冷却/pending持久意图/恢复/单轮调度、Action/Host/真实传输/实机。此窗口单独绝不代表可用卡、可领礼包或任何写动作授权，全部生产默认关。
 - round109 增补：纯 `VipUseCardEligibilityRules` 在默认关窗口基础上要求调用方明确事实：本轮次数0、1008库存明确>0、服务端明确无生效VIP、无pending/冷却且跨功能机会成本已清关；任一未知/已生效/有阻则拒，全过仅内部候选。3新Rules测试；本轮完整Rules494+Game112实际通过=606。仍无库存/状态解析、跨功能真实确认、持久意图/回执/冷却/赠礼/月花/Host发送或实机，候选不是用卡授权。
 - round110 增补：纯 `VipDailyGiftEligibilityRules` 默认独立关闭；显式开也须权威生效精确Yes、领取历史明确（未领或曾领于明确非未来非今日本地日）、无pending/冷却才内部候选；未知/不生效/今日已领/坏日期/矛盾历史fail-closed。3新Rules测试；本轮完整Rules497+Game112实际通过=609。仅显式本地DateOnly与facts，无真实receiveTime/时区/账本或24h推断，不读时钟/同步/礼包请求/Host发送，Eligible非授权。
+- round111 增补：纯 `MonthFlowerPurchaseEligibilityRules` 默认独立关闭；显式开且新鲜快照、正目标ID/可选期望匹配、正价<=策略上限<=168、在售、元宝币种、buyCount精确0、VIP明确Yet、余额明确足够、本周期0次、账本Clean或ConfirmedOther才内部候选。未知/超价/余额不足/已确认当前/残留/锁忙/坏枚举failclosed。3新Rules测试；本轮完整Rules500+Game112实际通过=612。无真实同步/报价/账本持久/自动规划/购买请求/Host发送；候选非授权。

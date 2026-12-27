@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round110）VIP每日礼包纯资格 `VipDailyGiftEligibilityRules`：默认关独立策略；开启后须权威VipFactState=Yes、领取历史明确NeverClaimed或ClaimedOnDate且有真实非未来/非今日本地DateOnly、无pending/冷却才内部候选；状态Unknown/No/invalid、历史Unknown、今日已领、坏日期/未给日期、历史矛盾、pending皆fail-closed。不读时钟/时区/同步，不按本地24小时推断。3新Rules测试，本轮Rules完整497+Game完整112实际通过=609。
+> 2026-12-27（round111）月花购买纯资格 `MonthFlowerPurchaseEligibilityRules`：独立策略默认关，显式开且新鲜快照、正花ID匹配可选期望、正且<=调用上限<=168元宝、在售明确、币种明确元宝、buyCount精确0、VIP明确生效、余额明确非负且>=价格、本周期0次、账本Clean或ConfirmedOther才内部候选；未知/余额不足/超价/已确认当前/残留/锁忙/损坏皆拒。3新Rules测试，本轮Rules完整500+Game112实际通过=612。无真实同步/报价/账本/请求/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -871,6 +871,14 @@
 - 新增3项Rules测试：默认策略关/ null disabled；开启后证据缺/权威No与Unknown或非法枚举拒；NeverClaimed无日期与上一日claimed均候选；今日/未来/缺日期/Unknown历史/NeverClaimed带日期/非法历史拒；pending/冷却阻即使有效，且极大DateOnly仅显式日期比较候选不读实际时钟。
 - 本轮完整Rules497项通过（494+3），重新构建并实际运行Game112项通过，共609项本轮实际通过。
 - 限制：仅调用方facts纯检查；未解析服务端cardMap/receiveTime/本地日时区/历史账本，不验证“未领”或权威生效来源；无持久pending/冷却、回执/结果分类/重试、用卡跨轮优先/每日礼包只可gift-only设置/机会成本/月花、Game/Host/真实请求或发送。Eligible只是内部进一步检查候选，不是可以领礼包或到账证明；功能默认关闭。
+
+## 本轮新增（goal round 111）
+
+- 新增 `VipTiming/MonthFlowerPurchaseEligibilityRules.cs`：`MonthFlowerPurchasePolicy(bool Enabled=false,long MaxPriceYuanbao=168,long? ExpectedFlowerId=null)`、`InitialHardPriceLimit=168`；`MonthFlowerLedgerStatus Unknown/Clean/ConfirmedOtherFlower/ConfirmedCurrentFlower/Pending/InFlight/Rejected/DeliveryUnknown/LockBusy/Corrupt`；`MonthFlowerPurchaseEvidence`（SnapshotFresh,FlowerId?,OfferPriceYuanbao?,OfferInSale,CurrencyIsYuanbao,BuyCount?,VipActive,YuanbaoBalance?,AttemptsThisCycle,LedgerStatus）与Eligibility。纯检查，不读设置/同步/价格/账本。
+- Evaluate先policy null或上限<=0/>168或期望ID<=0→policy-invalid（即使disabled坏策略先拒）；未开→purchase-disabled。开启需：SnapshotFresh精确true；FlowerId正；可选ExpectedFlowerId精确匹配；OfferPrice正且<=调用MaxPrice（168含）与正元宝余额足够（等于可）；OfferInSale精确Yes；CurrencyIsYuanbao精确Yes；BuyCount非null精确0；VipActive精确Yes；余额非null/非负且>=price；AttemptsThisCycle精确0（负也拒）→further-checks-candidate。缺/未知/不符对应原因；不添加数量字段/多颗/其他商品。
+- 账本门：Clean或ConfirmedOtherFlower允许继续内部资格；ConfirmedCurrentFlower→already-confirmed-current阻再买；Unknown/Pending/InFlight/Rejected/DeliveryUnknown/LockBusy/Corrupt/非法枚举都归ledger-not-clean-or-confirmed-other拒。Trust调用方给的账本枚举，不实际读锁/账本，不写pending。
+- 新增3项Rules测试：默认关闭、null/零负上限/>168/期望ID非正invalid、关闭也先拒坏策略；证据缺/旧快照/null ID/价格零/余额缺/负；全部事实通过、168价与168余额等于可通过、高于调用上限/未售/非元宝/buyCount1或null/VIP未知/余额99/非法本周期次数逐一阻断；仅Clean/ConfirmedOther可候、ConfirmedCurrent专属原因，其它枚举全部阻断。本轮Rules完整500项通过（497+3），重建并实际跑Game112项通过，共612项本轮实际通过。
+- 限制：仅调用方facts纯资格，不证明snapshotFresh来源或真实报价/币种/在售/VIP/余额/账本；不实现结束时间、换档/权益、价格配置动态上限（168为初始硬限）、购买数量/到账、月花自动规划/持久pending/锁/恢复/Host/真实 `gs.monthFlower.buy` 请求或发送。Eligible不是购买、扣费或到账授权，继续默认关闭。
 
 ## 已知边界
 
