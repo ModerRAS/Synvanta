@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round137）周/成长轮预算v1严格JSON `WeeklyRewardRoundBudgetCodec`：仅4字段version=1/attemptsStarted/phase/activeAction（null或严格8字段的结构动作身份对象）；重复/未知/缺/错类型/嵌套身份不合法→schema，非1版本→version-unsupported，外层AttemptState语义不符→state-invalid；Serialize仅有效态并确定输出。3新Rules测试；本轮Rules完整543+Game142实跑=685，零警告错误；仅编解码无文件锁/证据/发送。
+> 2026-12-27（round138）周/成长轮预算显式文件存储 `WeeklyRewardRoundBudgetFileStore`：显式路径，Read Missing/Valid/Invalid（具体codec/读取错误不覆坏），Write先严格验证再建目录、同目录唯一tmp CreateNew/WriteThrough/无BOM/Flush(true)后Move覆盖，finally清tmp；可选合作OS独占.lock租约互斥/释放，Write不自动获锁/无目录fsync。2新Game真实临时目录测试（待处理/未知/结算/满额往返、非法写零目录不覆坏、租约）；本轮Game完整144实跑（Rules543未改未重跑），总687，零警告错误；仅存储无协调/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1128,3 +1128,12 @@
 - 新增3项Rules测试：Empty/四种phase/待处理身份精确4外层/8内层字段往返与确定性文本（Empty/Pending）；空白/坏语法/根类型/缺多重复/错类型/嵌套未知重复/跨字段长度/gradeIndex bool等schema；版本0/2/-1/溢出/浮点，外层未达状态与嵌套不合法分schema/状态；Serialize null/负次数/Ready带Pending身份抛。修正测试数组语法、跨族fixture重复字段及嵌套identity错误分类。
 - 本轮重建后分别实际完整跑Rules543（540+3）与Game142，共685，0警告0错误。
 - 限制：纯编解码，无显式路径FileStore/tmp+Move/独占锁/fsync/恢复、无持久轮账本/跨调用实际账号；identity嵌套资源路径字符串仅数据不认证来源，不证明周范围/授权。无自动预算/冷却/资格联动、真实回执证据或到账、GameHost策略/请求发送。默认关，解码成功非授权。
+
+## 本轮新增（goal round 138）
+
+- 新增 `Game/WeeklyRewards/WeeklyRewardRoundBudgetFileStore.cs`：`WeeklyRewardRoundBudgetFileStatus Missing/Valid/Invalid`、`WeeklyRewardRoundBudgetFileRead(Status,State?,Error?)`、显式构造路径、`TryAcquireExclusiveLease(out error)`与`WeeklyRewardRoundBudgetFileLease : IDisposable`。仅轮预算纯状态文件存储，不推进阶段/不写入动作结果/不发送。
+- 构造拒空白并保存FullPath；实例lock保护。Read Missing→null无错；Valid→BudgetCodec严格状态；codec错→Invalid具体错误（例如json-invalid）不覆写；IO/Unauthorized→Invalid/null/`weekly-round-file-read-failed`。不把Invalid当Empty或自动删清。
+- Write先ArgumentNull+Codec.Serialize校验（Bad状态在创建目录之前抛ArgumentException）；有变才写一般语义：无效不写，有效甚至Equals仍可重写（无幂等优化）。通过创建父目录，同目录`.filename.Guid.tmp`用FileMode.CreateNew/FileOptions.WriteThrough写UTF8无BOM字节并Flush(flushToDisk:true)，Move overwrite；finally清tmp。无目录fsync、掉电恢复实测、自动回读。租约（同路径+“.lock”/OpenOrCreate/FileShare.None/DeleteOnClose）合作调用者互斥，忙→lock-busy、权限→lock-unavailable；无等待/stale接管，Read/Write不受其强制规范，Write不自动取锁。
+- 新增2项Game真实临时目录测试：Missing→Ready Empty写读；Reserve(A任务周身份)经新实例读回→MarkInFlight→Unknown保存/回读保留1次active原身份且Reserve别的积分箱与Roll拒绝；经仍在途状态结算BusinessRejected读回保留1次/active null→写入5次Ready上限读回并Reserve拒；无.tmp/.lock残留。空白路径/非法次数6/Pending无active/Ready带action分别被拒且不建目录改坏内容；有坏JSON后缀extra读回json-invalid则不覆；持有lease同/新实例busy且合作Write仍可替换并读回，释放后可获取且无.lock/.tmp。
+- 本轮构建并实际完整跑Game144通过（新2+原142）；Rules543未改动未重跑（上轮实跑），当前集合687；0警告0错误。
+- 限制：只显式路径单文件预算存储，未实现协调器/租约自动获取/写后回读/跨轮锁恢复/原子账号注册；无真实轮开始/周一零点账号校验、无实际轮结束自动Roll、无持久多动作/冷却账本、无真实回执或到账证据、无自动决策/资格/预算接线、无GameHost策略/请求发送。BudgetCodec shape/身份值合法不代表真实账号/轮/权限，默认关。

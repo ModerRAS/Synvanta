@@ -144,3 +144,7 @@
 ### round137 增补
 
 - 纯 `WeeklyRewardRoundBudgetCodec` v1严格4外层字段version/attemptsStarted/phase/activeAction（null或精确8字段结构身份）；区分空白/语法/schema（含嵌套无效身份）/非1版本/外层状态语义错误，只有有效状态可Serialize。3新Rules测试；本轮重建完整实跑Rules543+Game142=685，0警告错误。仅编解码，无文件Store锁恢复/真实账号轮证据/自动联动/Host发送，非授权。
+
+### round138 增补
+
+- Game `WeeklyRewardRoundBudgetFileStore`显式路径Read三态（坏codec保留错误不覆写）；Write严格BudgetCodec验证后CreateNew临时文件WriteThrough/Flush(true)+Move，可选合作.lock租约互斥（Write不自动取锁/不强规范）。2新Game真实临时FS测试；本轮Game完整144实跑通过，Rules543未改未重跑（上轮实跑）总687，0警告错误。无协调器/自动回读/真实轮账号证据/自动资格冷却/Host发送，非授权。
