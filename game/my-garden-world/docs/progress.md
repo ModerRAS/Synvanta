@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：显式启用普通午夜清桶预检分支——策略新增默认关闭 `AllowOrdinaryMidnightFlush` 与可配窗口；仅对普通桶、已验证本地桶/日配额/退避/显式普通桶开关/可信水滴权威仍必需时，活动午夜窗口可越过“水够不收”阈值抑制，仍只给 recv 只读线索；视频桶绝不跳过/不回退recv，无强制发送/持久/实机。
+> 2026-12-27 本轮新增：水车预检明确每轮收桶尝试上限——策略新增 `MaxReceivesPerCycle=8`/`FlushMinimumReceivesPerCycle=60`，调用方每次传入本轮已占尝试数；仅原本可 Ready 时再检查 attempts < 有效上限，普通轮用配置值，显式开启且午夜活动轮取 max(配置值, flush60)；非法0/负配置/负计数 fail-closed；只是无状态上限检查，计数不自动递增/不持久，不发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -444,6 +444,13 @@
 - 窗口 Active 时仅免除低水抑制（即使权威余额>=阈值也可 Ready）；仍不解除退避、不绕过普通桶显式开关、不需要低水但必须有可信 ServerAuthoritative 水滴余额、本地估算桶与服务端配额。窗口关闭(0)/未到窗口且水够维持原 water-sufficient，水低仍正常低水预检；策略关闭时不评估/不使用窗口，即使传入负分钟也不影响旧行为。
 - 范围刻意收窄：只有普通低水桶的强制清桶例外。视频桶仍 `waterwheel-video-bucket-skip-not-implemented`，即使午夜也不 skip/不回退 recv；不看服务端是否有真实桶，不执行循环次数上限、在途阻断、刷新、持久化或实际发送。Ready仍固定 PreflightOnly=true/WritesSupported=false，`BucketNo`仍仅关联线索。
 - 新增2项综合测试（活动窗口包含边界/前1ms、高水普通可Ready、窗外高水阻断/水低Ready、0禁用；视频午夜阻断、普通未开、权威缺失、坏窗口、关闭功能忽略坏窗口）；Rules完整314项、Game完整63项共377项通过。
+
+## 本轮新增（goal round 58）
+
+- `WaterwheelPreflightPolicy` 末尾追加 `MaxReceivesPerCycle=8`、`FlushMinimumReceivesPerCycle=60`；`WaterwheelPreflightPlanner.Plan(..., timeZone, int attemptsTakenThisCycle=0)` 增加调用方计数参数，保持原调用兼容。计数是调用方声明的本轮收桶尝试占用（应保守包括已派发/结果未知，不仅成功），本规则不自动递增、不区分失败/成功、不持久化。
+- 早停校验：Enabled 先于其他；负阈值旧规则后新增 attempts<0 或 Max<1 或 FlushMinimum<1 即 `waterwheel-policy-cycle-budget-invalid` 无投影（不夹逼成8/1，不默许0）。有效上限普通=`MaxReceivesPerCycle`；只有显式 `AllowOrdinaryMidnightFlush` 且严格窗口 Valid+Active 时=`max(Max,FlushMinimum)`；策略关闭午夜时即便本地处于22:30+也不提高。
+- 上限只在配置/服务端/本地生成/桶/退避/视频/普通开关/权威/水位抑制/午夜资格全部通过后检查：`attempts >= effectiveLimit` 阻断 `waterwheel-cycle-receive-limit-reached` 且无 PlannedRequest；attempts==limit-1 可 Ready，计入边界前检查。仍只输出只读线索，不自行 consume/advance 计数，不创建耐久预算或在途锁。没有把失败退避算作计数，也不因失败重置计数（调用方可更保守）；未实现跨tick独立预算对象/强制阶段其他规则。
+- 新增1项综合边界测试覆盖普通7允许/8阻断、午夜活动高水 attempts8与59允许/60阻断、午夜外8阻断、高水抑制优先、显式较小Max3/FlushMin5活动允许4阻断5及普通允许2阻断3、负attempts与0上限 fail-closed。Rules完整315项、Game完整63项共378项通过。
 
 ## 已知边界
 

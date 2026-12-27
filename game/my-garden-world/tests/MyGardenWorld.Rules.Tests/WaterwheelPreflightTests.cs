@@ -14,8 +14,8 @@ public sealed class WaterwheelPreflightTests
     private static WaterAuthorityState LowWater(long count = 10) => new(WaterAuthorityKind.ServerAuthoritative, count, "$usrTot.data.bag.7", 1000);
     private static readonly WaterwheelPreflightPolicy OptIn = new(true, 16, true);
     private static WaterwheelPreflightReport Plan(JsonNode? sync = null, WaterwheelPreflightPolicy? policy = null, WaterAuthorityState? authority = null,
-        WaterwheelBucketGenerationState? local = null, WaterwheelBucketFailureState? failure = null, long? now = null, WaterwheelStaticConfig? config = null) =>
-        WaterwheelPreflightPlanner.Plan(sync ?? Sync(), local ?? InitialLocal(), config ?? Config(), authority ?? LowWater(), failure, policy ?? OptIn, now ?? T0 + 30000, Utc8);
+        WaterwheelBucketGenerationState? local = null, WaterwheelBucketFailureState? failure = null, long? now = null, WaterwheelStaticConfig? config = null, int attempts = 0) =>
+        WaterwheelPreflightPlanner.Plan(sync ?? Sync(), local ?? InitialLocal(), config ?? Config(), authority ?? LowWater(), failure, policy ?? OptIn, now ?? T0 + 30000, Utc8, attempts);
 
     [Fact]
     public void Disabled_is_first_and_produces_no_server_projection_or_request()
@@ -117,6 +117,31 @@ public sealed class WaterwheelPreflightTests
         Assert.True(ignoredWhenOff.Ready); Assert.Null(ignoredWhenOff.FlushWindow);
         var disabledFlush = Plan(policy: new WaterwheelPreflightPolicy(true, 16, true, true, 0), authority: LowWater(100), now: late);
         Assert.Equal("waterwheel-water-sufficient", disabledFlush.Reason); Assert.False(disabledFlush.FlushWindow!.Active); Assert.Equal("waterwheel-flush-disabled", disabledFlush.FlushWindow.Reason);
+    }
+
+    [Fact]
+    public void Per_cycle_attempt_budget_counts_conservatively_and_midnight_opt_in_raises_it_to_configured_minimum()
+    {
+        var normal = new WaterwheelPreflightPolicy(true, 16, true);
+        Assert.True(Plan(policy: normal, attempts: 7).Ready);
+        var full = Plan(policy: normal, attempts: 8);
+        Assert.False(full.Ready); Assert.Equal("waterwheel-cycle-receive-limit-reached", full.Reason); Assert.Null(full.PlannedRequest);
+        var late = T0 + 41_400_000;
+        var flush = new WaterwheelPreflightPolicy(true, 16, true, true);
+        Assert.True(Plan(policy: flush, authority: LowWater(100), now: late, attempts: 8).Ready);
+        Assert.True(Plan(policy: flush, authority: LowWater(100), now: late, attempts: 59).Ready);
+        Assert.Equal("waterwheel-cycle-receive-limit-reached", Plan(policy: flush, authority: LowWater(100), now: late, attempts: 60).Reason);
+        Assert.Equal("waterwheel-cycle-receive-limit-reached", Plan(policy: flush, now: late - 3_600_000, attempts: 8).Reason);
+        var outsideFlush = Plan(policy: flush, authority: LowWater(100), now: T0 + 37_800_000, attempts: 59);
+        Assert.Equal("waterwheel-water-sufficient", outsideFlush.Reason);
+        var custom = new WaterwheelPreflightPolicy(true, 16, true, true, 90, 3, 5);
+        Assert.True(Plan(policy: custom, authority: LowWater(100), now: late, attempts: 4).Ready);
+        Assert.Equal("waterwheel-cycle-receive-limit-reached", Plan(policy: custom, authority: LowWater(100), now: late, attempts: 5).Reason);
+        Assert.True(Plan(policy: custom, attempts: 2).Ready);
+        Assert.Equal("waterwheel-cycle-receive-limit-reached", Plan(policy: custom, attempts: 3).Reason);
+        Assert.Equal("waterwheel-policy-cycle-budget-invalid", Plan(policy: normal, attempts: -1).Reason);
+        Assert.Equal("waterwheel-policy-cycle-budget-invalid", Plan(policy: new WaterwheelPreflightPolicy(true, 16, true, false, 90, 0, 60)).Reason);
+        Assert.Equal("waterwheel-policy-cycle-budget-invalid", Plan(policy: new WaterwheelPreflightPolicy(true, 16, true, false, 90, 8, 0)).Reason);
     }
 
     [Fact]

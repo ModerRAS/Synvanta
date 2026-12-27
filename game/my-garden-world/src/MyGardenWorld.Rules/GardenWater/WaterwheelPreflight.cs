@@ -4,7 +4,8 @@ namespace MyGardenWorld.Rules.GardenWater;
 
 /// <summary>Explicit opt-in required. Midnight flush applies to ordinary buckets only; no video-skip policy exists.</summary>
 public sealed record WaterwheelPreflightPolicy(bool Enabled = false, long WaterThreshold = 16, bool AllowOrdinaryBucketReceive = false,
-    bool AllowOrdinaryMidnightFlush = false, long FlushBeforeResetMinutes = WaterwheelMidnightFlushRules.DefaultWindowMinutes);
+    bool AllowOrdinaryMidnightFlush = false, long FlushBeforeResetMinutes = WaterwheelMidnightFlushRules.DefaultWindowMinutes,
+    int MaxReceivesPerCycle = 8, int FlushMinimumReceivesPerCycle = 60);
 
 public sealed record WaterwheelPlannedRequest(string Interface, long BucketNo)
 {
@@ -40,12 +41,15 @@ public static class WaterwheelPreflightPlanner
         WaterwheelBucketFailureState? failureState,
         WaterwheelPreflightPolicy? policy,
         long nowUnixMs,
-        TimeZoneInfo timeZone)
+        TimeZoneInfo timeZone,
+        int attemptsTakenThisCycle = 0)
     {
         ArgumentNullException.ThrowIfNull(timeZone);
         policy ??= new WaterwheelPreflightPolicy();
         if (!policy.Enabled) return Blocked("waterwheel-disabled");
         if (policy.WaterThreshold < 0) return Blocked("waterwheel-policy-threshold-invalid");
+        if (attemptsTakenThisCycle < 0 || policy.MaxReceivesPerCycle < 1 || policy.FlushMinimumReceivesPerCycle < 1)
+            return Blocked("waterwheel-policy-cycle-budget-invalid");
         if (config is null || !config.Available) return Blocked("waterwheel-config-unavailable");
         var server = WaterwheelServerStateReader.Read(syncValue);
         if (!server.Known) return Blocked("waterwheel-server-state-unavailable", server);
@@ -77,6 +81,11 @@ public static class WaterwheelPreflightPlanner
         }
         if (authority.Count.Value >= policy.WaterThreshold && flush?.Active != true)
             return Blocked("waterwheel-water-sufficient", server, quota, nextLocal, candidate, flush: flush);
+        var effectiveCycleLimit = flush?.Active == true
+            ? Math.Max(policy.MaxReceivesPerCycle, policy.FlushMinimumReceivesPerCycle)
+            : policy.MaxReceivesPerCycle;
+        if (attemptsTakenThisCycle >= effectiveCycleLimit)
+            return Blocked("waterwheel-cycle-receive-limit-reached", server, quota, nextLocal, candidate, flush: flush);
         return new(true, false, WaterwheelPreflightReport.PhaseReady, null, server, quota, nextLocal, candidate, false,
             new WaterwheelPlannedRequest(WaterwheelPlannedRequest.RecvInterface, candidate), flush);
     }
