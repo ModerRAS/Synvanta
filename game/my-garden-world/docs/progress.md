@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round239）故事参数JSON规范化满值边界回归：生产不改，既有normalizer Fact增重排JSON两字段均Int64.MaxValue→true/error null，输出规范紧凑{"batchId":9223372036854775807,"orderIdx":9223372036854775807}，确认无溢出/无指数或精度漂移。既有4096、错误原因等保持（Game仍277）。完整Rules669+Game277=946零警告。仍本地惰性codec，无发送/授权/到账。
+> 2026-12-28（round240）故事惰性参数JSON文档嵌套深度上限：严格Codec的JsonDocumentOptions增MaxDepth=4（原默认64），仍限4096字符/唯一两标量整数字段；超深嵌套如batchId四层数组在解析期JsonException→false/null/invalid；浅额外字段仍unexpected-field。新测试范围/既有一致性保持，完整Rules669+Game277=946零警告。仍本地惰性解析上界，不授权/发送/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2102,3 +2102,10 @@
 - 既有一致性/4096边界/错误原因和全部故事测试保持通过。纯内存本地字符串。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
 - 限制：仅本地Int64最大整数规范序列化测试，不声明真实服务器接受这些最大Key，不授权/签名/发送/到账，无Host/RPC。
+
+## 本轮新增（goal round 240）
+
+- `CyclicStoryRewardClaimArgumentCodec`严格JsonDocumentOptions新增`MaxDepth = 4`（此前默认64）。输入上限仍MaxDocumentedArgumentJsonLength=4096字符；单一对象根+标量整数两字段远未达4，合法已有JSON行为不变。限制本地嵌套结构复杂度，超深输入在JsonDocument.Parse抛JsonException由既有catch→false/null argument/error `cyclic-story-argument-json-invalid`，资源读取已有4096上界。
+- 非生产规则改，TryParse仍只接受唯一对象batchId/orderIdx整数字段范围/严格ASCII空白/无多余字符；TryNormalize复用同样限制。测试未新增Fact（Game仍277），在既有拒绝表增2例：{"batchId":[[[[1]]]],"orderIdx":0}四层嵌套批值→解析期invalid；带未知extra字段值为浅对象数组仍由字段白名单→unexpected-field（根与extra嵌套总深3内允许解析但未知键拒）。既有全部合法/坏输入/协调器复核保持。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
+- 限制：MaxDepth=4只是本地惰性参数解析器防御上界，不是服务器协议或JSON库通用默认；不证明真实服务端接受/授权，无Host/RPC/签名发送/到账。

@@ -29,7 +29,7 @@ public static class CyclicStoryRewardClaimArgumentCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "cyclic-story-argument-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow });
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 4 });
             if (document.RootElement.ValueKind != JsonValueKind.Object) { error = "cyclic-story-argument-json-object-required"; return false; }
             long? batch = null; long? order = null;
             foreach (var property in document.RootElement.EnumerateObject())

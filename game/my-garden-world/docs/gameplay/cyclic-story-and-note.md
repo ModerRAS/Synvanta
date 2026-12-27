@@ -439,3 +439,8 @@
 
 - 无生产变更；normalizer既有Fact补整数最大边界：重排JSON两字段均9223372036854775807→true/error null/规范紧凑顺序batchId、orderIdx且完整十进制无指数或精度漂移。既有4096/错误原因/一致性保持。
 - 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仅本地惰性JSON表示，不证明真实服务器接受或授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round240）
+
+- 严格惰性参数JSON Codec增JsonDocumentOptions.MaxDepth=4（原默认64），与4096字符上限/唯一两标量整数字段共同约束输入；合法既有JSON行为保持，超深嵌套如四层数组值→invalid/null参数/error。新增深嵌套拒及浅额外对象字段仍unexpected-field测试，Game仍277。
+- 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仅本地解析防御上界，不代表真实服务端协议、授权或到账，无Host/RPC/发送。
