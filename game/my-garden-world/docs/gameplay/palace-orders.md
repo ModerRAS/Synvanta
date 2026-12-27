@@ -135,3 +135,7 @@
 ### round151 增补
 
 - Game `MainTaskRewardAttemptCoordinator`四操作Reserve/MarkInFlight/Settle/Roll在可选合作.lock内Read→AttemptRules→必要Write→回读结构相等才Applied；Missing Empty/Invalid不覆、忙Unavailable、纯拒原态不写、空Roll幂等不建文件，IO/回读失败不宣称成功不重试。3新Game真实临时FS测试；本轮Game完整160实跑通过，Rules564未改未重跑（上轮通过）总724，0警告错误。仅本地显式账本协调，无真实轮账号/证据分类/冷却资格联动/Host领奖发送，非授权。
+
+### round152 增补
+
+- 纯 `PalaceOrderSubmissionEligibilityRules`默认关提交候选：需调用方显式进入/刷新权威态、完整订单字段、正ID/需求、非负库存足够、明确权威剩余每日次数>=1、无pending/冲突；双倍金币仅显式RequireDoubleGoldWindow才需明确Active且余量>=60000ms。3新Rules测试；本轮重建完整实跑Rules567+Game160=727，0警告错误。仅必要纯候选，无真实订单选择/预留原子或每日次数来源/缺货回执到账/耐久冷却/Host发送，非授权。

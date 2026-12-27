@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round151）主任务逐TaskID账本协调 `MainTaskRewardAttemptCoordinator`：Reserve/MarkInFlight/Settle/RollToNextRound各自在可选OS独占.lock内Read→校验→纯转移→必要时Write→回读结构Equal才Applied；Missing Empty、Invalid不覆，忙/坏Unavailable，纯拒Rejected原态不改；无变化（空Roll）不建文件，IO失败/回读不符不宣称成功且不重试。3新Game真实临时目录测试；本轮Game完整160实跑（Rules564未改未重跑）总724，零警告错误；仅本地账本协调，非真实证据/领奖授权/发送。
+> 2026-12-28（round152）宫殿订单提交纯资格 `PalaceOrderSubmissionEligibilityRules`：Policy默认关且RequireDoubleGoldWindow默认false；显式开需进入/刷新后的权威态、订单字段完整、正订单ID/正需求、库存非null非负且足够、明确权威剩余每日次数>=1、无pending/冲突；可选显式双倍金币门需Active明确Yes、Remaining非null非负>=60000ms。不处理真实订单/库存预留/原子版本/到账。3新Rules测试；本轮Rules完整567+Game160实跑=727，零警告错误；无发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1202,6 +1202,16 @@
 
 - 新增 `Game/PalaceOrders/MainTaskRewardAttemptCoordinator.cs`：`MainTaskAttemptCoordinatorStatus Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`、`MainTaskAttemptCoordinatorResult(Status,Reason,State?)`；构造需具体FileStore(null→ArgumentNullException)。公开Reserve(long taskId)/MarkInFlight()/Settle(MainTaskRewardRoundOutcome outcome)/RollToNextRound()，仅调用纯账本规则，不领奖/不发送。
 - 每操作通过TryAcquireExclusiveLease；忙/unavailable→Unavailable具体锁原因/null state。租约内Read Invalid→Unavailable codec错误/null不覆；Missing→Empty；Valid需AttemptRules.IsValid。纯转移拒绝→Rejected纯原因、原加载/Empty state，不写文件；接受且next.State Equals current（值相等已修复）→Applied原因/原state不写不创建文件（Missing Empty的空Roll幂等）。有变化Write→Read并须Valid且Equals next.State才Applied返回next。
+
+## 本轮新增（goal round 152）
+
+- 新增 `PalaceOrders/PalaceOrderSubmissionEligibilityRules.cs`：`PalaceOrderFact Unknown/No/Yes`；`PalaceOrderSubmissionPolicy(bool Enabled=false,bool RequireDoubleGoldWindow=false)`；`PalaceOrderSubmissionEvidence(AuthoritativeAfterEnterRefresh,OrderId?,OrderFieldsComplete,RequiredQuantity?,AvailableInventory?,DailyAllowanceAuthoritative,RemainingDailyCompletions?,DoubleGoldActive,DoubleGoldRemainingMs?,PendingOrConflictBlocks)`；`PalaceOrderSubmissionDecision(Eligible,Reason)`。纯默认关宫殿提交候选，不调用enter/finish/预留/发送。
+- 常量`MinimumDoubleGoldRemainingMs=60000`；默认Policy不要求双倍金币（旧默认忽略；新默认关）。Evaluate：policy null/missing；disabled即使坏证据也先拒；evidence null/missing；AuthoritativeAfterEnterRefresh必须true否则not-authorized-by-enter-refresh；OrderFieldsComplete精确Yes；正OrderId、正RequiredQuantity；AvailableInventory非null非负；DailyAllowanceAuthoritative精确Yes；RemainingDailyCompletions非null非负且>=1（0→daily-limit）；PendingOrConflictBlocks true阻；仅RequireDoubleGoldWindow=true时验证DoubleGoldActive精确Yes与Remaining非null非负>=60000ms（59999/0→window-too-short，未知→对应未知/invalid）；最后AvailableInventory>=RequiredQuantity含相等才candidate。
+- 双倍金币关闭时完全忽略金币Active/Remaining（含Unknown/负）；是显式配置门，不把默认要求加上。金币活动/余额/库存/订单字段均调用方不可信事实，无真实来源校验；没有订单标识/来源选择规则、orderPalace多源唯一性、字段结构解析、真实每日计数/上限字段验证。
+- Pending/Conflict bool只能由调用方声明；本层未实现P-03固定订单选取/来源暴露，P-04同库存版本预留及原子结算，P-07/08成功前不扣减、缺货记录，P-09错误分类，以及真实双倍窗口时间。因此通过仅是必要纯条件候选，甚至不是完整安全提交权限。
+- 新增3项Rules测试：默认关闭/false金币门槛/常量、启用with ready候选、库存等于需求通过低于/0阻、未刷新权威/字段Unknown或No或非法枚举、ID/需求null零负、库存null负、pending阻；每日允许事实Unknown/No/非法、剩余null负、0阻与≥1通过及极大long；默认模式忽略金币Unknown/负；Gold模式Yes+60000/60001通过、Active其他值阻、Remaining null负阻、59999/0 window-too-short。
+- 本轮重建后分别实际完整跑Rules567（564+3）与Game160，共727，0警告0错误。
+- 限制：仅纯提交资格候选，无真实同步/配置/库存每日次数来源、无订单选择或预留原子结算、无可用花材扣减/其他消费保护、无耐久意图/失败缺货缺货回升证据/冷却、无奖励到账或经验收益保护、无GameHost策略/请求构造/发送。默认关非授权；未知不推断。
 - IO/Unauthorized→PersistenceFailed `main-task-attempt-persist-failed`/null；回读Invalid或不等→PersistenceUnverified `main-task-attempt-persist-unverified`/null，不重试不宣称成功。退出租约。无目录fsync/掉电恢复保证/真实故障注入。Reserve非法task/坏outcome等非变更操作仍先取合作租约（可能建目录）但无ledger/.lock残留。
 - 新增3项Game真实临时目录测试：跨新实例Reserve30→同30 already-recorded、其他5 pending-blocks、Roll unresolved→MarkInFlight→Confirmed→仍拒同30→Reserve5→Mark→业务拒保留[5,30]→已拒5拒绝→显式Roll清空Empty读回、文件改短、无.tmp/.lock；Unknown一次保留501全阻Reserve同/别/Mark/Settle/Roll且文件字节不变；非法ID0拒/Mark非pending/Settle非inflight不写、空Roll Applied不创建、坏version Unavailable原字节、外持有lease busy无文件、释放后Reserve可写、null store构造抛。
 - 本轮构建并实际完整跑Game160通过（新3+原157）；Rules564未改动未重跑（上轮实跑），当前集合724，0警告0错误。
