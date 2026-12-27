@@ -132,3 +132,7 @@
 ### round134 增补
 
 - 新增纯 `WeeklyRewardActionIdentity`：四族结构身份含不透明AccountScope与族专属精确字段；周活动需正TaskId+非空白BusinessWeekKey，积分箱GradeIndex非负0合法，SysLevel分类与等级正，节点ID正；跨族字段/未知枚举/空账号拒。不派生周、不认证范围，仅结构相等可作未来账本键。3新Rules测试；本轮重建完整实跑Rules534+Game142=676，0警告错误。仅身份非防碰撞序列化/耐久防重/证据/请求或授权。
+
+### round135 增补
+
+- 纯 `WeeklyRewardActionCooldownRules`/`WeeklyRewardActionCooldown(Identity,Until?)`：每动作身份绑定失败冷却值，仅显式业务拒写10分钟（饱和取晚不缩短），过期查询不阻但不自动清，仅显式权威成功清同一身份；坏身份/坏钟failclosed。每轮5仅常量，未实现预算计数。3新Rules测试；本轮重建完整实跑Rules537+Game142=679，0警告错误。纯值无持久/证据分类/自动资格接入/Host发送，非授权。

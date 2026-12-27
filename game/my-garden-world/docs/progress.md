@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round134）周/成长奖励结构身份 `WeeklyRewardActionIdentity`：四族枚举+AccountScope+精确族专属字段（周任务须正ID及非空白BusinessWeekKey；积分箱GradeIndex非负且0合法；系统等级Classify/Level正；节点RoadNodeId正）。跨族无关字段非null即非法；未知枚举/null/空白账号拒。记录结构相等区分账号/周/任务/分类，不派生或认证范围、不规范化不透明字符串。3新Rules测试；本轮Rules完整534+Game142实跑=676，零警告错误；仅纯身份无动作/发送。
+> 2026-12-27（round135）周/成长逐动作失败冷却纯值 `WeeklyRewardActionCooldownRules`：每值绑定有效结构身份，常量每轮5/失败冷却10分钟（仅常量），只RecordBusinessRejection写now+10m并取较晚/饱和不缩短，过期IsBlocked不阻但不自动清，仅RecordAuthoritativeSuccess清同一身份；坏状态/非正钟fail-closed，拒不改状态，Unknown不得调用。3新Rules测试；本轮Rules完整537+Game142实跑=679，零警告错误；无每轮预算状态实现/账本/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1100,3 +1100,13 @@
 - 新增3项Rules测试：四族合法形状与0索引/字段值/相等性/不互等；null与空白账号、未知/负Kind、各正字段缺失零负、空白周键、跨族注入字段（周任务ID/周键/Classify/Level/RoadNodeId等）全拒；同账号不同周/任务/分类等级/节点ID、不同账号、opaque范围空白差别形成不同身份，重复构造记录相等。
 - 本轮重建后分别实际完整跑Rules534（531+3）与Game142，共676，0警告错误。
 - 限制：仅纯结构身份校验/值相等，不是防碰撞序列化编码、CRC/哈希、严格字段解析器或持久store codec；未实现data-driven account scope来源/认证、本地周一零点周算法/跨周失效审计、scoreBox轮后重读顺序、四族耐久账本/尝试防重/原子翻转、真实已领recvMap/gradeRecord/lvlRwds配置/账本证据核验、奖励内容经验门、GameHost策略或任何gs请求构造/发送。默认关闭状态未变，身份通过绝非授权。
+
+## 本轮新增（goal round 135）
+
+- 新增 `WeeklyRewards/WeeklyRewardActionCooldownRules.cs`：`WeeklyRewardActionCooldown(WeeklyRewardActionIdentity Identity,long? BlockedUntilUnixMs)`、`WeeklyRewardCooldownTransition(Accepted,Reason,State?)`、`Empty(identity)`（null抛ArgumentNullException，不核对合法；IsValid才核对）。常量`MaxClaimsPerRound=5`、`FailureCooldownMs=600000`（10分钟，来自文档W-11；本轮只定义常量，无轮预算状态机）。
+- IsValid＝非null冷却、Identity有效（结构身份规则全检查）、until null或正。IsBlocked：非法冷却/null/now<=0一律true；有效时until>now才阻，等于now到期不阻。查询不改值不自动清。本值仅一个账号内一个具体动作身份；Start/Recv式跨动作独立由调用方保存多个值，不跨任务/类型/账号继承。
+- RecordBusinessRejection：非法状态→false/state-invalid/null（不复制非法态）；非正now→false/clock-invalid保留有效原值。有效则now+600000饱和long.MaxValue并与已有until取更晚，不改Identity，接受返回新值。仅明确业务拒绝才能调用，不能把超时/Unknown/成功当拒绝。未知应保持其他pending机制，本轮没有实现该持久pending。
+- RecordAuthoritativeSuccess：有效冷却→true/cleared返回同Identity且until null；非法→false/state-invalid/null。过期本身不自动清，仍须显式权威成功；丢弃该动作cooldown值由未来存储/查询决定，本模块不删除。
+- 新增3项Rules测试：常量/null/合法身份与正until/坏身份/零负until/坏钟/阻断前中后；首次10分钟、重复取晚延长、更早now不回退、饱和max、坏钟不写、坏状态拒绝null；过期原值保留、显式成功清同Identity含box身份、不同任务及类型值互不相等独立。修正box合法成功预期。
+- 本轮重建后分别实际完整跑Rules537（534+3）与Game142，共679，0警告0错误。
+- 限制：仅纯逐动作冷却值；未实现每轮全局5次预算状态/原子计数、全动作账本/持久映射、真实时钟/账号/业务错误分类或权威成功证据自动提取；不计入其它享益/冷却或冲突动作。无codec/FileStore/协调器、无自动接入四族资格、无真实回包证据/到账/经验内容保护、无GameHost策略/发送。默认关，冷却值非授权。
