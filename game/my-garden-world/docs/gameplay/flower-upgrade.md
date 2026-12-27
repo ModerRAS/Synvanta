@@ -4,7 +4,7 @@
 
 ## 1. 玩法是什么
 
-【旧行为】花升级是消耗金币（`gold`）与对应花的"精华"类道具（旧代码称 `elite`，按花的 `eliteId` 计）把一种花的培育等级提升一级，从而改变该花的产出/售价相关数值。同步源为 `cultivateTot.cultivateMap`（或 `cultivate.cultivateMap`、`cultivateMap`）下按 `flowerId` 的 `lvl/level/lv`。等级需求来自静态配置 `c_flowerLevel`（由 `work/flower-level-config.mjs` 的 `loadFlowerLevelConfig`、`getFlowerUpgradeRequirement` 读取）。
+【旧行为】花升级是消耗金币（`gold`）与对应花的"精华"类道具（旧代码称 `elite`，按花的 `eliteId` 计）把一种花的培育等级提升一级，从而改变该花的产出/售价相关数值。同步源为 `cultivateTot.cultivateMap`（或 `cultivate.cultivateMap`、`cultivateMap`）下按 `flowerId` 的 `lvl/level/lv`。等级需求来自静态配置 `c_flowerLevel`（旧称；现存解码表名为 `c_flowerLvl`，由 `work/flower-level-config.mjs` 的 `loadFlowerLevelConfig`、`getFlowerUpgradeRequirement` 读取）。
 
 旧程序把花升级视为**消耗金币与精华的付费性成长投资**，因此加了守卫（guard）：只在白名单花、库存/可下种、单步"每滴增产"、双口径回本天数、升级后仍守住金币/精华底线、轮/日额度全部成立时才升级一次。
 
@@ -79,12 +79,13 @@
 8. **默认关闭**：新程序未验证前开关默认关且唯一事实来源。
 9. **数值单测**：默认门槛常量与旧源码一致（10000/10/1/1/10000/3/720/0.45），5 分钟拒绝冷却常量一致。
 
-## 8.1 当前实现进度（仅部分 SpendingGate 纯规则）
+## 8.1 当前实现进度（部分 SpendingGate 与严格费用配置纯规则）
 
 - round41 新增 `FlowerUpgradeSpendingGate`：只允许精确 guard 开启，legacy/未知/空关闭；默认门槛常量与设置合法性校验；Evaluate 只评估当前金币/精华、扣费后保留线、本轮/本日次数、每日金币累计及溢出，返回原因和投影，不写余额。
 - round42 新增 `FlowerUpgradeRejectionCooldown` 不可变内存记录与 `EvaluateWithCooldown` 显式前置：默认常量 now+5分钟，0覆盖不新增，未知/未决原样不写/不清，成功清空，非法时钟不变，溢出饱和；这只是状态转换原语，不分类真实错误/不持久化/不自动重试。
 - round43 新增 `FlowerCultivateLevelReader` 严格只读 canonical cultivateTot.cultivateMap：正花ID/对象行/等级同义字段一致正整数；坏行隔离并记原因，空map known，缺/别名map unknown不回退。
-- 未实现：c_flowerLevel 费用/精华ID/最大等级/解锁要求、库存与金币精华关联、白名单、可下种/增产、回本双口径、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
+- round59 新增严格 `FlowerUpgradeCostConfigReader`：实际读取解码 `c_flowerLvl`，唯一元数据 `$lvlMax`1..99；逐花逐级精确行须 fLvl 与id后两位一致，扣前为花ID且不重复；未满级须正金币与 [正精华ID,正数量]，满级行必须金币0且无 lvlUpCost；旧3字段基础行只校验并忽略，不用于升级。`TryGetUpgradeCost`仅精确命中返回，缺/坏不回退。26新测试，Rules341+Game63=404通过；旧仓库17/17历史解码快照实读 Available，均max20/5415费用行/285花（历史配置读取证据，非实机）。
+- 未实现：解锁要求/库存与金币精华余额关联、白名单、可下种/增产、回本双口径、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 

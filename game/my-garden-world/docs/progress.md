@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水车预检明确每轮收桶尝试上限——策略新增 `MaxReceivesPerCycle=8`/`FlushMinimumReceivesPerCycle=60`，调用方每次传入本轮已占尝试数；仅原本可 Ready 时再检查 attempts < 有效上限，普通轮用配置值，显式开启且午夜活动轮取 max(配置值, flush60)；非法0/负配置/负计数 fail-closed；只是无状态上限检查，计数不自动递增/不持久，不发送。
+> 2026-12-27 本轮新增：花升级严格逐花逐级费用配置——现有 GameDataTableDecoder 确认实际表名 `c_flowerLvl`（旧代码称 c_flowerLevel），要求唯一 id=-1 元数据 `$lvlMax` 1..99；详细行按 fLvl 与 id 后两位一致且扣前两位为花ID，1..max-1 须正金币与 [正精华ID,正数量]，max 档只允许金币0且无升级成本。旧无 fLvl 的3字段基础行仅只读校验并忽略，不用于升级；缺/坏行不做别级回退。旧仓库17/17历史解码快照实读均 Available，max20/5415费用行/285花。仍纯配置，无库存/候选/发送/实机。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -451,6 +451,14 @@
 - 早停校验：Enabled 先于其他；负阈值旧规则后新增 attempts<0 或 Max<1 或 FlushMinimum<1 即 `waterwheel-policy-cycle-budget-invalid` 无投影（不夹逼成8/1，不默许0）。有效上限普通=`MaxReceivesPerCycle`；只有显式 `AllowOrdinaryMidnightFlush` 且严格窗口 Valid+Active 时=`max(Max,FlushMinimum)`；策略关闭午夜时即便本地处于22:30+也不提高。
 - 上限只在配置/服务端/本地生成/桶/退避/视频/普通开关/权威/水位抑制/午夜资格全部通过后检查：`attempts >= effectiveLimit` 阻断 `waterwheel-cycle-receive-limit-reached` 且无 PlannedRequest；attempts==limit-1 可 Ready，计入边界前检查。仍只输出只读线索，不自行 consume/advance 计数，不创建耐久预算或在途锁。没有把失败退避算作计数，也不因失败重置计数（调用方可更保守）；未实现跨tick独立预算对象/强制阶段其他规则。
 - 新增1项综合边界测试覆盖普通7允许/8阻断、午夜活动高水 attempts8与59允许/60阻断、午夜外8阻断、高水抑制优先、显式较小Max3/FlushMin5活动允许4阻断5及普通允许2阻断3、负attempts与0上限 fail-closed。Rules完整315项、Game完整63项共378项通过。
+
+## 本轮新增（goal round 59）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeCostConfig.cs`：`FlowerUpgradeCostConfigReader.Load(raw)` 用现有 `GameDataTableDecoder` 实际读取 `c_flowerLvl`；`Create(rows)` 返回 MaxLevel 与确定性排序（FlowerId,CurrentLevel）的不可变费用行 `FlowerUpgradeCostRow(FlowerId,CurrentLevel,GoldCost,EliteItemId,EliteCost)`。`TryGetUpgradeCost` 仅在配置 Available、正花ID与1<=current<max精确命中返回，否则 false，无 generic levelCfg/基础行回退。
+- 严格结构：每行 id 必须整数；恰一 id=-1 元数据，`$lvlMax` 整数1..99（2位级别键上限），重复/缺失/超界 fail-closed。详细行须含 fLvl 整数1..max；id%100==fLvl、id/100>0，花ID+两位级别唯一，重复拒绝；id 超 long/100 拒绝。级别<max：gldCost必须正整数，lvlUpCost必须恰两整数 [正精华ID,正数量]；max档：gldCost必须0且不得有lvlUpCost属性。仅读升级成本，cd 等生长数值不纳入，不验证概率/库存/解锁/白名单/回本。
+- 实际历史解码表包含无 fLvl 的旧3字段基础行（id,gldCost,cd），不是逐级升级费用：只允许恰好3个键、gldCost/cd非负整数，通过后忽略，不把它当指定花/等级成本；其他无 fLvl 形状/额外键/坏数值全部 `flower-cost-config-legacy-base-invalid`。所有坏行使整配置 Invalid/空费用行，不继续用健康行。错误稳定 `flower-cost-config-*`，不做旧默认20回退。
+- 新增26项测试：逐花精确读取/满级不返费用/基础行不混用/未知花；整数double-backed与排序；$lvlMax缺坏重复；行ID/fLvl不一致/重复/级别越界；非法或缺失金币精华成本/满级行污染；旧基础行只允许精确形状。Rules 完整341项、Game 完整63项（仅兼容重跑）共404项通过。
+- 另用系统外临时探针对旧仓库17份 `work/g-data.*.text` 实际调用新Reader：17/17 Available，全部 MaxLevel=20、UpgradeRows=5415、Distinct FlowerId=285；实读例：花23001 lvl1→金币80/精华(22001,1)，lvl19→金币60000/精华(22001,15000)，lvl20无升级行；花23319 lvl19→金币1125000/精华(22319,15000)。仅为历史解码快照，不代表线上现行或实机升级结果。
 
 ## 已知边界
 
