@@ -135,3 +135,7 @@
 ### round128 增补
 
 - 纯 `CultivationAttemptCodec` v1严格6字段JSON（version/kind/attemptsToday/attemptsThisRound/pendingFlowerId/phase），两链六相位往返；分json-empty/invalid、schema（含未知重复、类型、范围）、version-unsupported、state-invalid语义错误，Serialize仅有效态。3新Rules测试；本轮重建完整实跑Rules527+Game131=658，0警告错误。仅编解码，无文件Store/锁恢复/真实时间或证据/自动资格接线/Host发送，非授权。
+
+### round129 增补
+
+- Game `CultivationAttemptFileStore`显式路径Read三态（坏JSON保留具体错误不覆写），Write先AttemptRules/Codec验证再CreateNew临时文件WriteThrough/Flush(true)后Move，可选合作.lock租约互斥。2新Game真实临时FS测试；本轮Game完整133实跑通过，Rules527未改未重跑（上轮实跑）总660，0警告错误。无自动协调/回读/试验证据/资格接线/Host发送，非授权。

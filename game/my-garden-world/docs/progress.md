@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round128）培育尝试v1严格JSON `CultivationAttemptCodec`：State仅6精确字段version=1/kind整数0或1/attemptsToday整数/attemptsThisRound整数/pendingFlowerId null或long整数/phase整数0..5；Serialize仅IsValid态。区分空白/语法/形状（含重复未知缺失、类型、枚举范围、超int）/非1版本/语义（调用AttemptRules.IsValid）。3新Rules测试；本轮Rules完整527+Game131实跑=658，零警告错误；仅编解码，无文件锁/证据/发送。
+> 2026-12-27（round129）培育尝试显式文件存储 `CultivationAttemptFileStore`：显式路径，Read Missing/Valid/Invalid（具体codec/IO错误，不覆坏文件），Write先AttemptRules/Codec验证，同目录CreateNew临时文件WriteThrough+Flush(true)后Move覆盖，finally清tmp；可选合作.lock租约互斥与释放，Write不自动取锁/无目录fsync。2新Game真实临时路径测试（Start/Recv各相位往返、非法写零目录/不改坏内容、租约）。本轮Game完整133实跑通过（Rules527未改未重跑），总660，零警告错误。无协调/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1045,3 +1045,12 @@
 - 新增3项Rules测试：两链全部六种相位及确认/拒/未知/显式RollRound往返、6字段计数/kind/phase和精确空/Recv InFlight JSON；空白/坏语法/根类型/缺多未知重复/错类型（字符串小数布尔）/越界枚举→schema分类；version0/2/-1版本拒，version溢出/浮点/整数值超int→schema拒，语义无效各种次数/pending/phase，Start今日3边界、Recv大合法today边界、超大pending整数拒、Serialize无效抛；修正测试表达式类型错误。
 - 本轮重建并分别实际完整跑Rules527（524+3）与Game131，共658，0警告0错误。
 - 限制：纯编解码，无显式路径文件Store/tmp+Move/独占锁/fsync/恢复/迁移；无尝试协调器/自动证据→结果映射/自动RollRound或RollDay、无账号与活动命名空间/时间源/订单材料同步读取；未把该状态接入Start/Recv资格或冷却。无GameHost策略/请求发送/到账确认，所有状态仍本地/默认关闭。
+
+## 本轮新增（goal round 129）
+
+- 新增 `Game/Cultivation/CultivationAttemptFileStore.cs`：`CultivationAttemptFileStatus Missing/Valid/Invalid`、`CultivationAttemptFileRead(Status,State?,Error?)`、`CultivationAttemptFileStore(string path)`、`CultivationAttemptFileLease : IDisposable`及TryAcquireExclusiveLease。仅显式尝试态文件存储，不推进/发请求/读时钟或证据。
+- 构造拒绝空白路径并保存FullPath；实例lock保护。Read Missing→null/无错，Valid→codec State，Invalid→具体codec错误/`cultivation-attempt-file-invalid`；IO/Unauthorized→Invalid/null/`cultivation-attempt-file-read-failed`，不自动清理坏文件。Write先null校验+codec Strict Serialize（语义非法在创建目录前抛ArgumentException），通过再创建父目录、唯一tmp CreateNew/WriteThrough/UTF8无BOM/Flush(true)后Move overwrite，finally清理tmp。无目录级fsync/掉电实测/自动回读。
+- TryAcquireExclusiveLease在同一路径+“.lock”上OpenOrCreate/FileShare.None/DeleteOnClose；同路径或新实例合作者忙→null/`cultivation-attempt-lock-busy`，权限→lock-unavailable；Dispose释放，无等待/stale接管。Read/Write不自动拿锁；无并发协调器。
+- 新增2项Game真实临时目录测试：Missing、Start Reserve→File读回→InFlight→Confirmed读回保留占额阻再Reserve→RollRound→另轮Reserve/Unknown读回保留目标与今日2并阻Roll；非法空白/非法起始态在不存在目录时前抛，缺字段坏JSON Invalid schema-invalid/null不覆盖；带pending非法写不改坏字节；持有lease时同/新实例busy且Write仍可被调用并读回（不强制互斥），释放后新实例可获lease且无.lock/.tmp；Recv写读回计数1/1（不设日上限）。修正lease err断言。
+- 本轮构建并实际完整跑Game133通过（新2+原131）；Rules527未改动未重跑（上轮实跑），当前集合660，0警告0错误。
+- 限制：无尝试协调器/租约自动获取/写后回读/掉电恢复/故障注入；无真实账号/活动命名空间或时间源；无自动结算/回滚/证据分类，无把attempt接入资格或冷却、无GameHost策略或请求发送。文件记录仅是本地调用方保存态，不应拿它证明到账/权限；默认关闭。
