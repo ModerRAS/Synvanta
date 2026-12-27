@@ -1632,7 +1632,7 @@
 - Write null→ArgumentNullException；先Codec.Serialize验证完整账本，非法/default/重复目标/坏key等抛ArgumentException且不建目录；验证后lock内建父目录、唯一隐藏tmp CreateNew/Share.None/WriteThrough无BOM UTF8规范JSON、Flush(flushToDisk:true)、File.Move(temp,path,overwrite:true)原子替换，finally清自己的tmp；写IO/权限异常外抛不冒充已持久化。周期标签按Codec JSON转义保真，不做大小写或空白归一化。
 - 可选TryAcquireExclusiveLease(out error)开数据路径+`.lock`的OpenOrCreate/ReadWrite/Share.None/DeleteOnClose合作流；持有→null/`cyclic-note-attempt-file-lock-busy`；IO权限→unavailable；IDisposable释放幂等不等待不强制。Read/Write不自动取得租约，持有租约仍可写（纯合作可选）；非账号/服务端权威周期与并发保护。
 - 新增3项Game真实临时目录测试：缺失不建文件→Empty精确JSON新实例Valid空→Rules.Reserve id1 batch99 day-1 task11 Pending写→新实例Valid结构Equal/单Pending；同目标再Reserve被拒无副作用原内存pending未变；显式MarkInFlight→Confirmed后 Reserve id4 batch100 day-2 task22 Pending写→新实例Two entries[1 Confirmed,4 Pending]正确；未决存在新id5 task33阻unresolved；不自动推进，无tmp/lock。
-- 非线性输入：构造空白抛ArgumentException、Write null ArgumentNullException、default/bad id0/period空白/重复目标ArgumentException且不建目录；坏schema JSON读取Invalid schema-invalid/null原字节不变且非法Write不覆盖；坏语法not-json→json-invalid保持；写合法Pending恢复Valid；数据目录目标Invalid read-failed；无tmp残留。
+- 非法输入：构造空白抛ArgumentException、Write null ArgumentNullException、default/bad id0/period空白/重复目标ArgumentException且不建目录；坏schema JSON读取Invalid schema-invalid/null原字节不变且非法Write不覆盖；坏语法not-json→json-invalid保持；写合法Pending恢复Valid；数据目录目标Invalid read-failed；无tmp残留。
 - 租约测试：同store/另一store实例再次获取busy/null；持有租约期间Write和Read正常值Equal；Dispose两次幂等lock消失；释放后可重取再释放lock消失。
 - 本轮重建后分别实际完整跑Rules635（无规则改动、重跑）与Game202（199+3），总计837，0警告0错误。
 - 限制：仅显式单文件存储/进程内门/可选合作租约，无协调器/回读确认/强制锁/目录fsync掉电恢复实测/迁移/临时文件恢复；无真实recvMap/自然推进/最高奖励/付费刷新/回执到账/真实周期防回拨/Host/RPC。Valid仅结构合法，不是奖励领取或动作授权。
