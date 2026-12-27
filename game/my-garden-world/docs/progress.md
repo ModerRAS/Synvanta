@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round93）培育分享纯资格新增冷却证据重载 `CultivationShareEligibilityRules.Evaluate(..., ShareRewardCultivationCooldown? cooldown, long nowUnixMs)`：仅在已开培育线且值有效/时钟正时以纯IsBlocked决定阻断，缺失/无效冷却未知、坏时钟明确拒绝，过期边界不自动清值。旧人工bool重载保留仅供纯单测兼容；1新Rules测试，本轮Rules完整461+Game完整100实际通过=561。仍纯内存，不读文件/不自动调用/不接尝试账本/策略/Host/SDK/发送。
+> 2026-12-27（round94）培育分享只读预检接入持久证据：新增 `ShareRewardCultivationPrecheck.Evaluate(settings?, rows?, attemptsThisRun, ledgerCoordinator, cooldownFileStore, nowUnixMs, tz)`，显式开启且时钟有效时只读尝试账本和冷却文件，核验ledger有效/kind/day、run计数不超过今日、冷却缺失为空/损坏未知，再委托纯资格冷却重载仅给候选或拒绝。3项真实临时文件测试覆盖缺失空账、Pending、BusinessRejected后只读不自动写冷却、显式冷却文件截止与过期、跨日需显式RollToDay、坏/错kind证据；Game完整103本轮通过（100+3），Rules未改沿用上轮461，共564证据。仍无锁跨两文件快照/自动转移/发送/凭证。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -729,6 +729,15 @@
 - 新增1项Rules测试：关闭线+null仍disabled；培育开启null/无效冷却unknown且不回退空；空冷却now0 clock-invalid；Empty有效now正 Eligible候选10；真实记录30分钟阻断now+1及截止前1毫秒，恰截止时刻视为可再次评估且只读不改原until。原bool重载测试保持通过。
 - 本轮完整Rules461项通过（460+1）；重新构建并完整运行Game100项通过，共561项本轮实际通过。
 - 限制：此重载只把已存在纯值接入纯资格，不读取round92冷却文件、不调用Record/清除，不连接ShareRewardAttemptCoordinator/账本、不做业务拒绝/成功分类、不自动计时/触发状态变化、不涉及资格与账本串联或实际结果。无IStrategy/Host动作/SDK凭证/分享发送；候选和冷却过期仅表示纯评估条件成立，不表示平台允许或已奖励，继续禁直接分享和广告绕过。
+
+## 本轮新增（goal round 94）
+
+- 新增 Game `ShareRewardCultivationPrecheck`（静态纯读取组合）：若settings null或未开培育线立即Disabled（不读文件/不写）；attemptsThisRun负拒绝；显式now<=0或时区转换异常为clock-invalid。无默认时钟/时区/路径。
+- `ledger.Read()`使用round90协调器：Invalid/unavailable返回ledger-unavailable；状态须IsValid且Kind=Cultivation否则ledger-invalid；有效账本DayKey必须等于显式时区当前日，否则ledger-stale。缺失视作当前无历史但只在当日gating中；attemptsThisRun>ledger.AttemptsToday拒绝run-count-inconsistent。用账本已消耗目标、AttemptsToday与pending相位（Unknown→unknown，其它非空→pending）作为纯资格输入。
+- `cooldownFileStore.Read()`：Invalid返回cooldown-unknown，不回退空；Missing视作纯Empty，Valid用值。交给round93显式冷却重载，不再经人工bool。整个预检只读，不Reserve/Settle/RollToDay/Record，不创建/修改/修复文件；两个文件各读一次不是同一原子快照、未持跨文件租约，外部协作者可于其间改变状态，结果仅为该次读取的纯预检。
+- 新增3项真实临时目录Game测试：关闭/null不读不建文件、缺失账本/冷却按Empty且Eligible候选10、负run/零时钟拒；Reserve→Pending阻断→InFlight→BusinessRejected后同轮run-limit阻断，新run=0按持久Consumed跳过10返30且不自动生成cooldown文件，显式RecordBusinessRejection后才阻断，截止前1ms阻断、恰截止Eligible且不改until，run2>today1不一致；Confirmed后新run读持久账本返10，跨日未滚动stale、显式RollToDay后返10且把now调回旧日stale，level-kind账本invalid，坏账本unavailable，坏冷却unknown。
+- 本轮完整Game103项通过（100+3）；Rules未改沿用上轮完整461项，共564项已有通过证据。仅本机合成行/真实临时文件，无真实账号/同步/平台。
+- 限制：纯只读联查不是已可运行分享流程；输入行仍由调用方提供，未解析真实cultivateMap/status/isRecvShareRwd，不调用Record/清除冷却、不运行新审批或计时、不自动日切、不写pending/回执、不接策略/执行器/Host/SDK合法凭证/发送器。无跨文件锁/事务/fsync/恢复；预检通过不是平台允许/奖励到账或发送授权，禁直接分享/模拟广告/绕过。
 
 ## 已知边界
 
