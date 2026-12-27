@@ -140,3 +140,8 @@
 
 - 新增 `CyclicStoryAttemptCodec` 严格v1 JSON：精确version与entries，每条attemptId/batchId/periodKey/orderIdx/phase；PeriodKey作为不透明字符串保留大小写、空白和Unicode转义往返，结果按账本升序输出。
 - 解码逐层拒空/坏JSON/schema/不支持版本/业务坏状态（包括空白period、重复目标、乱序id、多未决）；尝试/int/order/batch的long边界往返。4新Rules测试；本轮重建完整实跑Rules620+Game187=807，零警告错误。仅纯编解码，无FileStore/锁/协调器/回执/权威周期来源或发送，候选/可编码状态不是授权。
+
+## 当前实现进度（round179）
+
+- 新增 `CyclicStoryAttemptFileStore` 显式路径存储轮回故事尝试账本：Missing/Valid/Invalid读取，目录数据路径Invalid；Write经Codec验证、无BOM UTF8临时文件WriteThrough/flushToDisk/原子覆盖清tmp，不自动推进/清终态/改周期/改坏文件。可选非等待合作.lock不自动用于读写。
+- 3新Game真实临时目录测试；本轮完整实跑Rules620+Game190=810，零警告错误。仅存储无协调器/回读确认/恢复/迁移/权威周期来源/回执/Host或发送；Valid不是动作授权或到账证明。

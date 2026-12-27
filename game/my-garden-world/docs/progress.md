@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round178）轮回故事尝试账本严格v1 JSON：version+entries，每条attemptId/batchId/periodKey字符串（不透明、保持大小写与空白）/orderIdx/phase；确定性输出与空/Unicode/转义/long边界往返，解析后整账本Rules校验；重复/未知/缺失/错类型/坏period/版本/溢出/坏状态均全拒。4新Rules测试；本轮重建完整实跑Rules620+Game187=807零警告错误。仅codec无FileStore/协调器/回执，周期无真实权威验证。
+> 2026-12-28（round179）轮回故事尝试账本显式FileStore：Missing/Valid/Invalid读出，数据路径目录Invalid read-failed；Write经Codec验证、无BOM UTF8临时文件WriteThrough/flushToDisk/原子Move覆盖并清tmp；可选非等待合作.lock不自动用于读写；不自动推进/清终态/改坏文件/改周期。3新Game真实临时目录测试；本轮完整实跑Rules620+Game190=810零警告错误。仅存储无协调器/回执/网络/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1537,3 +1537,15 @@
 - 新增4项Rules Facts：空精确JSON；Confirmed id1 + Pending id5不同batch/period/order精确JSON与结构Equal/哈希Equal、long.MaxValue attempt/batch和带空格period往返、JsonDocument顶层精确；中文/emoji/换行/制表的Opaque period往返、DAY-1大小写区分、空字符串/空格/tab/NBSP状态无效，带前后空格有效且不裁剪；null/空白/坏JSON/根/重未知缺字段/数值错类型/period null或数字/越long分类；版本、坏id/batch/order/phase/顺序/重复/多未决/坏state，Serialize null/default/非法状态ArgumentException。
 - 本轮重建后分别实际完整跑Rules620（616+4）与Game187（重跑），总计807，0警告0错误。测试期间修正测试fixture：原JSON字符串中的tab需以`\t`转义，否则是合法拒绝的json-invalid而非state-invalid；未改生产codec语义。
 - 限制：纯编解码不证明账本/周期真实；无FileStore/临时写/锁/回读/恢复/迁移/协调器，无到达/确认回执；PeriodKey仍仅调用方不透明标签，本层不验证服务器周期或防本机回拨，Codec往返/合法≠可跨周期解封或授权。未与Candidate/资源/防重整合，未接Host、便签或任何RPC。
+
+## 本轮新增（goal round 179）
+
+- 新 `Game/CyclicStory/CyclicStoryAttemptFileStore.cs`：`CyclicStoryAttemptFileStatus Missing=0/Valid=1/Invalid=2`；`CyclicStoryAttemptFileRead(Status,Ledger?,Error)`；显式路径保存轮回故事订单奖励尝试账本（Rules不可变有序类型）。只存储/读取，不进入活动或观察发奖结果，不改变PeriodKey或阶段。
+- 构造null/空白/whitespace路径抛ArgumentException，Path.GetFullPath与FullPath；Read先Directory.Exists数据路径→Invalid `cyclic-story-attempt-file-read-failed`不误报缺失；无文件Missing/null/null不创建；有效UTF8读→Codec.TryDeserialize：Valid+ledger+error null，codec错误Invalid/null/原codec原因（fallback file-invalid）；IOException/Unauthorized→Invalid/null/read-failed。Read不改坏文件、不自动推进、不清历史/终态/不切周期。
+- Write：null→ArgumentNullException；Codec.Serialize验证合法整账本，否则ArgumentException且不建目录；lock内建父目录、唯一隐藏tmp CreateNew/Share.None/WriteThrough、无BOM UTF8规范JSON、Flush(flushToDisk:true)、File.Move(temp,path,overwrite:true)原子替换；finally只删自己的tmp。IO/权限异常外抛不冒充保存成功。PeriodKey经Codec JSON转义保存保真，无序小写? 不规范化（大小写/前后空格原样）。
+- 可选`TryAcquireExclusiveLease(out error)`在数据路径+`.lock`建OpenOrCreate/ReadWrite/Share.None/DeleteOnClose合作流；占用→null/`cyclic-story-attempt-file-lock-busy`；权限/IO→unavailable；返回IDisposable幂等释放不等待/不抢锁。显式说明Read/Write不自动获取租约，持有租约时仍可写（纯合作可选）；不提供跨文件/账号/服务端权威周期保护。
+- 新增3项Game真实临时目录测试：缺失不建文件→Empty精确JSON新实例Valid空→Rules.Reserve创建Pending(id1 batch99 period day-1 order0)写→新实例Valid值Equal/真实Pending且同目标再Reserve被拒，原内存pending未变；显式MarkInFlight→Confirmed加第二Pending(id4 batch100 day-2 order2)写→新实例两有序条目[1 Confirmed,4 Pending]正确，不自动推进，未有未决策略仍阻新key5，无tmp/lock。
+- 非法输入：构造null空白抛ArgumentException、Write null ArgumentNullException、default ledger/AttemptId0/period空白/重复id等ArgumentException且不创建目录。覆盖坏schema JSON→Read Invalid schema-invalid/null，原字节不变且非法Write不覆盖；坏语法not-json→json-invalid保持；写合法pending恢复Valid；数据路径实际目录→Invalid read-failed；无tmp残留。
+- 租约测试：同store与不同store实例再取均busy/null，持有中Write后Read仍值Equal（合作非强制），Dispose两次幂等lock删除，之后可重取并释放lock删除。
+- 本轮分别实际完整跑Rules620（无规则改动、重跑）与Game190（187+3真实临时目录），总计810，0警告0错误。
+- 限制：仅显式单文件存储+进程内门+可选合作租约；fsync/rename尽力无目录fsync/掉电恢复实测/跨进程强制锁/版本迁移/临时文件恢复。无协调器/回读确认/账号范围认证/真实服务端周期防回拨；没有enter/recvOrderRwd/回执/奖励到账证据/Host/发送。存储Valid仅结构可读，非尝试或动作授权，不能独立证明奖励已到账。
