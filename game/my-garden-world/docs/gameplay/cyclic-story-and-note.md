@@ -145,3 +145,8 @@
 
 - 新增 `CyclicStoryAttemptFileStore` 显式路径存储轮回故事尝试账本：Missing/Valid/Invalid读取，目录数据路径Invalid；Write经Codec验证、无BOM UTF8临时文件WriteThrough/flushToDisk/原子覆盖清tmp，不自动推进/清终态/改周期/改坏文件。可选非等待合作.lock不自动用于读写。
 - 3新Game真实临时目录测试；本轮完整实跑Rules620+Game190=810，零警告错误。仅存储无协调器/回读确认/恢复/迁移/权威周期来源/回执/Host或发送；Valid不是动作授权或到账证明。
+
+## 当前实现进度（round180）
+
+- 新增 `CyclicStoryAttemptCoordinator`：合作租约下Inspect读取当前账本；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown仅显式应用纯规则，写后结构值回读一致才Applied；拒绝不写，坏/占用不可用，写入IO失败PersistenceFailed，未核实分支单独状态。
+- 不自动推进或跨周期重置，未知只能显式解决，同目标终态不重试；PeriodKey仍无权威来源。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules620+Game193=813，零警告错误。仅本地协调无REST/RPC/回执/Host，尚未接默认策略或候选层，非实机授权。

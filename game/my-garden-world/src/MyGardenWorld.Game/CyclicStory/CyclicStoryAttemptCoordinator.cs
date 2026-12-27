@@ -1,0 +1,86 @@
+using MyGardenWorld.Rules.CyclicStory;
+
+namespace MyGardenWorld.Game.CyclicStory;
+
+public enum CyclicStoryAttemptCoordinatorStatus
+{
+    Applied = 0,
+    Rejected = 1,
+    Unavailable = 2,
+    PersistenceFailed = 3,
+    PersistenceUnverified = 4,
+    Observed = 5,
+}
+
+public sealed record CyclicStoryAttemptCoordinatorResult(
+    CyclicStoryAttemptCoordinatorStatus Status,
+    string Reason,
+    CyclicStoryAttemptLedger? Ledger);
+
+/// <summary>
+/// Explicit cooperative local transitions over one cyclic-story attempt ledger file. Only caller-supplied facts
+/// are recorded; it never calls enter, marks an attempt in flight by itself, observes rewards, consumes stock,
+/// enters another period, or sends recvOrderRwd. Lease, write and structural readback protect local state only.
+/// </summary>
+public sealed class CyclicStoryAttemptCoordinator
+{
+    private readonly CyclicStoryAttemptFileStore _store;
+
+    public CyclicStoryAttemptCoordinator(CyclicStoryAttemptFileStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        _store = store;
+    }
+
+    public CyclicStoryAttemptCoordinatorResult Inspect()
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-story-attempt-file-lock-unavailable");
+        var read = ReadState();
+        return read.Ledger is null ? Unavailable(read.Error!) : new(CyclicStoryAttemptCoordinatorStatus.Observed, "cyclic-story-attempt-state-observed", read.Ledger);
+    }
+
+    public CyclicStoryAttemptCoordinatorResult Reserve(long attemptId, CyclicStoryAttemptKey? key) =>
+        Execute(state => CyclicStoryAttemptRules.Reserve(state, attemptId, key));
+
+    public CyclicStoryAttemptCoordinatorResult MarkInFlight(long attemptId) =>
+        Execute(state => CyclicStoryAttemptRules.MarkInFlight(state, attemptId));
+
+    public CyclicStoryAttemptCoordinatorResult SettleInFlight(long attemptId, CyclicStoryAttemptOutcome outcome) =>
+        Execute(state => CyclicStoryAttemptRules.SettleInFlight(state, attemptId, outcome));
+
+    public CyclicStoryAttemptCoordinatorResult ResolveUnknown(long attemptId, CyclicStoryAttemptOutcome outcome) =>
+        Execute(state => CyclicStoryAttemptRules.ResolveUnknown(state, attemptId, outcome));
+
+    private CyclicStoryAttemptCoordinatorResult Execute(Func<CyclicStoryAttemptLedger, CyclicStoryAttemptTransition> transition)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-story-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var change = transition(current);
+        if (!change.Accepted) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        var next = change.State;
+        if (next.Equals(current)) return new(CyclicStoryAttemptCoordinatorStatus.Applied, change.Reason, current);
+        try { _store.Write(next); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { return new(CyclicStoryAttemptCoordinatorStatus.PersistenceFailed, "cyclic-story-attempt-persist-failed", null); }
+        var verify = _store.Read();
+        if (verify.Status != CyclicStoryAttemptFileStatus.Valid || verify.Ledger is null || !verify.Ledger.Equals(next))
+            return new(CyclicStoryAttemptCoordinatorStatus.PersistenceUnverified, "cyclic-story-attempt-persist-unverified", null);
+        return new(CyclicStoryAttemptCoordinatorStatus.Applied, change.Reason, next);
+    }
+
+    private (CyclicStoryAttemptLedger? Ledger, string? Error) ReadState()
+    {
+        var read = _store.Read();
+        if (read.Status == CyclicStoryAttemptFileStatus.Invalid) return (null, read.Error ?? "cyclic-story-attempt-file-invalid");
+        var ledger = read.Status == CyclicStoryAttemptFileStatus.Missing ? CyclicStoryAttemptLedger.Empty : read.Ledger;
+        if (!CyclicStoryAttemptRules.IsValid(ledger)) return (null, "cyclic-story-attempt-state-invalid");
+        return (ledger, null);
+    }
+
+    private static CyclicStoryAttemptCoordinatorResult Unavailable(string reason) =>
+        new(CyclicStoryAttemptCoordinatorStatus.Unavailable, reason, null);
+}

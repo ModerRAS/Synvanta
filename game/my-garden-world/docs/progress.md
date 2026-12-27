@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round179）轮回故事尝试账本显式FileStore：Missing/Valid/Invalid读出，数据路径目录Invalid read-failed；Write经Codec验证、无BOM UTF8临时文件WriteThrough/flushToDisk/原子Move覆盖并清tmp；可选非等待合作.lock不自动用于读写；不自动推进/清终态/改坏文件/改周期。3新Game真实临时目录测试；本轮完整实跑Rules620+Game190=810零警告错误。仅存储无协调器/回执/网络/授权。
+> 2026-12-28（round180）轮回故事尝试账本显式协调器：合作租约下Inspect只读；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown调用规则→写→结构读回Applied；坏/占用/IO失败/未核实分离，Unknown仅显式解，目标终态不重试。周期标签保持调用方不透明字符串。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules620重跑+Game193=813零警告错误。仅本地无RPC/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1549,3 +1549,15 @@
 - 租约测试：同store与不同store实例再取均busy/null，持有中Write后Read仍值Equal（合作非强制），Dispose两次幂等lock删除，之后可重取并释放lock删除。
 - 本轮分别实际完整跑Rules620（无规则改动、重跑）与Game190（187+3真实临时目录），总计810，0警告0错误。
 - 限制：仅显式单文件存储+进程内门+可选合作租约；fsync/rename尽力无目录fsync/掉电恢复实测/跨进程强制锁/版本迁移/临时文件恢复。无协调器/回读确认/账号范围认证/真实服务端周期防回拨；没有enter/recvOrderRwd/回执/奖励到账证据/Host/发送。存储Valid仅结构可读，非尝试或动作授权，不能独立证明奖励已到账。
+
+## 本轮新增（goal round 180）
+
+- 新 `Game/CyclicStory/CyclicStoryAttemptCoordinator.cs`：状态`Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified/Observed`；结果`(Status,Reason,Ledger?)`；构造store null用ArgumentNullException.ThrowIfNull。仅显式文件上的纯生命周期协调，不做活动进入、发送、真实周期切换、回执或奖励到账。
+- `Inspect()`在TryAcquireExclusiveLease租约下_store.Read：Missing按Rules.Empty、Invalid→Unavailable原因/null、结构校验IsValid后→Observed reason state-observed+当前账本；只读不推进、不清终态、不改PeriodKey、不尝试unlock未知。
+- 四写操作`Reserve(attemptId,key)`、`MarkInFlight(attemptId)`、`SettleInFlight(attemptId,outcome)`、`ResolveUnknown(attemptId,outcome)`：租约→读→Rules transition；拒返回Rejected+规则原因+原state不写；next.Equals(current)返回Applied不写；变化则_store.Write(next)，IOException/Unauthorized→PersistenceFailed `cyclic-story-attempt-persist-failed`/null；再_store.Read必须Valid且结构Equals next才Applied原因+next，否则PersistenceUnverified `cyclic-story-attempt-persist-unverified`/null。
+- 本协调器自身不检查活动默认开关或候选选择，只服从调用方显式调用；尚未接入CyclicStoryOrderCandidateRules或任何发送器。调用Reserve只会把本地Pending写入，需显式MarkInFlight→结果；未知需显式ResolveUnknown为Confirmed/BusinessRejected，Closed同目标不会重开。PeriodKey仍原样不透明，不验证真实服务器周期，也不会自动跨期重置，调用方不得用本机时钟生成未经信任的新周期。
+- 新增3项Game真实临时目录测试：缺失Inspect Observed空无文件→Reserve id1 batch99 day-1 order0 Applied reserved-in-memory/Pending→新实例值Equal仍Pending；同目标id2 Rejected target-already-recorded不改文件，其他订单id2 Rejected unresolved-blocks；显式MarkInFlight成功，再次Mark Rejected not-pending原状态不动；Confirmed同目标仍不可再记，新batch/period/order的id4可Pending形成[1 Confirmed,4 Pending]；id4 MarkInFlight→Unknown后新目标拒unresolved，explicit ResolveUnknown BusinessRejected后新实例读回一致/错误再解not-unknown/同目标终态不可重试；无tmp/lock。
+- 无效/不可用：null store ArgumentNull；id0/坏key null或batch0/order负/空或tab周期由Rules拒不创建数据文件；不存在id各操作not-found；inFlight非法Outcome99 outcome-invalid原InFlight保持不变；覆盖坏账本schema→Inspect与全部写Unavailable schema-invalid/null原文不动；空文件json-empty保持。
+- 租约与IO：持有外部有效.lock时Inspect/Mark/Reserve均Unavailable lock-busy/null释放后状态仍旧；合法Pending文件设只读后真实Mark写失败PersistenceFailed persist-failed/null，Inspect仍Pending原字节未变无tmp/lock，恢复可写后Mark Applied。PersistenceUnverified仍仅实现，无确定性故障注入实测。
+- 本轮重建后分别实际完整跑Rules620（无规则改动重跑）与Game193（190+3），总计813，0警告0错误。
+- 限制：本地单账本合作协调，无强制锁、跨文件或多进程事务、目录fsync/掉电恢复/迁移；无真实周期认证/结果分类/奖励回执/自动推进/对账/重试/Host。所有状态只代表本地记录；Applied不是请求已发、奖励到账或动作授权，便签和任何RPC仍未实现。
