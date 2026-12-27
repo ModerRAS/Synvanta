@@ -150,3 +150,8 @@
 
 - 新增 `CyclicStoryAttemptCoordinator`：合作租约下Inspect读取当前账本；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown仅显式应用纯规则，写后结构值回读一致才Applied；拒绝不写，坏/占用不可用，写入IO失败PersistenceFailed，未核实分支单独状态。
 - 不自动推进或跨周期重置，未知只能显式解决，同目标终态不重试；PeriodKey仍无权威来源。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules620+Game193=813，零警告错误。仅本地协调无RPC/回执/Host，尚未接默认策略或候选层，非实机授权。
+
+## 当前实现进度（round181）
+
+- 新增 `CyclicStoryOrderAdmissionRules`：先默认关候选选择，后校验合法尝试账本与非空周期标签；任一Pending/InFlight/Unknown全局阻，所有拟议目标中任一已被同BatchId/不透明周期/OrderIdx记录（无论终态）则整计划拒绝零候选，全无冲突才返回进一步候选。
+- 不预留、不写账本、不改已有状态；周期一致性仅调用方标签。4新Rules测试；本轮重建完整实跑Rules624+Game193=817，零警告错误。未接Game读文件/协调器/原子预留、真实证据/Host/RPC；Eligible仅内部候选，不是授权。

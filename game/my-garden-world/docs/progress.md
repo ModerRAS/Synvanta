@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round180）轮回故事尝试账本显式协调器：合作租约下Inspect只读；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown调用规则→写→结构读回Applied；坏/占用/IO失败/未核实分离，Unknown仅显式解，目标终态不重试。周期标签保持调用方不透明字符串。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules620重跑+Game193=813零警告错误。仅本地无RPC/授权。
+> 2026-12-28（round181）轮回故事候选与尝试账本纯准入：先Candidate选择，后要求合法ledger与不可空白periodKey；任一未决全阻，计划中任一目标已被batch+period+order记录则整计划拒零候选；全过才保留候选。4新Rules测试；本轮重建完整实跑Rules624+Game193=817零警告错误。无预留/持久化/RPC/真实周期/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1561,3 +1561,14 @@
 - 租约与IO：持有外部有效.lock时Inspect/Mark/Reserve均Unavailable lock-busy/null释放后状态仍旧；合法Pending文件设只读后真实Mark写失败PersistenceFailed persist-failed/null，Inspect仍Pending原字节未变无tmp/lock，恢复可写后Mark Applied。PersistenceUnverified仍仅实现，无确定性故障注入实测。
 - 本轮重建后分别实际完整跑Rules620（无规则改动重跑）与Game193（190+3），总计813，0警告0错误。
 - 限制：本地单账本合作协调，无强制锁、跨文件或多进程事务、目录fsync/掉电恢复/迁移；无真实周期认证/结果分类/奖励回执/自动推进/对账/重试/Host。所有状态只代表本地记录；Applied不是请求已发、奖励到账或动作授权，便签和任何RPC仍未实现。
+
+## 本轮新增（goal round 181）
+
+- 新 `Rules/CyclicStory/CyclicStoryOrderAdmissionRules.cs`：`CyclicStoryOrderAdmissionDecision(bool Eligible,string Reason,ImmutableArray<CyclicStoryOrderCandidate> Candidates)`；`Evaluate(policy,model,ledger,periodKey)`把默认关的纯候选选择与显式尝试账本快照组合，仍是只读纯Rules，未调用Coordinator/写任何文件或预留。
+- 先调用`CyclicStoryOrderCandidateRules.Evaluate(policy,model)`：候选为空时直接Eligible false+原选择原因+Candidates空（覆盖policy null/关闭、model坏、活动/阶段/额度/订单/冷却高经验空等，均在账本校验之前）。仅非空候选成功路径继续。
+- 再要求`CyclicStoryAttemptRules.IsValid(ledger)`否则Eligible false `cyclic-story-attempt-state-invalid`+空候选；`periodKey`为null/空/whitespace否则`cyclic-story-admission-period-invalid`+空候选。随后任一账本条目阶段Pending/InFlight/Unknown→`cyclic-story-attempt-unresolved-blocks`+空候选，不比较目标是否相同（全局串行）。
+- 最后将所有拟议候选与账本已有条目严格匹配：Entry.Key.BatchId==model.BatchId、Entry.Key.PeriodKey==periodKey（ordinal精确，含大小写/前后空格）、Entry.Key.OrderIdx==candidate.OrderIdx；只要存在任一条目无论已Conf​irmed或BusinessRejected（或其他），拒绝整个计划 `cyclic-story-admission-target-already-recorded`+空Candidates，绝不返回部分计划。全部无冲突才Eligible true + reason `cyclic-story-admission-further-checks-candidates` +原候选列表。不修改ledger/model/候选。
+- 范围边界：调用方已有`AlreadyAttemptedThisCycle`过滤只见于候选选择，本层不依赖它代替账本责任；若它漏标使已记目标进入候选，则出现该目标即整计划拒（可能保守拒绝其它未记候选），不会悄悄提交冲突项。其它batch/其它period或范围外订单的历史终态不阻断本轮；全局未决则全阻。periodKey仍只是调用方不透明标签，与BatchId/Entry中的周期一致不证明服务端权威或防回拨。
+- 新增4项Rules Facts：空账本/无关终态仍全过原3候选；其它batch或仅大小写/前导空格不同的period不冲突；已经attempted标记跳过后新候选可过；默认关闭先于null/坏账本，各种选择失败优先，ledger null/default/坏条目→state-invalid（直接Evaluate保留null不经过helper合并），null/空/空白tab period无效；pending/unknown全局阻、unknown显式转Confirmed后其它目标重可过、terminal BusinessRejected不阻无关目标，但候选0/1/2任一个与同batch+period记录冲突就整计划零候选，pending同目标先给unresolved-blocks；最高经验按现规则选idx2 exp100，同目标确认记录拒而仅id7已记录不冲突，所有高模式候选rem正而无冷却归零；通过返回原候选且ledger.Entries内容保持。
+- 本轮重建后分别实际完整跑Rules624（620+4）与Game193（重跑），总计817，0警告0错误。测试fixture两处已更正：invalid ledger循环直接调Evaluate避免helper把显式null合并为Empty；高经验无合格fixture让所有候选RemainingCooldownMs为正。未修改规则安全语义。
+- 限制：纯Rules一次性快照组合，无Game文件读取/协调器Reserve/写后回读/原子跨读取操作，准入到后续预留间有竞态；无真实同步/活动/库存/冷却/经验/权威周期防回拨或ActualAttempted派生；无回执/到账/自动推进/重试/Unknown对账/Host/RPC。Eligible/Candidates仅进一步内部候选，非授权、非提交或到账证明；便签仍全未实现。
