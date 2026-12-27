@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round245）故事JSON深度错误两套复核传播补齐：生产不改，既有传播Fact增2参数ReviewDocumentedArgumentJson在真实InFlight上三层数组batchId→batch-invalid、四层→invalid均null参数/附实际账本/bytes不变，5参数已有同样断言，确认共享Match核心。实际整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试946通过/0失败/0跳过。仍本地只读复核，无Host/RPC/发送/授权/到账。
+> 2026-12-28（round247）故事JSON规范化入口传播深度边界新增回归：生产不改，新Game Fact验证TryNormalizeDocumentedArgumentJson三层数组batchId→false/null/batch-invalid、四层→false/null/invalid、浅extra对象数组→unexpected-field，带空白重排合法→true且规范紧凑(99,4)/error null。实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试两程序集通过汇总947通过/0失败/0跳过。仍本地惰性codec，无Host/RPC/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2153,3 +2153,9 @@
 - 本轮最近的真实总体验证（Round245构建与946全测）：MyGardenWorld.slnx在Release no-restore重建Rules/Game/Host/Cli为0警告0错误；随后dotnet test该解决方案-c Release --no-build两个测试程序集均过，946成功/失败0/跳过0。此数字只包括游戏级项目，不是Synvanta通用引擎全仓测试，也不等于实机。
 - 未完成的关键：真实账号/会话/传输与同步证据接线、Game/Host真实引擎动作目录/前置判定/验证器组合接入、服务器权威回执和跨重启持久对账、奖励额度/库存校验与真实到账证据；故事奖励回执证据仍缺；其他玩法仍有各自文档列明的缺口。当前任何Ready/Archived/Confirmed均为本地调用方证据/声明/文件状态语义，不授权真实请求或证明到账。
 - 重启规则：默认禁用、不实机登录或发送真实请求；如之后允许真实传输，必须先补独立权威证据/未知结果恢复/明确授权与实机核验流程，不能直接把当前惰性JSON视图当作已接受请求。
+
+## 本轮新增（goal round 247）
+
+- 生产代码未改；新增1项Game纯内存Fact（Game277→278，游戏总测试946→947）验证TryNormalizeDocumentedArgumentJson正确传播严格解析/白名单拒绝且无输出：batchId三层嵌套数组[[[1]]]→false/normalized null/error `cyclic-story-argument-json-batch-invalid`；四层嵌套[[[[1]]]]→false/null/`cyclic-story-argument-json-invalid`；含浅extra对象数组→false/null/`cyclic-story-argument-json-unexpected-field`；带外围空白和属性重排的合法(99,4)JSON→true/normalized规范紧凑`{"batchId":99,"orderIdx":4}`/error null。
+- 本轮实际完整游戏解决方案`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`成功0警告0错误（Rules/Game/Host/Cli）；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`两程序集Game.Tests/Rules.Tests均通过，汇总总计947成功947失败0跳过0。
+- 限制：只验证本地惰性JSON规范化传播边界，不证明真实服务端协议/认证/库存或授权，无Host/RPC/签名发送/到账。

@@ -469,3 +469,8 @@
 
 - 无生产变更；深度错误传播Fact补齐2参数复核：真实InFlight上三层嵌套数组batchId→batch-invalid/null参数/实际账本，四层→invalid/null参数/实际账本，bytes保持；5参数既有断言与too-long/4096合法Ready保持。
 - 本轮实际完整游戏解决方案Release构建Rules/Game/Host/Cli零警告，全测试汇总946通过0失败0跳过。仍本地只读结构复核，不证明真实协议/授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round247）
+
+- 无生产变更；新增1项Game Fact验证TryNormalizeDocumentedArgumentJson：三层嵌套数组batchId→false/null/batch-invalid，四层→false/null/invalid，浅extra对象数组→unexpected-field；重排带空白合法JSON→true(99,4)规范紧凑。
+- 本轮实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告，全测试汇总947通过0失败0跳过。仍本地惰性codec测试，无真实协议/授权/发送到账或Host/RPC。
