@@ -123,3 +123,4 @@
 - 未实现：真实cPrice配置/同步读取、订单匹配与接受/交付条件、货物成本/库存/上限/经验守卫、结果/到账验证、任何动作请求或发送、持久账本/Game/Host/实机。此处仅建立安全算术起点，不表示顾客订单玩法已可运行。
 - round98 增补：新增纯 `CustomerOrderReleasePolicyRules`，默认AutoFlowEnabled=false（保留旧Mask7也不得自动执行），只对调用方给的已知档1/2/3按显式掩码位返回可进下一步库存检查；空/未置位为待处理非自动拒绝，坏掩码/未知档/缺策略fail-closed，ParseMask仅0..7。3新测试；本轮完整Rules467+Game109实际通过=576。未实现真实设置/订单/库存读取、拒单、提交动作、耐久账本、回执/冷却、GameHost或实机，MayProceed仅内部下一步筛选。
 - round99 增补：纯 `CustomerOrderFulfillmentRules` 以三态事实分类订单：已放行且有效、新鲜已知成品>=正需求才ReadySubmitCandidate；成品不足仅激活/配方/材料都明确Yes才MakeArtCandidate，材料不足等材料、未知或未同步等相应信息，不自动动作。3新Rules测试；本轮完整Rules470+Game109实际通过=579。仍调用方提供事实，未读库存/配方/同步，不提交/制作/拒绝，无意图/回执/冷却/经验守卫/GameHost/实机，候选不是授权。
+- round100 增补：纯 `CustomerOrderRejectCooldownRules` 账号内按NpcId保存自动拒单调用失败冷却快照，显式Empty/仅显式失败记录10分钟max饱和延长，单NPC互不牵连；null/无效快照不会初始化为空且IsBlocked fail-closed，截止恰到不阻。2新Rules测试；本轮完整Rules472+Game109实际通过=581。仅内存快照，无持久化/实际拒单调用/失败分类/自动调用/策略Host/发送，不表示已启用自动拒单。

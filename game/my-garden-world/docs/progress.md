@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round99）顾客订单纯预检分类增 `CustomerOrderFulfillmentRules`：以释放筛选结果、订单有效性三态、需求数/已确认新鲜成品数、花艺激活/配方/材料三态，只输出无动作、等同步、等未知信息、等材料、ReadySubmitCandidate 或 MakeArtCandidate内部状态；缺省三态Unknown不产候选。3新Rules测试，本轮Rules完整470+Game完整109实际通过=579。仍纯内存已给事实，不提交/制作/拒绝、不读取真实库存/配方/同步或执行动作。
+> 2026-12-27（round100）顾客订单纯规则增按账号快照的NPC自动拒单调用失败冷却 `CustomerOrderRejectCooldownRules`：不可变条目NpcId/BlockedUntilUnixMs，空显式Empty；RecordRejectCallFailure仅显式失败且状态有效/参数正时对单NPC取max(existing,now+10分钟饱和)并按NpcId排序返回新快照；未知/缺失快照不猜空、不知结果不应调用；IsBlocked对无效快照/坏参数fail-closed，同NPC截止>now才阻断，其它NPC独立。2新Rules测试，本轮Rules完整472+Game完整109实际通过=581。无持久文件/自动分类/自动拒单/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -779,6 +779,14 @@
 - 新事实缺省Unknown，未知枚举按不产候选处理；只有显式三态Yes才通过对应门。FinishedInventoryFresh必须显式Yes，因此调用方可把制作后尚未同步的库存置Unknown以等待（本模块不自动记录制作或同步，不检测调用方误用）。
 - 新增3项Rules测试：null/未放行、有效性unknown/invalid、非正需求、坏/未确认/CD新成品数量、刚制作未知新鲜等待、足够候选；不足时激活no/unknown、配方no/unknown、材料no/unknown及三Yes only MakeArtCandidate；默认未知永不产候选、未知枚举有效态不误放行。本轮Rules完整470项通过（467+3），重建并跑Game109项通过，共579项本轮实际通过。
 - 限制：仅为给定事实的纯分类；未解析真实订单/库存/配方/激活/同步，无输入真实性验证、自动制作/提交/拒绝、订单终结每NPC单次、金币双倍/冷却/经验守卫/库存回读/意图账本/回执/重试/失败分类、Game/Host/策略/实机。ReadySubmitCandidate/MakeArtCandidate只是内部候选，不是服务器接受或可执行授权。
+
+## 本轮新增（goal round 100）
+
+- 新增 Rules `CustomerOrderRejectCooldownEntry(NpcId,BlockedUntilUnixMs)`、`CustomerOrderRejectCooldownSnapshot(Entries)`（调用方按账号隔离拥有，无account字段/身份猜测）、Update(Accepted,Reason,Snapshot?)与静态 `CustomerOrderRejectCooldownRules`。FailureCooldownMilliseconds=600000；Empty显式空快照。IsValid要求Entries非null、每项非null正npc/正until、NpcId唯一，不要求排序/无过期项。
+- `IsBlocked(snapshot?,npcId,now)`：npc/now非正或快照null/invalid均true fail-closed；有效时仅存在同npc且BlockedUntilUnixMs>now阻断（恰截止不阻），其它NPC不受累。没有自动删除过期条目/清冷却。
+- `RecordRejectCallFailure(snapshot?,npcId,now)`：参数非正false arguments-invalid返回原快照；snapshot null false snapshot-missing/返回null，不把未知当Empty；invalid false snapshot-invalid不修复；有效则新until=饱和now+10min，同npc取max(existing,new)不缩短，替换该条/保留其它npc并排序NpcId返回Accepted=true recorded。只有调用方明确分类自动拒单调用失败后才应调用；未知、待处理、成功或未尝试不能混用此方法。
+- 新增2项Rules测试（含第二轮补充）：显式空快照记录、按NPC隔离/边界/延长不缩短/排序/其它条保留、null不猜空、重复/零或负项无效、坏参数不变、饱和、无效快照IsBlocked全部true。本轮完整Rules472项通过（470+2），重建并实际跑Game109项通过，共581项本轮通过。构建测试曾遇MSBuild节点复用超时，确认无测试进程后以独立节点重新编译/运行并通过，未写成跳过或失败结论。
+- 限制：纯内存快照，无文件/SQLite持久化/编解码/锁/fsync/恢复、无实际自动拒单实现（此前的放行政策明确未实现拒绝）、无错误分类器/回执/手动结果识别/自动调用、无消费者把冷却接入订单资格、无策略/Host/发送或实机。冷却纯原语存在不表示任何订单会被自动拒绝或可执行，不授权真实动作。
 
 ## 已知边界
 
