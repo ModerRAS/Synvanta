@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：珍珠每日免费新增 Game 适配器 4 项与真实引擎 Host SQLite 集成 3 项测试；覆盖显式时区投影、单动作目录、注入时钟前置、仅同 ActionId 账本日期推进确认、开启确认一次重启不重发、默认禁用零派发、Accepted 无证据在途跨重启不重发。**仍无真实传输/发送权限、奖励库存核对或实机验证**。
+> 2026-12-27 本轮新增：福利宝箱只读纯规则基线——解析 c_benefitBox 元数据（缺失/非法回退上限8、间隔3600并标记来源），读取 canonical benefitBoxTot.benefitBox，用显式 now 在内存推算已积累/可领数、封顶、下一箱时间，不改服务端快照。**无领取计划/发送/冷却/持久账或现代礼包/旧免费礼包实现**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -233,6 +233,12 @@
 - 新增 `PearlDailyFreeHostIntegrationTests` 3 项，使用真实 Synvanta Host + 临时 SQLite + 内存测试世界（无网络）：开启时确认一次并重启不重发；策略禁用零派发；OmitConfirmation 的 Accepted 在途无证据跨重启保持不重发。确认路径的真实 mock 快照记录 after 日期并关联 action id，没有真实游戏请求。
 - 实际验证：新测试先单项运行通过；Game 完整 47 项（原 40 + 4 adapter + 3 host）通过；完成本轮后重新运行 Rules 完整 203 项通过。合计 250 项。Game/Host Release build 0 警告。
 - 边界未变：仍是单玩法独立 Host 注册，不能与签到/成就/收藏/每日任务/邮件同容器；无持久独立尝试/冷却、奖励库存估值、配对 lazySync、真实传输、执行权限或实机。
+
+## 本轮新增（goal round 30）
+
+- 新增 `MyGardenWorld.Rules/BenefitBox/BenefitBox.cs`：`BenefitBoxConfigReader.Load/Create` 只读 `c_benefitBox`，识别带 `$boxMax` 或 `$rwdType` 的 meta 行；`$boxMax/$boxCd` 正有限数向下取整至少1，否则分别回退 8/3600；`$rwdType` 有限数保留；缺失表/无 meta Available=false；实际旧配置临时探针可加载（未入库）。
+- 新增 `BenefitBoxStatus.cs`：`BenefitBoxStatusReader.Read(sync, config, nowUnixMs)` 只信 `benefitBoxTot.benefitBox.drawCnt/resetCntTime`，时间复用显式数值/ISO解析；非法时钟、账本缺失、drawCnt 非非负整数、reset 缺失坏值均 unknown 原因明确。按旧生成公式以显式 now 纯推算 available=min(drawCnt+floor(elapsed/cd), boxMax)，满箱不积累；报告有效 ResetAtUnixMs、NextBoxAtUnixMs、SecondsToNextBox、CappedAtMax。溢出/坏账本失败关闭，不改写同步 JSON。
+- 新增 `BenefitBoxRulesTests` 3 项（配置优先/默认回退；150秒积累2并封顶；缺坏账本/时钟零动作读报告）；Rules 完整 206 项通过；Game 重新构建 47 项通过，共 253 项。无 Benefit Box 计划、冷却、串行发送、持久意图、Game/Host 或礼包实现。
 
 ## 已知边界
 
