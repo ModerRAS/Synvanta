@@ -97,7 +97,8 @@
 - round69 新增 FlowerUpgradeGuardSelector：仅消费前置合取报告，先校验无重复ID/假Passed/伪造通过状态，再按当前等级升序、花ID升序至多选第一个通过候选，输出全部通过/拒绝ID；全拒/未评估不选。仅只读选择，不写意图/预算/冷却、不调用派发、不防在途。3测试，Rules419+Game63=482通过。
 - round70 新增 FlowerUpgradeEvidenceEvaluator：仅等级上升Confirmed；等级不变时金币或精华扣减>=费用只记DeductionsWithoutLevelIncrease旁证不确认；回退/未知/负余额/不足不确认，坏输入Unavailable。4测试，Rules423+Game63=486通过。纯数值，无权威标签/请求关联/持久确认。
 - round71 新增 FlowerUpgradeAttemptRules 不可变单次尝试生命周期：Pending仅一次→Dispatched→Uncertain/BusinessRejected，仅Dispatched/Uncertain经显式ConfirmedLevelIncrease证据→Confirmed，其余观察保持原相位；终态/重复派发/跳步确认拒绝。纯内存，无持久化/并发锁/自动防重发保证。4测试，Rules427+Game63=490通过。
-- 未实现：尝试状态持久化/重启恢复与真正耐久在途锁、失败业务拒绝冷却落账、权威关联回执确认/重复观察处理、日/轮账、动作参数构造/真实发送、Game/Host 或实机。
+- round72 新增不可变纯内存日账规则：显式时区同日/日切清零、Prepare先累计attempts/gold并Pending、非Confirmed pending阻塞、仅InFlight可Settle、Confirmed解除。4测试，Rules431+Game63=494通过。无序列化/原子写前派发/恢复/互斥/自动落账，不构成真实耐久或防重发。
+- 未实现：账本/尝试序列化落盘与重启恢复、原子“先持久后发送”、跨进程互斥、真实失败冷却落账、权威关联回执确认/重复观察处理、每轮计数持久化、动作参数构造/真实发送、Game/Host 或实机。
 
 ## 9. 未验证与待确认
 

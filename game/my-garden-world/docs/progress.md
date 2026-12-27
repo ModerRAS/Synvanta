@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级单次尝试不可变生命周期——Pending→Dispatched 只允许一次；Dispatched→Uncertain 或 BusinessRejected；只有显式等级上升证据可到 Confirmed，未确认观察保持原在途相位不重派发；终态、重复派发、跳步确认全部拒绝。仍仅纯内存状态转换，无耐久写盘/账本/真实发送或回执来源。
+> 2026-12-27 本轮新增：花升级日额度与在途预留不可变纯账本规则——显式时区日切清零计数及阻断；Prepare先尝试次数+1、累计金币+费用并写Pending，任一非Confirmed pending阻塞后续预留，InFlight才可结算Confirmed/Failed/Unknown；仅Confirmed解除阻塞。纯内存转换，无文件数据库持久化、无原子写或自动发送保证。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -553,6 +553,15 @@
 - 确认规则：仅 Dispatched 或 Uncertain 可观察；只有 `FlowerUpgradeEvidence { Confirmed:true, Kind:ConfirmedLevelIncrease }` 同时成立才转 Confirmed。扣费旁证/未变化/伪造Confirmed但Kind非等级上升等均返回 accepted观察但状态引用不变，保持原在途相位，不重派发、不清空不确定。Pending不能直接确认，Confirmed/BusinessRejected终态拒绝后续观察/拒绝/派发。
 - 明确边界：纯内存转换，不负责真正落盘、启动恢复、并发/多个尝试互斥、每轮/日计数或冷却写账；注释明确“先持久再发送”由调用方保证，但本模块没有任何I/O/发送器/时钟读取/服务端响应来源。不能据此声称已在引擎中防重发或已接耐久行动。无Game/Host/实机。
 - 新增4项测试：创建输入/身份一致；单次派发/不确定/终态不能再次派发；只有等级上升确认且观察不确认保持Dispatched或Uncertain、伪造证据不确认；BusinessRejected只从Dispatched且终态封闭。Rules完整427项、Game完整63项（仅兼容重跑）共490项通过。
+
+## 本轮新增（goal round 72）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeGuardLedgerRules.cs`：不可变 `FlowerUpgradeGuardLedgerState(DayKey,AttemptsToday,GoldSpentToday,Pending?)`、`FlowerUpgradeLedgerPending(FlowerId,Level,GoldCost,EliteItemId,EliteCost,Phase)` 与 Pending/InFlight/Confirmed/Failed/Unknown；所有转换返回 Accepted/Reason/State（拒绝保留原引用），不修改输入。
+- `ReadDay(state?,now,tz)`：显式时区本地日，空账建立今日零计数；同本地日原样；跨本地日清空 attempts/gold/pending（包括此前在途阻断）返回day-rolled。坏时钟/坏计数拒绝；同instant在UTC与UTC+8可分别同日/跨日，不依赖机器时区。
+- `Prepare(state,now,tz,cost)` 先读日，再验费用行正ID/等级/费用；若今日已有任何 Pending/InFlight/Failed/Unknown（仅Confirmed不算）`pending-blocks` 拒绝；否则 checked attempts+1、GoldSpent+GoldCost 并写Pending；int/long溢出拒绝。即预留发生在派发前（调用方必须先保存状态再调用派发，但本模块不做I/O/原子性保证）。
+- `MarkInFlight` 仅Pending→InFlight；`Settle(outcome)` 仅InFlight可→Confirmed/Failed/Unknown；不能Pending直接结算、不能终态再结算。`IsBlocked` 仅当同显式时区本地日且Pending相位非Confirmed。Confirmed保留当日计数/费用并允许后续Prepare累计（新Pending替换）；Failed/Unknown继续阻断至跨日。未执行成功证据验证或冷却落账。
+- 明确未实现：任何 JSON/SQLite/文件或引擎动作账本序列化、原子写前派发、崩溃恢复/重启读回、跨进程互斥、真实计时自动触发；没有动作/协议发送/回执来源，不能声称已自动防重发或已接Game/Host。
+- 新增4项测试：先预留一次与原状态不变/只能一次InFlight；Pending与Failed/Unknown阻断且不改计数；Confirmed解除并可二次累计；UTC+8跨日清零/UTC同日仍阻断、坏状态/时钟/费用/溢出拒绝。Rules完整431项、Game完整63项（仅兼容重跑）共494项通过。
 
 ## 已知边界
 
