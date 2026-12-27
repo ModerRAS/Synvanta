@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级单步每滴增产与双口径回本纯守卫——严格配置下 next.cropGets×frequencys > current 才增产；以整数售出价 ceil(baseGold×rate)、两种日净花增益计算单地块与720滴口径回本期，使用精确有理数交叉相乘判断两者均<=maxPaybackDays，不用浮点近似放行。仅公式判定，未接库存/可下种/白名单/持久账/发送。
+> 2026-12-27 本轮新增：花升级种子库存/已种植前置纯守卫——1级必须严格背包该花正库存（即使已种植仍拒绝），更高级正库存或规范 usrLandTot.usrLand.landMap 中已知种着该花任一即可；库存缺键/坏包未知不猜0，活跃土地行缺坏状态或花ID未知均阻断，不用猜测代替未种。仅只读前置，未与回本/SpendingPrecheck联合，无库存扣减/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -514,6 +514,14 @@
 - 精确性：内部使用 BigInteger 有理数交叉相乘，卖价为整数，避免浮点/循环小数在边界误放行；报告的净花增益/回本天数为decimal近似诊断，判定的等号边界仍精确。溢出/不可转换 fail-closed `flower-upgrade-payback-metric-overflow`。示例边界：720增量、售价50、MaxDays3时gldCost108000恰通过，108001双口径即拒绝；配置卖价不是固定常量而按设置计算。
 - 明确未实现/未结合：库存够不够种子与当前是否种着、解锁/可下种、完整Guard合取、名义/实际余额、白名单/冷却/轮日额度/持久账/在途锁、动作参数/发送/回执/GameHost/实机。用户可另用本轮输出作为更多前置，但当前SpendingPrecheck并未自动调用此PaybackGuard。
 - 新增4项测试：标准花两口径与诊断；精确边界108000通过/108001慢；next每滴不升与单地块增益为负，缺设置/费用/层/基础金不产出通过。Rules完整403项、Game完整63项（仅兼容重跑）共466项通过；全为合成配置，未实机。
+
+## 本轮新增（goal round 67）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradePlantingGuard.cs`：`FlowerUpgradePlantingGuard.Evaluate(sync,flowerId,currentLevel)` 返回 `FlowerUpgradePlantingGuardReport(Passed,Reason,StockKnown,StockCount?,EnoughStock,PlantedKnown,Planted)`。正花ID/正等级否则 input-invalid。库存只读复用严格 `FlowerUpgradeInventoryReader.Read(sync,[flowerId])` 的所选背包自有键；显式正数才够，0不足，缺失/坏背包/坏值未知（不把缺项猜0）。
+- 1级：严格旧规则要求该花种子库存>=1，即使土地已知种着仍拒绝；缺/坏库存 `stock-unknown`，有值0 `stock-insufficient`。更高级：库存>=1即通过，不再依赖土地状态；库存不足或未知时读取已种植状态，只有明确已知种着该花才通过，否则库存不足拒绝；无法判定种植状态 `flower-upgrade-planted-state-unknown`，不假装未种。通过仅 `flower-upgrade-planting-stock-preconditions-pass`。
+- 土地只读规范 `$usrLandTot.usrLand.landMap`；缺失/坏容器/坏行类型=>状态未知。各土地行 state 缺失/null或0视为空；正整 state 活跃，按 `flowerId→flwId→iid` 首个非null别名取正ID；活跃行缺/坏正ID（含0、小数、字符串）、负/非整 state、非对象坏行整体未知，不跳过已坏活跃行。状态>1接受，别名优先级不混合；空 landMap 为已知未种。库存充足时保留诊断即使土地坏也不影响通过。
+- 明确边界：只判种子库存和已种植，不扣库存、不改变种植、不计算增产/回本、不看金币/精华/白名单/冷却/日账；尚未接入 FlowerUpgradeSpendingPrecheck/PaybackGuard，仍非完整守卫或写许可。未读取真实账号土地，所有测试为合成同步。
+- 新增10项测试（1级显式正/0/缺/坏包且已种植仍拒；2/3级库存或已种植择一、库存充足忽略坏土地、已知其他花/空地图拒绝、缺土地未知；7类活跃坏行全未知；空state忽略/alias后备及优先级/负等级ID）。Rules完整413项、Game完整63项（仅兼容重跑）共476项通过。
 
 ## 已知边界
 
