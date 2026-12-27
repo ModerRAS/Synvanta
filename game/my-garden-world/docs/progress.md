@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round80）花升级守卫引擎读取证据接入显式文件日账：新增只读 `FlowerUpgradeGuardFileStateSource`（实现上一轮 IFlowerUpgradeGuardStateSource）及调用方运行证据接口 `IFlowerUpgradeGuardRunEvidenceSource`。每次从显式时钟/时区经 coordinator.Read 得到当日投影，再附调用方当轮次数与冷却，不写文件/不日切落盘/不修复；缺失=当前日空、损坏=null导致Unknown、pending阻断、已确认计数进入纯前置。3真实临时文件+引擎契约合成测试，Game完整83项通过；Rules未改沿用445。没有策略/执行器/Host、没有持久冷却或轮边界实现、没有发送。
+> 2026-12-27（round81）花升级拒绝冷却显式文件持久化：新增 `FlowerUpgradeGuardCooldownFileStore`（显式路径严格 version1 JSON、Missing=已知空/Valid/Invalid，独占同路径 `.lock` 租约内读改写、同目录临时文件替换），并作为 `IFlowerUpgradeGuardCooldownReader` 接入 round80 文件状态源/引擎前置。仅调用方明确记录业务拒绝或权威成功时更新；无效参数/损坏文件/锁争用/写异常拒绝或抛，不删除修复重试。4项真实临时文件测试（含新实例读回、单调保留较大冷却、明确成功清除、损坏不覆盖、争用阻断及引擎前置阻塞/解除），完整Game87通过；Rules未改沿用445。尚无业务拒绝分类器自动调用、发送/Host或账本与冷却原子事务。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -626,6 +626,14 @@
 - 真实临时目录与引擎接口新增3项测试：缺失文件空日账 Satisfied 且不建文件；现存 Pending 经新源/新评估器返回 Unsatisfied LedgerPendingBlocks，且未合法推进时不能 Settle；Reserve→MarkInFlight→Settle Confirmed 的耐久 attempts=1/gold=80 经 Multi(2/日) 设置 Satisfied，调用方给冷却使 GuardRejected detail=flower-upgrade-rejection-cooldown，不一致 run=2 为 Unknown Invalid。损坏文件经源 Unknown RuntimeStateInvalid；跨本地日后只读得到清零投影而不改原文件、随后显式 Reserve 才写新日；非零run在日切时仍会被不一致校验拒绝。
 - 完整 Game 83项通过（80+3），Rules未改沿用上轮445项完整通过记录，共528项已有通过证据。
 - 限制：已把真实显式文件账本读数接到引擎前置，但仍无 IStrategy/候选提案、无通用命令执行器/动作调度、无 Host DI 注册或真实 SQLite/协议适配、无发送/回包/验证接线；没有持久冷却/业务拒绝分类器/轮边界监督器或自动日切写盘。前置通过仍非发送许可，未实机。
+
+## 本轮新增（goal round 81）
+
+- 新增 Game `FlowerUpgradeGuardCooldownFileStore`：必须显式非空路径；Read Missing/Valid/Invalid；version1 仅允许 `version=1` 与 `blockedUntilUnixMs`（正整或 null），拒绝重复/额外/错类型/错版本/坏JSON/坏UTF8，序列化无效冷却前先抛且不建目录/文件。写同目录唯一临时文件UTF8无BOM、`File.Move(overwrite:true)`，finally清理临时文件；无fsync/跨进程实测/自动损坏修复。
+- 显式 `RecordBusinessRejection(now, configuredMs)`：仅当 now>0 且 configuredMs>=0，取同路径 `.lock` 独占文件租约，读缺失为已知无冷却、损坏直接拒绝不改文件；已有正冷却与纯规则新值取较大（含 now+ms 饱和）。配置0/已知无需变更不写且unchanged；参数坏拒绝不触碰。`RecordAuthoritativeSuccess` 仅明确清除阳性冷却，不推断、不自动调用、不重试发送。锁争用/无权限/写失败返回 Accepted=false 且 State=无（具体原因），不假成功；只由该存储显式变更持租约，直接Write不自动持租约。
+- `AsReader()` 产出 `IFlowerUpgradeGuardCooldownReader`：缺失为 `FlowerUpgradeRejectionCooldown.Empty`，有效返回持久冷却；Invalid/IO错误抛异常，不作空冷却回退。可注入上一轮 `IFlowerUpgradeGuardRunEvidenceSource`，真实文件冷却值进入引擎前置；这补了持久冷却读取，但轮次数仍由调用方提供。
+- 新增4项真实临时目录测试：新实例读回、单调最大值、0ms/重复清除 unchanged、显式权威成功清空；损坏 JSON无效读写不覆盖且无效 Write 不建目录，非法参数无文件；外部持OS lock时记录 lock-busy不创建账本，释放成功；持久账本 Confirmed 后文件缺失冷却仍 Satisfied，真实 Record 写入使新 store/源令引擎前置 Unsatisfied detail=flower-upgrade-rejection-cooldown，新实例 RecordAuthoritativeSuccess 后恢复 Satisfied。完整Game87项通过（83+4），Rules未改沿用上轮445项完整通过，共532项已有通过证据。
+- 限制：冷却文件与日账是分开的文件，无跨文件原子事务；保存成功不等于已发送或业务拒绝分类正确。仍无业务拒绝分类器/真实回包接线/自动记录或清除、无持久 run-boundary 计数、无 IStrategy/候选提案/调度执行/Host DI注册/真实传输或回包/实机。未验证多进程或网络FS，不保证断电耐久或自动防重发。
 
 ## 已知边界
 
