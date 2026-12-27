@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：可执行离线诊断 CLI `MyGardenWorld.Cli`（`inspect-config` / `inspect-schema`），已对旧仓库真实静态配置与官方 `game.js` 文本实际运行检查；仍无网络、登录或写入。
+> 2026-12-27 本轮新增：WebSocket 文本连接封装 `GameWebSocketConnection`（ClientWebSocket 连接入口、分片重组、长度限制、发送串行化），用匿名管道内存 WebSocket 对做回环测试；未连接真实服务器。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -19,11 +19,12 @@
 | 协议入站分帧与连接关联核心（纯 C#） | `src/MyGardenWorld.Rules/Protocol/GameWebSocketProtocol.cs`、`GameWsConnectionCore.cs` | 新增 5 项测试；游戏方案全量 132 项通过（规则 117 + 适配/闭环 15）。覆盖多段 `$#|#$` 帧、坏/非对象分块计数、未知/重复/串连接回包分类、最短 1 秒超时阈值、超时后迟到回包、断线返回待定请求、重连序号重置与旧轮次回包隔离 | 只做内存关联状态机，无真实 Socket/计时器/自动重连；没有登录握手、账号凭据或生产宿主 |
 | 游戏宿主组合（`MyGardenWorld.Host`） | `src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs`、`MyGardenWorld.slnx` | 新增 3 项游戏测试并改造 SQLite 闭环：`CreateSignConfiguration` 从原始静态配置得到规划配置；`AddMyGardenWorldSign` 注册 6 个签到端口；`BuildSignHost` 调 `HostApplication.BuildWithGame`。成功用例经真实引擎确认一次签到且重启不重发；缺配置用例即使开关全开也派发 0 次。游戏方案 135 项通过（规则 117 + 适配/宿主 18）；引擎全量 175 项和架构规则 12 项通过 | 仍由测试世界注入 `IObservationSource`/`IActionExecutor`；没有真实传输/登录、可执行 CLI/控制台、配置文件来源验证与凭据管理 |
 | 离线诊断 CLI 与资料检查器 | `src/MyGardenWorld.Cli/`、`src/MyGardenWorld.Host/Diagnostics/` | 实际 Release 构建 0 警告 0 错误；4 项命令测试通过。真实运行 `inspect-config` 对旧 `g-data.69b61.text` 退出 0，报告有 60 个每日档、4 个累计档（7/14/21/28）、补签关闭；真实运行 `inspect-schema` 对旧 `game.js` 退出 0，报 1,594 个 schema，并正确显示签到动作参数与 `G.ISign` 字段。只读离线，无网络/凭据/写入 | 不是游戏运行控制台；没有登录、同步、领取命令或凭据管理 |
-| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：139 项通过（规则 117 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
+| WebSocket 文本连接封装 | `src/MyGardenWorld.Rules/Protocol/GameWebSocketConnection.cs` | 新增 4 项测试；游戏方案 143 项通过（规则 121 + 适配/宿主/CLI 22）。内存回环覆盖分片 UTF-8 重组、并发发送串行化、对端关闭返回 null、超长/二进制拒绝及非法 UTF-8 由底层 WebSocket 拒绝 | 仅连接封装，不含异步收包泵/请求任务表/重连/登录；`ClientWebSocket.ConnectAsync` 连接真实地址未执行；无网络实机验证 |
+| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：143 项通过（规则 121 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
-1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是做好发送前授权/预算边界后的真实 Socket 传输/登录握手、同步字段接入、可交互控制台/凭据管理与实机只读基线（联网与写入须另行明确批准）。
+1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、WebSocket 文本封装、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是异步收包泵/请求任务层与登录握手、同步字段接入、可交互控制台/凭据管理及授权后的实机只读基线（联网与写入须另行明确批准）。
 2. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
@@ -62,6 +63,11 @@
 - 新增游戏项目 `src/MyGardenWorld.Cli`（可执行）与宿主项目中的 `ArtifactInspector`/`OfflineCommandLine`。提供 `inspect-config <路径>` 和 `inspect-schema <game.js 路径> [schema ...]`，JSON 输出，退出码 0 有效 / 2 用法或不可读 / 3 资料无效或缺失。命令只有本地文件读取与纯解析，不打开 Socket、不读凭据、不生成写动作。
 - 4 项新测试覆盖命令输出、退出码、坏输入与缺失 schema；游戏方案现为 139 项测试全部通过，架构规则 12 项通过。
 - 实际构建并运行 CLI：对旧仓库 `g-data.69b61.text` 输出 available=true、gradeDays=[7,14,21,28]、60 个每日档、4 个累计档、patchEnables=false，退出 0；对旧 `game.js` 报 1,594 个 schema，列出 `G.GS.signIface.IArg_sign`、`IArg_recvGradeRwd` 与 `G.ISign` 字段，退出 0。只用于离线核对，不构成实机验证。
+
+## 本轮新增（goal round 8）
+
+- 新增 `GameWebSocketConnection`：对单个 WebSocket 提供 UTF-8 文本消息收发；循环读取直到 `EndOfMessage` 重组分片（含多字节字符跨片），默认消息上限 16 MiB；二进制帧抛 `InvalidDataException`，超长帧显式拒绝，非法 UTF-8 由底层 WebSocket 拒绝；发送用信号量串行化；收到关闭帧回 CloseOutput 并返回 null。提供 `ConnectAsync` 用 `ClientWebSocket` 与默认 TLS 校验连接，未添加任何认证/绕过。
+- 新增 4 项回环测试，在 `System.IO.Pipelines` 内存管道上经 `WebSocket.CreateFromStream` 真实跑 WebSocket 帧收发；测试不打开网络 Socket。游戏方案现为 143 项通过。`ConnectAsync` 真实连接未执行，异步请求泵/登录未实现。
 
 ## 已知边界
 
