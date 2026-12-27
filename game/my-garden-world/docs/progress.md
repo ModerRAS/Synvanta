@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round136）周/成长轮内预算纯内存状态 `WeeklyRewardRoundBudgetRules`：单账号Ready/Pending/InFlight/Unknown，AttempsStarted0..5 + ActiveAction；Reserve有效身份并消费一格置pending，Mark仅pending，Settle仅in-flight；Confirmed/BusinessRejected清pending保持已消费（拒占额），Unknown留active阻再次/推进/滚动；非法outcome/态不改有效值，坏态拒绝回Empty不传坏态。仅Ready才显式Roll新轮清零。3新Rules测试；本轮Rules完整540+Game142实跑=682，零警告错误；无持久/证据/发送。
+> 2026-12-27（round137）周/成长轮预算v1严格JSON `WeeklyRewardRoundBudgetCodec`：仅4字段version=1/attemptsStarted/phase/activeAction（null或严格8字段的结构动作身份对象）；重复/未知/缺/错类型/嵌套身份不合法→schema，非1版本→version-unsupported，外层AttemptState语义不符→state-invalid；Serialize仅有效态并确定输出。3新Rules测试；本轮Rules完整543+Game142实跑=685，零警告错误；仅编解码无文件锁/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1120,3 +1120,11 @@
 - 新增3项Rules测试：交替确认/业务拒消耗5格（A/B/C/D/另一A任务）每步Reserve/Mark/Settle，次数到5拒绝、显式Roll后可再Reserve；pending阻新Reserve/Roll、只Pending可Mark、只InFlight可Settle、未知保留原action阻四项推进、非法outcome原样拒；null/无效动作Reserve不耗预算、empty各操作拒、重复Mark/非InFlight、十类坏状态拒且Roll返回Empty、满5 Ready可Roll。修正测试构造与拒绝坏态归一。
 - 本轮重建后分别实际完整跑Rules540（537+3）与Game142，共682，0警告0错误。
 - 限制：仅纯轮内状态，无持久/原子并发存储/codec、无跨调用真实轮来源/账号锁和重置审计、无账号内多动作真实映射。不自动查询四族资格或失败冷却，不实现W-06周活跃后重读再算顺序的实际编排；无证据分类/被拒冷却自动应用/到账确认、无真实帐本或奖励经验检查、无GameHost策略/请求发送。本地Confirmed只清预算pending，不代表服务端或到账；Reserve不是授权。
+
+## 本轮新增（goal round 137）
+
+- 新增 `WeeklyRewards/WeeklyRewardRoundBudgetCodec.cs`：`Serialize(WeeklyRewardRoundState?)`、`TryDeserialize(string?,out state,out error)`。v1 JSON仅4外层字段：version=1、attemptsStarted整数、phase整数0..3、activeAction null或8字段结构身份对象（kind整数0..3、accountScope string/null、weeklyTaskId/classify/level/roadNodeId long/null、businessWeekKey string/null、gradeIndex int/null）。仅形状/内存不变量，无实际账号/轮/到账/权限证据。
+- Serialize先RoundBudgetRules.IsValid；null/非法态抛ArgumentException。字符串用JsonSerializer转义，数字用InvariantCulture，activeAction null时字面null。TryDeserialize空白→weekly-round-json-empty；语法错→-json-invalid；根非对象/缺多重复未知字段、外层类型错/越界phase、嵌套异步对象任缺多未知重复错类型（字符串当数字/null当字符串规则）或结构身份IsValid失败→-schema-invalid（因此嵌套跨族字段/空白账号/零任务等是schema，不是外层state）；整数version非1→-version-unsupported；最后RoundBudgetRules.IsValid失败（负次数、>5、Ready带action、非Ready空action/次数0、外体phase与active不一致）→-state-invalid。失败state null不抛。
+- 新增3项Rules测试：Empty/四种phase/待处理身份精确4外层/8内层字段往返与确定性文本（Empty/Pending）；空白/坏语法/根类型/缺多重复/错类型/嵌套未知重复/跨字段长度/gradeIndex bool等schema；版本0/2/-1/溢出/浮点，外层未达状态与嵌套不合法分schema/状态；Serialize null/负次数/Ready带Pending身份抛。修正测试数组语法、跨族fixture重复字段及嵌套identity错误分类。
+- 本轮重建后分别实际完整跑Rules543（540+3）与Game142，共685，0警告0错误。
+- 限制：纯编解码，无显式路径FileStore/tmp+Move/独占锁/fsync/恢复、无持久轮账本/跨调用实际账号；identity嵌套资源路径字符串仅数据不认证来源，不证明周范围/授权。无自动预算/冷却/资格联动、真实回执证据或到账、GameHost策略/请求发送。默认关，解码成功非授权。

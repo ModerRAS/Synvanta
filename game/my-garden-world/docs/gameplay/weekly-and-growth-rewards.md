@@ -140,3 +140,7 @@
 ### round136 增补
 
 - 纯内存 `WeeklyRewardRoundBudgetRules`：每账号独立轮状态，五次Started含业务拒占额，Reserve置Pending、MarkInFlight、Settle仅InFlight；Confirmed/拒清pending留次数，Unknown保留active阻所有推进；仅Ready显式RollToNextRound清空，坏态归一Empty。3新Rules测试；本轮重建完整实跑Rules540+Game142=682，0警告错误。无持久/自动时钟或证据/冷却组合/实际四族编排/Host发送，非授权。
+
+### round137 增补
+
+- 纯 `WeeklyRewardRoundBudgetCodec` v1严格4外层字段version/attemptsStarted/phase/activeAction（null或精确8字段结构身份）；区分空白/语法/schema（含嵌套无效身份）/非1版本/外层状态语义错误，只有有效状态可Serialize。3新Rules测试；本轮重建完整实跑Rules543+Game142=685，0警告错误。仅编解码，无文件Store锁恢复/真实账号轮证据/自动联动/Host发送，非授权。
