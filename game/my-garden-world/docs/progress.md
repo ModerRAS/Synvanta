@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round231）故事参数JSON规范化入口：Codec新增TryNormalizeDocumentedArgumentJson(json,out normalized,out error)，先经受限严格TryParse再经Serialize输出规范紧凑JSON；成功normalized规范/error null，失败normalized null/error为parser原稳定原因（空白、语法、对象、额外字段、范围、超4096均同）。纯本地字符串函数无写/发/授权。1新Game Fact覆盖重排空白规范化、规范化幂等及5类错误+超长；完整Rules669+Game275=944零警告。仍本地惰性codec，无Host/RPC/发送/回执/到账。
+> 2026-12-28（round232）故事参数JSON规范化入口长度边界回归：生产不改，扩展既有normalizer Fact验证合法紧凑JSON左侧补空白到恰4096→true且收紧为规范紧凑串/error null，4097→false/null normalized/too-long；既有重排规范化/幂等/错误传播断言保持。完整Rules669+Game275=944零警告。仍纯本地惰性字符串，无写入/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2052,3 +2052,10 @@
 - `CyclicStoryGuardedInFlightTests`新增1 Fact（Game274→275）：带空白重排JSON→true/normalized=`{"batchId":345,"orderIdx":12}`/error null；规范化结果再次normalize→true且同串；null/坏JSON/数组/额外字段/order=-1/超4096分别false、normalized null、对应empty/invalid/object-required/unexpected-field/order-invalid/too-long原因。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game275=944通过，无失败跳过。
 - 限制：只输出本地规范惰性字段字符串，非真实协议签名/编码接受/发送授权；无Host/RPC/回执/到账。
+
+## 本轮新增（goal round 232）
+
+- 生产代码未改；扩展既有TryNormalizeDocumentedArgumentJson的Game Fact（测试总数仍275）：将合法紧凑JSON左侧用ASCII空白补到恰好4096字符→true、normalized=规范紧凑`{"batchId":1,"orderIdx":0}`、error null，验证上限内仍解析并收紧输出；补到4097→false、normalized null、error `cyclic-story-argument-json-too-long`。
+- 原该Fact的重排/外围空白规范化、再次normalize幂等、null/坏JSON/数组/额外字段/负order/超长原错误传播断言保持。未新增接口或行为。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game275=944通过，无失败跳过。
+- 限制：仅本地受4096字符上限的惰性JSON规范化边界，不证明真实服务器协议/签名/发送授权，无Host/RPC或到账。
