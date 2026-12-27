@@ -275,3 +275,8 @@
 
 - 纯证据关联规则新增`EvaluateUnknown(ledger,evidence)`：结构有效证据须AttemptId与完整Key（Batch/不透明Period/Task）匹配实际Unknown，否则not-unknown；只对真实Unknown沿用原严格确认门槛与原因，原Evaluate评审保持。协调器新增`ResolveUnknownFromEvidence(CyclicNoteRewardClaimEvidence?)`重载，同合作租约读实际账本→纯规则，仅正证才ResolveUnknown为Confirmed写盘回读Applied unknown-resolved-confirmed；未证拒绝保原Unknown，坏/占用不可用，只读失败保Unknown恢复重试成功。不确认InFlight/Pending/终态、不自动归档旁车。
 - 2新Rules+3新Game真实目录测试覆盖Unknown正证/错阶段/错键/无效bundle/门槛、旁车解码实际解决且旁车不变、重复终态拒、真实InFlight/Pending不误用及ReadOnly失败恢复。最终Release重建完整Rules667+Game244=911，零警告错误。仍本地调用方证据，不是独立验证、到账或授权，无Host/RPC。
+
+## 当前实现进度（round206）
+
+- 协调器新增`ResolveUnknownFromEvidenceAndArchive(evidence,evidenceStore)`：仅真实Unknown整包绑定解决并写回读Confirmed后再写规范化旁车并Read核实，成功Archived。非Applied映射原状态且不触归档；真实旁车只读导致已解决但未归档单列ConfirmedArchiveFailed，升级后直接补归档即可，不回滚不重试；重复/终态调用Rejected且不重建旁车。仍为两阶段非原子、不验证来源权威。
+- 3新Game真实目录测试：Unknown正证Archived且删除旁车后重调不重建；null store/无效证据/错键/flags/InFlight/外租约均拒或不建归档；attempts只读无归档、旁车只读真实Confirmed+旧包保留且恢复直接写入成功。最终Release重建完整Rules667重跑+Game247=914，零警告错误。仍仅本地证据与归档，不到账、不授权，无Host/RPC。

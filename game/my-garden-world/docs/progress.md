@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round205）轮回便签整包证据Unknown解决：纯规则新增EvaluateUnknown，仅完整Key结构有效证据绑定真实Unknown，沿用原Unknown证据门槛并拒其他阶段；协调器新增ResolveUnknownFromEvidence(evidence)重载，同合作租约读实际账本→评审→仅正证才ResolveUnknown为Confirmed写盘回读Applied；不确认InFlight/终态不自动归档旁车。2新Rules+3新Game真实目录测试；最终完整Rules667+Game244=911零警告。仍仅本地调用方证据，不是独立验证、到账或授权。
+> 2026-12-28（round206）轮回便签Unknown证据解决后显式归档：Coordinator新增ResolveUnknownFromEvidenceAndArchive(evidence,evidenceStore)，顺序调用Unknown整包绑定确认→证据旁车Write并Read核实；成功Archived，其他阶段仍拒not-unknown且不归档。账本已解决Confirmed而旁车失败单列ConfirmedArchiveFailed不回滚不重试。3新Game真实目录测试；未改Rules完整重跑667+Game247=914零警告。仍仅本地非原子编排，无真实Host/RPC/奖励到账或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1832,3 +1832,13 @@
 - 新`CyclicNoteUnknownBundleResolutionTests`3项真实临时目录Game测试（Game241→244）：①真实Admit→受保护门InFlight→Settle Unknown；Evidence FileStore写旁车→Read Valid decoded→新重载→Applied unknown-resolved-confirmed、唯一id7原Key/Confirmed；旁车原bytes完全不变，新store协调器Inspect Observed=done；同decoded重调→Rejected evidence-attempt-not-unknown并返回done/账本原bytes不变；无lock/tmp。②真实Unknown原文快照后传null、AttemptId0、单槽坏Before→bundle-invalid；错period→key-mismatch；AttemptId8→attempt-not-found；独立false、排他false、After recvMap不可读、After未领→各自原confirmation原因；全部Rejected、返回实际Unknown且原bytes/Inspect保持。外部租约占用→Unavailable lock-busy/null原bytes保持；另inflight.json真实InFlight及pending.json真实Pending以有效bundle→Rejected evidence-attempt-not-unknown且各自原文保持；broken.json坏schema→Unavailable schema-invalid/null坏原文不变，无tmp。③真实Unknown文件ReadOnly，新重载正证→PersistenceFailed persist-failed/null，原bytes/store.Read Valid且值相等，仍为Unknown；恢复Normal重试→Applied unknown-resolved-confirmed/唯一Confirmed/回读一致，只attempts.json无lock/tmp。
 - 本轮Release重建完整Rules667（665+2新增）与Game244（241+3新增），全部实际通过，共911项，零警告零错误。夹具草稿移除测试类末尾多余逗号后编译通过，最终全部通过。
 - 限制：仍为调用方提供规范化证据包的本地关联与确认，不是独立采集、可信周期或奖励到账证明。新重载只解决真实Unknown，不确认InFlight（须对应Confirm入口），其他入口未改；不自动写旁车归档，若要保存证据须另行调用EvidenceFileStore；无跨账本/证据事务、无自动重试/重发或状态回滚。Confirmed仅本地已写盘核实，不构成Host/RPC授权或领取成功。
+
+## 本轮新增（goal round 206）
+
+- `Game/CyclicStory/CyclicNoteAttemptCoordinator.cs`新增`ResolveUnknownFromEvidenceAndArchive(CyclicNoteRewardClaimEvidence? evidence,CyclicNoteRewardEvidenceFileStore evidenceStore)`，是对round205 Unknown整包解决与round201证据旁车的显式顺序编排，无Rules更改。先ArgumentNullException.ThrowIfNull(evidenceStore)（早于任何状态写入）。
+- 第一阶段调用round205重载`ResolveUnknownFromEvidence(evidence)`：同一合作租约读实际账本→纯EvaluateUnknown要求结构有效完整Key与真实Unknown匹配且原Unknown确认门槛全过→ResolveUnknown为Confirmed→共享Persist写回读Applied unknown-resolved-confirmed。若结果非Applied，原样映射到暂存结果枚举（Rejected/Unavailable/PersistenceFailed/PersistenceUnverified）、保留原Reason、Ledger（原态或null）及传入Evidence；不调用旁车Store，不创建归档目录，不把实际InFlight/Pending/终态误用为Unknown。
+- 仅第一阶段的Applied后第二阶段调用evidenceStore.Write(evidence)，随后Read检查Valid、非null且规范编码与同一evidence相等。成功返回Archived、原因`cyclic-note-evidence-archived`、已Confirmed实际Ledger与原Evidence。写抛IOException/UnauthorizedAccessException→ConfirmedArchiveFailed/原因`cyclic-note-evidence-archive-failed`；回读未核实→ConfirmedArchiveFailed/原因`cyclic-note-evidence-archive-unverified`。沿用同一结果类型/枚举，ConfirmedArchiveFailed在本题也表示Unknown解决已持久Confirmed但归档未核实，不回滚、不改Unknown、不自动重试归档、不把失败当未解决。
+- 两阶段没有共享租约或跨文件事务；只有实际Confirmed后才会尝试归档，镜像round204 InFlight路径但不把两者混为同一入口。重复调用同证据时，因实际条目已Confirmed→纯EvaluateUnknown not-unknown→映射Rejected，绝不重写旁车或重建已删除的归档；如需部分失败恢复，先修正旁车权限/状态后直接对同一显式证据Store写入，不需要也不得重发领取。
+- 新`CyclicNoteUnknownEvidenceArchiveTests`3项真实临时目录Game测试（Game244→247）：①真实Unknown+正证据→Archived/原因archived/Ledger唯一id7原Key Confirmed/同Evidence；新协调器Inspect确认done，旁车Valid且规范编码同证据；同证据重复→Rejected evidence-attempt-not-unknown、终态与旁车原bytes不变；删除旁车后再调仍Rejected且不重建文件；只attempts.json无lock/tmp。②null store先抛ArgumentNull且真实Unknown/原bytes不变；bundle null/AttemptId0→Rejected bundle-invalid，错period→key-mismatch，独立false→evidence-not-independent，After未领→claimed-state-unconfirmed，各保留实际Unknown且目标归档父目录未创建；外部租约占→Unavailable lock-busy/null Ledger/同Evidence，原文不变且无归档目录，释放后仍Unknown；另inflight.json真实InFlight有效bundle→Rejected evidence-attempt-not-unknown保持InFlight原bytes且不建归档；目录仅attempts/inflight。③attempts ReadOnly→第一阶段PersistenceFailed persist-failed/null，不创建旁车目录且Unknown原bytes保持；再预写不同旧证据包并把旁车ReadOnly，真实调用Unknown解决先持久Confirmed，归档替换失败→ConfirmedArchiveFailed/archive-failed、Ledger已Confirmed且store.Read一致、旁车旧包原文/值保持；恢复Normal直接evidenceStore.Write(new evidence)成功，账本仍Confirmed，仅attempts.json与archive/bundle.json无lock/tmp。
+- 本轮无Rules改动；Release重建Game生产与测试并完整跑Game247（244+3）全过，Rules完整重跑667全过，共914项，零警告零错误。
+- 限制：仅显式顺序调用的本地Unknown解决+规范化旁车归档，非原子事务、不统一跨文件租约、无回滚/自动重试/幂等归档历史；ConfirmedArchiveFailed需调用方识别部分状态并恢复归档，不得重试已确认领取。仍由调用方提供证据包，不验证独立真实来源/可信周期/排他归因/奖励到账；归档非防篡改或第三方审计。无真实发送过、Host/RPC/实机验证，不是可领取或动作授权。

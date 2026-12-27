@@ -306,6 +306,48 @@ public sealed class CyclicNoteAttemptCoordinator
             "cyclic-note-evidence-archived", confirmed.Ledger, evidence);
     }
 
+    /// <summary>
+    /// Sequentially resolves an actual Unknown entry from a key-bound evidence bundle, then writes and reads back
+    /// that exact bundle to the caller's explicit evidence sidecar. It never confirms InFlight via this Unknown-only
+    /// path, rolls back a persisted resolution on archive failure, retries a claim, sends or asserts authority.
+    /// </summary>
+    public CyclicNoteRewardEvidenceArchiveResult ResolveUnknownFromEvidenceAndArchive(
+        CyclicNoteRewardClaimEvidence? evidence,
+        CyclicNoteRewardEvidenceFileStore evidenceStore)
+    {
+        ArgumentNullException.ThrowIfNull(evidenceStore);
+        var resolved = ResolveUnknownFromEvidence(evidence);
+        if (resolved.Status != CyclicNoteAttemptCoordinatorStatus.Applied)
+        {
+            var mapped = resolved.Status switch
+            {
+                CyclicNoteAttemptCoordinatorStatus.Rejected => CyclicNoteRewardEvidenceArchiveStatus.Rejected,
+                CyclicNoteAttemptCoordinatorStatus.Unavailable => CyclicNoteRewardEvidenceArchiveStatus.Unavailable,
+                CyclicNoteAttemptCoordinatorStatus.PersistenceFailed => CyclicNoteRewardEvidenceArchiveStatus.PersistenceFailed,
+                CyclicNoteAttemptCoordinatorStatus.PersistenceUnverified => CyclicNoteRewardEvidenceArchiveStatus.PersistenceUnverified,
+                _ => throw new InvalidOperationException("Unexpected resolution status before archival."),
+            };
+            return new(mapped, resolved.Reason, resolved.Ledger, evidence);
+        }
+
+        try
+        {
+            evidenceStore.Write(evidence!);
+            var archived = evidenceStore.Read();
+            if (archived.Status != CyclicNoteRewardEvidenceFileStatus.Valid || archived.Evidence is null
+                || CyclicNoteRewardClaimEvidenceCodec.Serialize(archived.Evidence) != CyclicNoteRewardClaimEvidenceCodec.Serialize(evidence))
+                return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
+                    "cyclic-note-evidence-archive-unverified", resolved.Ledger, evidence);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
+                "cyclic-note-evidence-archive-failed", resolved.Ledger, evidence);
+        }
+        return new(CyclicNoteRewardEvidenceArchiveStatus.Archived,
+            "cyclic-note-evidence-archived", resolved.Ledger, evidence);
+    }
+
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
         Execute(state => CyclicNoteAttemptRules.Reserve(state, attemptId, key));
 
