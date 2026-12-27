@@ -82,7 +82,8 @@
 ## 8.1 当前实现进度（仅部分 SpendingGate 纯规则）
 
 - round41 新增 `FlowerUpgradeSpendingGate`：只允许精确 guard 开启，legacy/未知/空关闭；默认门槛常量与设置合法性校验；Evaluate 只评估当前金币/精华、扣费后保留线、本轮/本日次数、每日金币累计及溢出，返回原因和投影，不写余额。
-- 未实现：cultivateMap/c_flowerLevel 配置/状态读取、白名单、可下种/库存、增产、回本双口径、拒绝冷却状态与候选停止、日/轮账持久化、动作/回执/Game/Host 或实机。
+- round42 新增 `FlowerUpgradeRejectionCooldown` 不可变内存记录与 `EvaluateWithCooldown` 显式前置：默认常量 now+5分钟，0覆盖不新增，未知/未决原样不写/不清，成功清空，非法时钟不变，溢出饱和；这只是状态转换原语，不分类真实错误/不持久化/不自动重试。
+- 未实现：cultivateMap/c_flowerLevel 配置/状态读取、白名单、可下种/库存、增产、回本双口径、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 

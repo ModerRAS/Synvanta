@@ -67,6 +67,18 @@ public static class FlowerUpgradeSpendingGate
         return new(true, "flower-upgrade-spending-preconditions-pass", projectedGold, projectedEssence, dailyAfter);
     }
 
+    /// <summary>Explicit cooldown precheck before the partial spending gate; no state is mutated.</summary>
+    public static FlowerUpgradeSpendingDecision EvaluateWithCooldown(
+        string? rawMode, FlowerUpgradeGuardSettings? settings, long currentGold, long currentEssence,
+        long goldCost, long essenceCost, int upgradesThisRun, int upgradesToday, long goldSpentToday,
+        FlowerUpgradeRejectionCooldown? cooldown, long nowUnixMs)
+    {
+        if (cooldown is not null && cooldown.IsBlocked(nowUnixMs))
+            return Deny("flower-upgrade-rejection-cooldown");
+        return Evaluate(rawMode, settings, currentGold, currentEssence, goldCost, essenceCost,
+            upgradesThisRun, upgradesToday, goldSpentToday);
+    }
+
     private static FlowerUpgradeSpendingDecision Deny(string reason, long? projectedGold = null, long? projectedEssence = null, long? dailyAfter = null) =>
         new(false, reason, projectedGold, projectedEssence, dailyAfter);
 }

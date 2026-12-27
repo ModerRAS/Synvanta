@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：第十个领域「花升级」开始纯规则——新模式只见严格 `guard` 才开（legacy/未知/空均关闭），默认门槛常量，及仅金币/精华保留线、每轮/每日次数、每日金币上限的部分 SpendingGate。**不检查白名单/可下种/增产/回本，无配置表/状态投影/拒绝冷却状态/GameHost/实机**。
+> 2026-12-27 本轮新增：花升级不可变内存拒绝冷却记录——仅显式业务拒绝调用并进入默认 now+5分钟窗口，0覆盖不新增，未知/未决不写入或清除，权威成功清空；`EvaluateWithCooldown` 在部分 SpendingGate 前显式检查窗口。**不分类网络/业务/未决结果，不持久化，无完整资格/发送/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -322,6 +322,13 @@
 - `FlowerUpgradeSpendingGate.Evaluate(rawMode,settings,currentGold,currentEssence,goldCost,essenceCost,upgradesThisRun,upgradesToday,goldSpentToday)` 仅部分 guard：guard 且设置合法且输入非负；先拒绝金币/精华不足，再投影扣费后检查保留金币/精华线、本轮/本日次数，最后 checked 日金币花费不超上限（溢出失败）；返回明确原因与投影值，不修改余额/账本。
 - **明确非完整花升级资格**：未读取 cultivateMap/c_flowerLevel，不检查白名单、可下种/库存、每滴增产、双口径回本；settings 的 payback/water/rate 仅常量校验不参与决策；无拒绝冷却状态机（仅默认毫秒值）、无原子预算/耐久账、无请求/动作/Game/Host。
 - 新增 `FlowerUpgradeSpendingGateTests` 4 项：模式关闭/默认值；允许与边界；保留/次数/日金币明确拒绝；非法设置/负输入/溢出失败关闭。Rules 完整 235 项通过；Game 重新构建 54 项通过，共 289 项。
+
+## 本轮新增（goal round 42）
+
+- 新增 `FlowerUpgradeRejectionCooldown(BlockedUntilUnixMs?)`：Empty；IsBlocked 仅正 now 且 until>now；`RecordBusinessRejection(now>0,cooldownMs>=0)` 以 now+ms 并保留已有更晚截止（溢出 long.Max），非法时钟/负窗口不变，0覆盖不新增/不清已有窗口；`RecordUnknownOrPending` 原样返回；`RecordAuthoritativeSuccess` 清空；原值不可变。
+- `FlowerUpgradeSpendingGate.EvaluateWithCooldown(...cooldown,now)`：仅当显式传入冷却 IsBlocked(now) 时先返回 blocked `flower-upgrade-rejection-cooldown` 且无投影；否则复用原部分 SpendingGate。仍由调用方负责只在业务拒绝时调用 RecordBusinessRejection；引擎错误类型/停止错误/未决结果的分类未实现，未知结果没有被错误记入冷却。
+- 明确边界：这是纯内存记录，不持久化/重载/版本/时钟持久化，不按日清理、不原子写，不自动把成功/拒绝/未决接入状态机；冷却到期不自动重试或核验；未新增 Game/Host 或发送。
+- 新增 `FlowerUpgradeRejectionCooldownTests` 3 项：5分钟即时/边界、0覆盖与未知/成功、非法输入及显式门阻断。Rules 完整 238 项通过；Game 重新构建 54 项通过，共 292 项。
 
 ## 已知边界
 
