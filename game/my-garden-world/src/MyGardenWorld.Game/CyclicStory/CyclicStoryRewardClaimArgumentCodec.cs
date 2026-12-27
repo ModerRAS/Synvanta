@@ -7,6 +7,12 @@ public static class CyclicStoryRewardClaimArgumentCodec
 {
     public const int MaxDocumentedArgumentJsonLength = 4096;
 
+    public static string SerializeDocumentedArgumentJson(CyclicStoryRewardClaimArgument argument)
+    {
+        ArgumentNullException.ThrowIfNull(argument);
+        return JsonSerializer.Serialize(new { batchId = argument.BatchId, orderIdx = argument.OrderIdx });
+    }
+
     public static bool TryParseDocumentedArgumentJson(string? json, out CyclicStoryRewardClaimArgument? argument, out string? error)
     {
         argument = null;

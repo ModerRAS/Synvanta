@@ -20,7 +20,7 @@ public sealed record CyclicStoryRewardClaimArgument
     public long OrderIdx { get => _orderIdx; init { ArgumentOutOfRangeException.ThrowIfNegative(value, nameof(OrderIdx)); _orderIdx = value; } }
 
     /// <summary>Canonical inert JSON for the documented recvOrderRwd fields only; never sent by this assembly helper.</summary>
-    public string ToDocumentedArgumentJson() => System.Text.Json.JsonSerializer.Serialize(new { batchId = BatchId, orderIdx = OrderIdx });
+    public string ToDocumentedArgumentJson() => CyclicStoryRewardClaimArgumentCodec.SerializeDocumentedArgumentJson(this);
 }
 
 public sealed record CyclicStoryRewardClaimArgumentResult(

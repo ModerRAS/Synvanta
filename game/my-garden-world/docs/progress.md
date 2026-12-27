@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round228）故事文档参数JSON长度上限经协调器传播回归：生产代码不改，新增Game真实目录Fact验证2参数与5参数只读ReviewDocumentedArgumentJson超4096均Rejected/cyclic-story-argument-json-too-long/null Argument并附实际InFlight账本、bytes不变；截到恰4096合法JSON在两入口均Ready且bytes不变。完整Rules669+Game273=942零警告。仍本地只读复核，无签名/发送/授权/到账。
+> 2026-12-28（round229）故事惰性参数JSON序列化集中到严格Codec：新增SerializeDocumentedArgumentJson(argument)（null抛ArgumentNullException），仅输出文档batchId/orderIdx匿名对象紧凑JSON；CyclicStoryRewardClaimArgument.ToDocumentedArgumentJson改为委托它，唯一实现避免两处格式漂移。文本/签名/网络/状态零变化；既有非零订单测试补序列化一致与null守卫断言（Game仍273）。完整Rules669+Game273=942零警告；一次合并测试进程promoted卡住已取消并分开真实重跑通过。仍本地惰性codec，无发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2030,3 +2030,10 @@
 - 将测试输入截到恰4096字符（合法JSON+空白）再传5参数新鲜版本→Ready/matched返回(99,0)与实际InFlight，账本bytes仍不变。证明限制在两条只读Review入口同样生效且不改变账本。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game273=942通过，无失败跳过。
 - 限制：仍只是本地JSON解析输入上限和只读调用结果，不声明真实协议限制/服务器接受/授权，无Host/RPC/签名发送/回执/到账。
+
+## 本轮新增（goal round 229）
+
+- `CyclicStoryRewardClaimArgumentCodec`新增公开静态`SerializeDocumentedArgumentJson(CyclicStoryRewardClaimArgument argument)`：ArgumentNullException.ThrowIfNull后System.Text.Json序列化匿名{batchId,orderIdx}，输出仍紧凑文档两字段；record的`ToDocumentedArgumentJson()`不再自己序列化而委托该Codec方法。唯一规范实现，避免record直出与parser Codec 的格式漂移。
+- 无JSON语法/值域/长度门槛变化；不触文件/网络/签名/命令，不改变Ready门槛或授权含义。测试在既有非零订单Fact补：Codec.Serialize与record.ToDocumentedArgumentJson精确相等且同`{"batchId":99,"orderIdx":1}`，传null抛ArgumentNullException（Game数仍273）。
+- 本轮Release重建Game零警告零错误；完整Game273和Rules669分开重跑全通过，合计942。其中一个合并运行命令被工具promoted后挂起无输出，已job_kill确认killed，再用独立新进程分别完整通过；未把卡住作业当通过。
+- 限制：纯本地惰性规范序列化，非真实协议签名/发送授权或到账；无Host/RPC。

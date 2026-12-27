@@ -390,3 +390,8 @@
 
 - 无生产变更；1项Game真实目录测试验证长度限制经2参数及5参数只读JSON复核入口均返回Rejected/too-long/null参数/实际InFlight账本且bytes不变；合法JSON补空白恰4096时新鲜复核Ready/matched且bytes不变。
 - 本轮Release重建Game零警告；完整Rules669+Game273=942通过。仍本地受限解析与只读行为，非真实协议/权威/授权，无Host/RPC/发送到账。
+
+## 当前实现进度（round229）
+
+- 惰性参数JSON序列化集中至`CyclicStoryRewardClaimArgumentCodec.SerializeDocumentedArgumentJson`，record.ToDocumentedArgumentJson委托它；null抛ArgumentNullException，仅输出规范batchId/orderIdx紧凑字段，无格式/行为变化。既有非零订单测试补序列化一致/null守卫。
+- 本轮Release重建Game零警告，Game273+Rules669分开重跑全部通过（合并进程挂起已取消）；合计942，无写入/发送/授权变化。
