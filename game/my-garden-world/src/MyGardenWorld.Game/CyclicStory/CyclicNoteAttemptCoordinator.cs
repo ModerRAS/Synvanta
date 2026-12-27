@@ -203,6 +203,24 @@ public sealed class CyclicNoteAttemptCoordinator
             wire.Reason, wire.InterfaceName, wire.ArgumentJson, wire.Request, current);
     }
 
+    /// <summary>
+    /// Read-only cooperative-lease review of supplied normalized evidence against the actual persisted entry and
+    /// its full key including opaque period. It never settles, writes, saves evidence, sends or resolves Unknown.
+    /// </summary>
+    public CyclicNoteRewardClaimEvidenceReviewResult ReviewRewardClaimEvidence(CyclicNoteRewardClaimEvidence? evidence)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicNoteRewardEvidenceReviewStatus.Unavailable,
+            leaseError ?? "cyclic-note-attempt-file-lock-unavailable", null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicNoteRewardEvidenceReviewStatus.Unavailable,
+            read.Error!, null, null);
+        var current = read.Ledger;
+        var assessment = CyclicNoteRewardClaimEvidenceRules.Evaluate(current, evidence);
+        return new(assessment.Confirmed ? CyclicNoteRewardEvidenceReviewStatus.Confirmed : CyclicNoteRewardEvidenceReviewStatus.NotConfirmed,
+            assessment.Reason, current, evidence);
+    }
+
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
         Execute(state => CyclicNoteAttemptRules.Reserve(state, attemptId, key));
 

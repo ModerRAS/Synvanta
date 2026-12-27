@@ -255,3 +255,8 @@
 
 - 新增`CyclicNoteRewardEvidenceFileStore`：显式路径规范化证据旁车单文件；Read/Missing/Valid/Invalid，坏文件不修；Write经Codec结构验证、无BOM UTF8写临时文件WriteThrough/Flush/覆盖Move/清tmp，失败保留旧包且无锁自动取得。可选`.lock`合作租约非等待不强制，与尝试账本锁分开，不构成跨文件事务。只存结构证据，不验证真实性、不改账本、不决定确认/授权。
 - 3新Game真实临时目录测试覆盖无BOM规范往返与新实例回读、无效输入/坏文件/版本/目录目标拒且不修原文、真实外租约占/释放及ReadOnly失败保旧包恢复后成功。最终完整实跑Rules662+Game232=894，零警告错误。仍无Coordinator审计接线/历史/与账本原子提交，编码或保存成功不等于可信证据/到账/重试许可。
+
+## 当前实现进度（round202）
+
+- 新增纯`CyclicNoteRewardClaimEvidenceRules.Evaluate(ledger,evidence)`：证据须结构有效且AttemptId存在，完整Key（Batch/原不透明Period/Task）与实际条目相等；仅真实InFlight用Evaluate、真实Unknown用EvaluateUnknown，其他阶段不确认。严格证据门槛全部复用、不改账本不自动结算。
+- 协调器新增只读`ReviewRewardClaimEvidence(evidence)`：同合作租约读实际账本→纯评审返回Confirmed/NotConfirmed并携带实际Ledger与传入Evidence，或Unavailable原因/null；不写账本/证据、不自动读旁车或确认。3新Rules+3新Game真实目录测试覆盖真实InFlight、Unknown、错键/阶段、旁车往返证据评审、只读、缺/坏/租约占。最终Release重建完整实跑Rules665+Game235=900，零警告错误。Confirmed仅本地证据评审，不是独立验证、到账、发送许可或授权；仍无真实采集/Host/RPC。
