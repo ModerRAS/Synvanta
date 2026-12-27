@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MyGardenWorld.Rules</RootNamespace>
+    <AssemblyName>MyGardenWorld.Rules</AssemblyName>
+  </PropertyGroup>
+</Project>

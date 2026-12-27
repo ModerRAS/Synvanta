@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MyGardenWorld.Rules/MyGardenWorld.Rules.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MyGardenWorld.Rules.Tests/MyGardenWorld.Rules.Tests.csproj" />
+  </Folder>
+</Solution>

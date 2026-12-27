@@ -106,3 +106,10 @@
 - 【未验证】奖励到账关联字段、异常错误码全集、过期响应与成功回执形态；旧 `*.test.mjs`、指南或历史实测声称不等于本次已复核。
 
 - 【新实现不得直接继承】付费补签能力、七日/渠道/活动签到写请求、默认开启、循环无限尝试、无耐久账本的重试、把余额变动当确认、用 `Date.now()`/操作系统本地时区直接判跨天。
+
+## 10 新 C# 重写进度（2026-12-27）
+
+- **已实现：纯规则层（第一步）**。`game/my-garden-world/src/MyGardenWorld.Rules/SignIn/` 定义 `SignClaimPlanner`、`SignCommand`、`SignLedgerSnapshot`、`SignConfig`、`SignClaimSettings`。默认关闭；显式开启每日后才生成每日与累计候选；每日优先，累计档只取已到达且未领且下标合法者；单轮默认 5 的上限先截断累计档，保留每日优先级；账本/配置/业务日/历史签到日不明确均不生成写动作。`SignCommand` 只有两个私有构造工厂，无法表示带 `patchDay>0` 的请求；序列化参数固定为 `{"patchDay":null}` 或 `{"gradeIdx":N}`。
+- **测试**：`game/my-garden-world/tests/MyGardenWorld.Rules.Tests/SignClaimPlannerTests.cs` 31 个纯规则用例已运行通过（`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`，2026-12-27）。覆盖默认关闭、只开累计无效、已签/未签/昨日已签、未知/越界累计账本、配置非法、账本缺失、时间不明确、未来时间、到达/未达/已领、去重不重复、单轮 5 条截断与私有构造白名单。
+- **尚未实现（因此不能算完成）**：从真实同步包读取/校验 `$usrTot.sign` 的 C# 解析器、官方配置与资料编译、只读扫描适配器、Synvanta 端口（观察/归一化/动作目录/策略/验证器）、耐久意图与派发、未知回执对账、会话传输、控制台，以及任何真实游戏请求/实机验收。本轮没有连接游戏，也没有把纯规则测试通过当作签到已接入或已验证。
+
