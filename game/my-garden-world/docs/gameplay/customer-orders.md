@@ -122,3 +122,4 @@
 - 新增纯Rules `CustomerOrderRewardRules`：仅对调用方提供的已解码价格对和正订单数量计算顾客订单的货币奖励，唯一itemId=1002有效正价对时checked乘法；未知集合/缺失/重复/非正价或数量/溢出均fail-closed且返回0奖励。3项测试；本轮Rules464+Game109实际通过=573。
 - 未实现：真实cPrice配置/同步读取、订单匹配与接受/交付条件、货物成本/库存/上限/经验守卫、结果/到账验证、任何动作请求或发送、持久账本/Game/Host/实机。此处仅建立安全算术起点，不表示顾客订单玩法已可运行。
 - round98 增补：新增纯 `CustomerOrderReleasePolicyRules`，默认AutoFlowEnabled=false（保留旧Mask7也不得自动执行），只对调用方给的已知档1/2/3按显式掩码位返回可进下一步库存检查；空/未置位为待处理非自动拒绝，坏掩码/未知档/缺策略fail-closed，ParseMask仅0..7。3新测试；本轮完整Rules467+Game109实际通过=576。未实现真实设置/订单/库存读取、拒单、提交动作、耐久账本、回执/冷却、GameHost或实机，MayProceed仅内部下一步筛选。
+- round99 增补：纯 `CustomerOrderFulfillmentRules` 以三态事实分类订单：已放行且有效、新鲜已知成品>=正需求才ReadySubmitCandidate；成品不足仅激活/配方/材料都明确Yes才MakeArtCandidate，材料不足等材料、未知或未同步等相应信息，不自动动作。3新Rules测试；本轮完整Rules470+Game109实际通过=579。仍调用方提供事实，未读库存/配方/同步，不提交/制作/拒绝，无意图/回执/冷却/经验守卫/GameHost/实机，候选不是授权。

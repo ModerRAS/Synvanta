@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round98）顾客订单纯规则增 `CustomerOrderReleasePolicyRules`：默认策略AutoFlowEnabled=false但保留历史ReleaseMask=7，所有档都保持待处理；显式开启后仅已知档1/2/3且对应掩码位放行进入后续库存检查，空掩码/未放行档只not-released；坏掩码、未知档、null策略全fail-closed；ParseMask仅接受整数0..7。无自动提交或拒绝动作。3新Rules测试，本轮Rules完整467+Game完整109实际通过=576。未接配置/订单状态/库存/经验/持久意图/Host/发送。
+> 2026-12-27（round99）顾客订单纯预检分类增 `CustomerOrderFulfillmentRules`：以释放筛选结果、订单有效性三态、需求数/已确认新鲜成品数、花艺激活/配方/材料三态，只输出无动作、等同步、等未知信息、等材料、ReadySubmitCandidate 或 MakeArtCandidate内部状态；缺省三态Unknown不产候选。3新Rules测试，本轮Rules完整470+Game完整109实际通过=579。仍纯内存已给事实，不提交/制作/拒绝、不读取真实库存/配方/同步或执行动作。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -771,6 +771,14 @@
 - `ParseMask(raw long)` 只接受0..7（各自保留bits，0/1/2...7），负/8+/极值invalid返回None/error，无宽松字符串/默认7回退。
 - 新增3项Rules测试：默认flow关即便All对已知/未知档也disabled、null policy/未知Enum Bits invalid；显式Mask3只tier1/2可进下一步tier3 not-released，Mask0全known not-released，坏tier unknown且false，Tier3 singular可进但仍仅内部检查；Parse所有0..7及多坏值。本轮Rules完整467项通过（464+3），重建并实际跑Game109项通过，共576项本轮实际通过。
 - 限制：仅放行位筛选，不读取真实设置/配置/订单；无cPrice/奖励到账整合、订单接受/交付、自动拒单（未建模且默认不具备）、库存/配方/激活/金币双倍/经验守卫、请求生成/发送、耐久账本/回执/重试/冷却、Game/Host/实机。MayProceed字段绝不等于可对真实游戏执行任何操作。
+
+## 本轮新增（goal round 99）
+
+- 新增 Rules `CustomerOrderTriState Unknown=0/No=1/Yes=2`、`CustomerOrderFulfillmentStatus` 与 `CustomerOrderFulfillmentInputs`/Decision。输入仅有释放筛选bool、OrderValidity三态、RequiredQuantity、FinishedInventoryFresh三态、FinishedQuantity?,及默认Unknown的ArtActivated/ArtRecipeKnown/MaterialsSufficient。Evaluate全纯，不读写IO/同步/库存，不构造动作或命令。
+- 分类顺序：null或未放行→NoAction/not-released；订单有效性仅精确Yes继续，精确No→invalid-no-action，其它未知枚举→WaitingForUnknownInformation；需求<=0→等未知信息；成品新鲜非Yes或数量null→WaitingForInventorySync；负成品数→等同步；已知新鲜且成品>=需求→ReadySubmitCandidate；不足时激活No→NoAction not-activated、激活未知→等未知；配方No→NoAction recipe-unavailable、配方未知→等未知；材料No→WaitingForMaterials、未知→等未知；三者均Yes才MakeArtCandidate。等待/候选皆不是提交、制作或拒绝动作。
+- 新事实缺省Unknown，未知枚举按不产候选处理；只有显式三态Yes才通过对应门。FinishedInventoryFresh必须显式Yes，因此调用方可把制作后尚未同步的库存置Unknown以等待（本模块不自动记录制作或同步，不检测调用方误用）。
+- 新增3项Rules测试：null/未放行、有效性unknown/invalid、非正需求、坏/未确认/CD新成品数量、刚制作未知新鲜等待、足够候选；不足时激活no/unknown、配方no/unknown、材料no/unknown及三Yes only MakeArtCandidate；默认未知永不产候选、未知枚举有效态不误放行。本轮Rules完整470项通过（467+3），重建并跑Game109项通过，共579项本轮实际通过。
+- 限制：仅为给定事实的纯分类；未解析真实订单/库存/配方/激活/同步，无输入真实性验证、自动制作/提交/拒绝、订单终结每NPC单次、金币双倍/冷却/经验守卫/库存回读/意图账本/回执/重试/失败分类、Game/Host/策略/实机。ReadySubmitCandidate/MakeArtCandidate只是内部候选，不是服务器接受或可执行授权。
 
 ## 已知边界
 
