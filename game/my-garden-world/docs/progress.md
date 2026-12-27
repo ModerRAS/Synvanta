@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round117）月花账本状态投影 `MonthFlowerLedgerProjectionRules`：只从IsValid尝试内存态和正候选ID推导购买资格用的账本分类；坏态/坏候选→Unknown，Pending/InFlight/DeliveryUnknown分别保留，Clean/Rejected与确认当前/其它花明确；次数>1未知。不证真实回执。3新Rules测试；本轮重建并完整实跑Rules512+Game117=629通过，无实际发送。
+> 2026-12-27（round118）月花购买只读文件预检 `MonthFlowerPurchaseFilePreflight`：读显式尝试文件，缺失按Empty、坏文件不评估不覆盖；忽略调用方LedgerStatus，按正候选花ID投影加载态并调用默认关纯资格规则，结果含Evaluated/Error/ProjectedLedger/Eligibility?。3新Game真实临时文件测试。本轮Game完整120实际通过（Rules512未改未重跑），总632，零警告错误。未持锁/非授权/无发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -941,3 +941,12 @@
 - 结果只供资格判断：Pinning/InFlight/DeliveryUnknown/Rejected等经既有`MonthFlowerPurchaseEligibilityRules`仍阻断；ConfirmedCurrent专属阻断；Clean或ConfirmedOther才可能继续。不从本地确认推导服务器到账，不消除未知。
 - 新增3项Rules测试：坏态/非法候选 Unknown；空→Clean、业务拒绝保留Rejected、确认同/异花映射；次数>1/无Pending却次数1确认未知；Pending/InFlight/Unknown不塌缩并接入购买资格阻断。本轮重建后分别完整实跑Rules512（509+3）、Game117（含协调器等原117）共629，0警告0错误。
 - 限制：仅纯投影，不是证据分类器或权威状态读取；没有按时间/新登录/刷新规则解释真实结果或升级旧格式、没有撤销/失效/到账核验。不修改持久文件，不集成Game预检/旧规则自动接线、Host或发送；资格候选仍不是授权。
+
+## 本轮新增（goal round 118）
+
+- 新增 `Game/VipTiming/MonthFlowerPurchaseFilePreflight.cs`：`MonthFlowerPurchasePreflightResult(bool Evaluated,string? Error,MonthFlowerLedgerStatus LedgerStatus,MonthFlowerPurchaseEligibility? Eligibility)`与静态`Evaluate(policy,evidence,store)`。只读组合显式attempt文件与默认关闭购买资格；无写入/发送。
+- store null→Evaluated false/`month-flower-attempt-store-missing`/Unknown/null。调用`store.Read()`：Invalid→false/codec错误/Unknown/null，不写不覆盖；Missing用Empty，Valid加载state并校验IsValid；唯一可信账本输入来自加载态+`evidence?.FlowerId`经`MonthFlowerLedgerProjectionRules.Project`。调用方提供的`evidence.LedgerStatus`完全被投影覆盖，伪造Clean不绕过已确认/未决，伪造坏也不无故阻断（仅使用投影）。
+- 随后在证据副本写投影并调用既有`MonthFlowerPurchaseEligibilityRules.Evaluate`：缺少证据/默认关/旧快照/政策无效等由纯规则正常返回；Enabled false仍先返回purchase-disabled。Evaluated=true仅表示文件可读并完成纯资格判断（Eligibility可false），不是可以购买。Error仅文件/存储层不可评估；无证据时LedgerStatus=Unknown。
+- 新增3项Game真实临时目录测试：Missing→投影Clean但默认仍disabled、显式开并通过、旧快照仍阻；持久Confirmed201对同花→ConfirmedCurrent阻、对其它202→ConfirmedOther且可候选、调用方标Clean或Corrupt不改变投影；坏shape→false/schema-invalid/Unknown/null/原文件保留、预留/在途/Unknown依次投影并阻断，null证据Unknown、Enabled true missing-evidence、默认disabled优先、store null不评估。修正类型名和null候选预期。
+- 本轮构建并实际完整跑Game120通过（新3+原117）。Rules512未改动未重跑（上轮实跑），当前集合632；0警告0错误。
+- 限制：无租约读取，可能与协调器写并发产生单次旧/新快照；文件读和纯判断及后续预留不原子，不预留库存、不保存资格结果/过期时间；不验证真实报价/币种/VIP/余额/快照来源。无真实回执/自动证据分类/恢复、无Game/Host实际策略注册或购买发送，默认关闭且候选非授权。
