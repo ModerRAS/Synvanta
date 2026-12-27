@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round166）非视频交花尝试账本显式路径FileStore：缺失/有效/无效读出，目录目标Invalid read-failed；Write先Codec验证、同目录临时无BOM UTF8/flushToDisk/原子Move覆盖并清temporary；可选非等待合作独占.lock租约，不自动参与读写；不自动推进/对账/删条目/改坏文件。3新Game真实临时目录测试；本轮完整实跑Rules600+Game169=769，零警告错误。仍纯存储无协调器/真实证据/发送。
+> 2026-12-28（round167）非视频交花尝试显式协调器：租约下Inspect只读；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown把调用方明确事实经Rules→写→回读结构相等才Applied；拒绝保留现态不写，坏/不可用/IO失败/PersistenceUnverified独立状态；不自动推进、不推断回执、不重试或发送。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules600+Game172=772零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1411,3 +1411,14 @@
 - 新增3项Game真实系统临时目录测试：缺失不创文件→Write Empty精确JSON、新实例Valid空账本；Reserve后写Pending→新实例值Equal/真实Pending，仍不能同键再预留；写经InFlight→Confirmed加第二Pending（id4 Decorate）→读回两条有序阶段且原pending对象未变/未决阻断；无tmp/lock残。构造空白/Write null/default/bad绑定state异常且不建目录；坏JSON文件Read Invalid schema并保持内容，非法Write不覆盖，之后合法Write恢复；数据路径目录Invalid read-failed。租约同/跨实例互斥、持有仍可Write、Dispose可重取、lock清除。
 - 本轮分别实际完整跑Rules600（无规则改动重跑）和Game169（166+3真实临时目录），总计769，0警告0错误。
 - 限制：仅单文件显式存储/进程内门保护，可选租约不自动读写保护；fsync/rename尽力，无目录fsync、掉电恢复、版本迁移、多键事务或协调器/回读确认；无自动推进/Unverified/Unknown对账、真实回执/库存预留/授权来源/时钟；未接Host或发送，仍不实现视频/广告/分享/SDK。存储成功仅说明写入了结构合法状态，不代表发送或到账。
+
+## 本轮新增（goal round 167）
+
+- 新 `Game/SpecialOrders/SpecialOrderHandinAttemptCoordinator.cs`：状态Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified/Observed；结果`(Status,Reason,Ledger?)`。构造要求非null FileStore，不绑定网络、账号、时间或真实动作；只持久化调用方显式状态的纯生命周期，不是库存预留或发送。
+- `Inspect()`合作租约→_store.Read；Missing按Empty、Invalid→Unavailable原因/null；Valid结构校验IsValid；成功Observed+reason observed+当前账本，不写/不推进/不对账/不清终态。
+- 四个显式写操作：`Reserve(attemptId,kind,fingerprint)`、`MarkInFlight(attemptId)`、`SettleInFlight(attemptId,outcome)`、`ResolveUnknown(attemptId,outcome)`。每项均租约→读→Rules transition→若拒绝返回Rejected+原因+原当前state不写；若未变化Applied不写；否则_store.Write(next)（IO/权限→PersistenceFailed reason persist-failed/null）；再_store.Read必须Valid+结构Equals next才Applied原因与next，否则PersistenceUnverified persist-unverified/null，不声称持久化成功。
+- 未自动推断任何结果：Unknown只能调用方用显式ResolveUnknown解决（Confirmed/BusinessRejected），不会自动重试；同键Confirmed或BusinessRejected后永远不再Reserve，未决继续全局阻；正常陈旧调用错误相位被拒且账本不变。无库存实扣/缺货三态/自动确认到账，仍不发送或接入视频。
+- 新增3项Game真实临时目录测试：空文件缺失→Inspect Observed空；Reserve Pending持久化→新协调器仍见，第二Reserve未决拒绝且文件不变；MarkInFlight/Confirmed持久化，陈旧Mark拒绝且不变，同键不同ID仍order-already-recorded；新指纹Decorate第二尝试可Reserve但未决阻第三；转Unknown显示与第一Confirmed共存，显式BusinessRejected解决后新协调器读回resolved；错误Resolve/重复键均不写，无tmp或lock残留。
+- 无效构造null store ArgumentNull；invalid id/kind/null指纹由Rules拒且不创建数据文件；不存在id的操作拒；坏JSON账本Inspect与四写皆Unavailable+codec原因/null且原文件不变，空文件json-empty不覆盖。持有外租约期间Inspect/各写Unavailable lock-busy；已持久Pending后把合法文件设只读，MarkInFlight真实IO权限失败→PersistenceFailed/null，Inspect仍Pending且无tmp/lease，恢复权限再Mark成功。
+- 本轮重建并完整实跑Rules600（无规则改动重跑）和Game172（169+3），总计772，0警告0错误。PersistenceUnverified分支已实现，尚无确定性故障注入实测，不宣称覆盖。
+- 限制：单账本文件合作协调，租约可选且仍非跨进程强制锁/多文件事务，无目录fsync掉电实测/版本迁移/回读Unverified恢复；没有真实发送、请求幂等、超时处理、回执分类、Unknown自动对账/重试恢复、真实库存预留/冻结、经验或共享板权威来源、GameHost/策略接线；全过程纯本地状态。任何Applied只表示本地状态写入核实，不是已发送/到账/授权。

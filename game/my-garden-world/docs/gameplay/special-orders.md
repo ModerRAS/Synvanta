@@ -164,3 +164,8 @@
 
 - 新增 `SpecialOrderHandinAttemptFileStore` 显式路径存储交花尝试账本：Missing/Valid/Invalid读取，目录目标Invalid；Write验证后同目录临时文件fsync与原子覆盖，不自动推进/对账/删终态/改坏文件；可选非等待合作.lock租约不自动参与读写。
 - 3新Game真实临时目录测试；本轮完整实跑Rules600+Game169=769，零警告错误。仅存储尚无自动推进协调器、回读确认、掉电恢复/迁移、真实证据、库存预留、Host或发送；不是交花或视频授权。
+
+## 当前实现进度（round167）
+
+- 新增 `SpecialOrderHandinAttemptCoordinator`：在合作租约下Inspect只读当前账本，Reserve/MarkInFlight/SettleInFlight/ResolveUnknown显式应用纯状态规则，写后回读结构等值才Applied；拒绝不写，IO失败PersistenceFailed，未核实PersistenceUnverified。
+- 无自动状态推进、回执推断、重试或发送；Unknown仅显式解决，同键不重试。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules600+Game172=772，零警告错误。PersistenceUnverified未确定性注入实测；无掉电恢复/迁移、真实证据/库存预留/Host/发送，不是到账或动作授权。
