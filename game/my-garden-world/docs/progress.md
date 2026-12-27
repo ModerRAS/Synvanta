@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round244）故事JSON深度边界经协调器传播回归：生产不改，扩展超长传播Fact，在真实InFlight上5参数ReviewDocumentedArgumentJson输入batchId三层嵌套数组→Rejected/batch-invalid/null参数/实际账本；四层数组→Rejected/invalid/null参数/实际账本；此前超4096→too-long、截到4096合法→Ready matched和bytes不变保持。整游戏解决方案Release构建+全测试汇总946通过/0失败/0跳过。仍本地惰性结构/只读复核，无Host/RPC/发送/授权/到账。
+> 2026-12-28（round245）故事JSON深度错误两套复核传播补齐：生产不改，既有传播Fact增2参数ReviewDocumentedArgumentJson在真实InFlight上三层数组batchId→batch-invalid、四层→invalid均null参数/附实际账本/bytes不变，5参数已有同样断言，确认共享Match核心。实际整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试946通过/0失败/0跳过。仍本地只读复核，无Host/RPC/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2138,3 +2138,10 @@
 - 原有超4096→too-long/截到4096合法→Ready matched及全程账本bytes不变的断言保持；说明Codec的MaxDepth=4与长度4096保护通过上层复核正确传播，且拒绝不写。仍仅本地惰性JSON/只读复核，无网络/文件写入。
 - 本轮实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore`成功；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`两测试程序集均通过，汇总946/失败0/成功946/跳过0。
 - 限制：仅本地Codec/协调器只读校验传播，不声明真实服务端协议/认证/库存或授权，不签名不入队不发送，无Host/RPC/回执/到账。
+
+## 本轮新增（goal round 245）
+
+- 生产代码未改；在既有Round244深度传播Fact内补2参数`ReviewDocumentedArgumentJson(7,json)`断言（Game总数仍277）：真实本地InFlight上，三层嵌套数组batchId→Rejected/`cyclic-story-argument-json-batch-invalid`/null Argument/实际InFlight Ledger；四层嵌套数组→Rejected/`cyclic-story-argument-json-invalid`/null Argument/实际InFlight Ledger。与已存的5参数断言成对，说明两套只读入口都经共享MatchDocumentedArgumentJson/Codec正确传播类型/解析深度拒绝，且SDK字节保持。
+- 既有超长too-long、截断到4096合法Ready matched及全程bytes不变断言保持。无文件/网络写入。
+- 本轮实际执行`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`：成功0警告0错误（完整四项目）；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：Game.Tests/Rules.Tests均通过，汇总946成功/0失败/0跳过。
+- 限制：只是本地惰性JSON解析边界和只读复核传播行为，不声明真实协议/认证/库存/授权，无Host/RPC/签名发送/回执到账。

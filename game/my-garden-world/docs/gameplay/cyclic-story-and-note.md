@@ -464,3 +464,8 @@
 
 - 无生产变更；扩展协调器级JSON复核Fact在真实本地InFlight上验证深度边界传播：三层嵌套数组batchId→batch-invalid/null参数/附实际账本，四层→invalid/null参数/附实际账本；既有too-long/4096 valid和bytes不变保持。
 - 本轮完整游戏解决方案Release构建成功、全测试汇总946通过/0失败/0跳过。仍本地只读惰性结构校验，不证明真实协议/授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round245）
+
+- 无生产变更；深度错误传播Fact补齐2参数复核：真实InFlight上三层嵌套数组batchId→batch-invalid/null参数/实际账本，四层→invalid/null参数/实际账本，bytes保持；5参数既有断言与too-long/4096合法Ready保持。
+- 本轮实际完整游戏解决方案Release构建Rules/Game/Host/Cli零警告，全测试汇总946通过0失败0跳过。仍本地只读结构复核，不证明真实协议/授权，无Host/RPC/发送/到账。
