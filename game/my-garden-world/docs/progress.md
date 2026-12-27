@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round213）轮回故事受保护进入在途：CyclicStoryAttemptCoordinator新增MarkInFlightIfStillEligible(attemptId,policy,model,periodKey)，在单一账本协作锁内把本条Pending从真实账本投影移除后复用默认关闭的候选选择/尝试准入，要求模型BatchId与原不透明Period精确匹配且目标仍在当前候选；全部通过才持久InFlight，失败Rejected零写入原Pending不变。新增2项Game真实目录测试；最终完整Rules669+Game258=927零警告。仅本地意图，无发送/回执/到账/授权。
+> 2026-12-28（round214）轮回故事在途资格只读复核：抽取共享纯私有InFlightEligibilityGate，MarkInFlightIfStillEligible继续单锁门控并持久；新增ReviewInFlightEligibility返回CyclicStoryInFlightEligibilityReview(Eligible,Reason,Ledger)，同账本协作锁下只读同门槛、不写文件不改状态。新1项Game真实目录Fact验证合格true/原bytes、禁用false/同Pending、锁忙false/null Ledger、转InFlight后not-pending；最终完整Rules669+Game259=928零警告。仍本地调用方模型/周期，无发送/回执/到账/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1912,3 +1912,11 @@
 - 原`Reserve/MarkInFlight/SettleInFlight/ResolveUnknown`未变，仍是显式低层原语；新方法只是调用方显式触发的额外资格门，不自动发请求、不证明服务端已派发/确认/到账，也不改变AdmitAndReserveFirst。未改Rules。
 - 最终Release重建Game零警告零错误；完整Rules669（回归重跑）+Game258（256→258）=927通过，无失败跳过。
 - 限制：资格输入仍是调用方提供模型/周期，不独立证明服务器权威/新鲜度；投影校验后到持久化期间均在同一账本协作锁，外部直接写者仍可绕过可选锁。成功只记录InFlight本地意图，无Host/RPC/真实发送回执或奖励；没有引入持久证据归档。
+
+## 本轮新增（goal round 214）
+
+- `CyclicStoryAttemptCoordinator.cs`抽取私有静态`InFlightEligibilityGate(current,attemptId,policy,model,periodKey)`返回(Eligible,Reason)：复用CyclicStoryAttemptRules.MarkInFlight作内存状态门槛，再复选候选/目标/原Batch与原Period/把本条Pending投影移出后的CyclicStoryOrderAdmissionRules准入。不IO不持久不验证服务端真实性。`MarkInFlightIfStillEligible`改调该共享门后仅在Eligible时Persist；行为/状态码/原因保持round213，已通过原两项与回归。
+- 新增公开记录`CyclicStoryInFlightEligibilityReview(bool Eligible,string Reason,CyclicStoryAttemptLedger? Ledger)`与`ReviewInFlightEligibility(long attemptId,CyclicStoryOrderPolicy? policy,CyclicStoryOrderReadModel? model,string? periodKey)`：在与Mark相同的可选账本独占协作租约内读实际文件；租约忙/不可用返回Eligible=false/null Ledger/租约原因；账本缺失或无效同样false/null Ledger。读到有效账本即返回同一门槛结论和实际Ledger快照（即使false有账本），不触发任何Save/Write/transition，也不取其他锁。
+- `CyclicStoryGuardedInFlightTests`新增1项Game真实临时目录Fact（Game258→259）：Pending(7)时Review合格→true/`cyclic-story-attempt-inflight`/同实际Pending/账本文件bytes不变；policy默认关→false/同Pending/bytes不变；测试真实持store租约时Review→false/`cyclic-story-attempt-file-lock-busy`/Ledger null，释放后照常Mark Applied→Review再查→false/`cyclic-story-attempt-not-pending`/同InFlight。原Mark两测试与已有story协调回归均通过。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game259=928全部通过，无失败跳过。
+- 限制：Review只是同一纯本地资格门的只读视图，不是授权、可用库存或服务端在期证明；模型/周期仍调用方提供，锁为可选协作，外部直接写者仍能绕过。未新增Host/RPC/发送/回执/奖励确认。

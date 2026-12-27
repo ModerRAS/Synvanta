@@ -49,4 +49,19 @@ public sealed class CyclicStoryGuardedInFlightTests
             finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
         }
     }
+
+    [Fact]
+    public void Read_only_review_matches_gate_without_writing_and_reports_busy_lease_or_nonpending_as_ineligible()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); var admitted = coordinator.AdmitAndReserveFirst(7, On, Green(), Period); var pending = Assert.IsType<CyclicStoryAttemptLedger>(admitted.Ledger); var raw = File.ReadAllText(path);
+            var eligible = coordinator.ReviewInFlightEligibility(7, On, Green(), Period); Assert.True(eligible.Eligible); Assert.Equal("cyclic-story-attempt-inflight", eligible.Reason); Assert.Equal(pending, eligible.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            var disabled = coordinator.ReviewInFlightEligibility(7, new CyclicStoryOrderPolicy(false, false), Green(), Period); Assert.False(disabled.Eligible); Assert.Equal(pending, disabled.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            held = store.TryAcquireExclusiveLease(out var error); Assert.NotNull(held); Assert.Null(error); var busy = coordinator.ReviewInFlightEligibility(7, On, Green(), Period); Assert.False(busy.Eligible); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Ledger); held.Dispose(); held = null;
+            var marked = coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period); var inflight = Assert.IsType<CyclicStoryAttemptLedger>(marked.Ledger); var after = coordinator.ReviewInFlightEligibility(7, On, Green(), Period); Assert.False(after.Eligible); Assert.Equal("cyclic-story-attempt-not-pending", after.Reason); Assert.Equal(inflight, after.Ledger);
+        }
+        finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

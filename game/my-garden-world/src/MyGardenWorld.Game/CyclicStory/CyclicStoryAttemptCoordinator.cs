@@ -17,6 +17,8 @@ public sealed record CyclicStoryAttemptCoordinatorResult(
     string Reason,
     CyclicStoryAttemptLedger? Ledger);
 
+public sealed record CyclicStoryInFlightEligibilityReview(bool Eligible, string Reason, CyclicStoryAttemptLedger? Ledger);
+
 /// <summary>
 /// Explicit cooperative local transitions over one cyclic-story attempt ledger file. Only caller-supplied facts
 /// are recorded; it never calls enter, marks an attempt in flight by itself, observes rewards, consumes stock,
@@ -83,19 +85,52 @@ public sealed class CyclicStoryAttemptCoordinator
         var read = ReadState();
         if (read.Ledger is null) return Unavailable(read.Error!);
         var current = read.Ledger;
+        var gate = InFlightEligibilityGate(current, attemptId, policy, model, periodKey);
+        if (!gate.Eligible) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, gate.Reason, current);
         var change = CyclicStoryAttemptRules.MarkInFlight(current, attemptId);
         if (!change.Accepted) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
+    /// <summary>
+    /// Read-only cooperative-lease review of the exact same guarded Pending-to-InFlight gate. It returns Eligible
+    /// only for the actual ledger entry and fresh caller-supplied facts; no write, phase change, dispatch or reward.
+    /// Unavailable has null Ledger; otherwise the review carries the actual ledger snapshot even when not eligible.
+    /// </summary>
+    public CyclicStoryInFlightEligibilityReview ReviewInFlightEligibility(
+        long attemptId,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(false, leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(false, read.Error!, null);
+        var current = read.Ledger;
+        var gate = InFlightEligibilityGate(current, attemptId, policy, model, periodKey);
+        return new(gate.Eligible, gate.Reason, current);
+    }
+
+    private static (bool Eligible, string Reason) InFlightEligibilityGate(
+        CyclicStoryAttemptLedger current,
+        long attemptId,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        var change = CyclicStoryAttemptRules.MarkInFlight(current, attemptId);
+        if (!change.Accepted) return (false, change.Reason);
         var entry = current.Entries.Single(e => e.AttemptId == attemptId);
         var selection = CyclicStoryOrderCandidateRules.Evaluate(policy, model);
-        if (selection.Candidates.IsEmpty) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, selection.Reason, current);
+        if (selection.Candidates.IsEmpty) return (false, selection.Reason);
         if (!selection.Candidates.Any(c => c.OrderIdx == entry.Key.OrderIdx))
-            return new(CyclicStoryAttemptCoordinatorStatus.Rejected, "cyclic-story-attempt-target-not-current-candidate", current);
+            return (false, "cyclic-story-attempt-target-not-current-candidate");
         if (model is null || model.BatchId != entry.Key.BatchId || !string.Equals(periodKey, entry.Key.PeriodKey, StringComparison.Ordinal))
-            return new(CyclicStoryAttemptCoordinatorStatus.Rejected, "cyclic-story-attempt-key-not-current", current);
+            return (false, "cyclic-story-attempt-key-not-current");
         var projected = current with { Entries = current.Entries.Remove(entry) };
         var admission = CyclicStoryOrderAdmissionRules.Evaluate(policy, model, projected, periodKey);
-        if (!admission.Eligible) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, admission.Reason, current);
-        return Persist(current, change);
+        return admission.Eligible ? (true, "cyclic-story-attempt-inflight") : (false, admission.Reason);
     }
 
     public CyclicStoryAttemptCoordinatorResult Reserve(long attemptId, CyclicStoryAttemptKey? key) =>

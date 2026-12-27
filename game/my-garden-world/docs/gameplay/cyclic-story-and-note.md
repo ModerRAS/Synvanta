@@ -315,3 +315,8 @@
 
 - 轮回故事协调器新增`MarkInFlightIfStillEligible(attemptId,policy,model,periodKey)`：同一账本协作锁下把唯一Pending条目投影移除后复用默认关闭的候选选择与尝试准入，要求该目标仍在候选、模型BatchId与原不透明Period精确匹配，才将Pending受保护转为InFlight并持久回读。
 - 无效id/非Pending/禁用或不合格模型/错key/目标不在候选/其他准入失败均Rejected且账本bytes不变。2项新Game真实目录测试覆盖成功一次、重复拒及各拒绝分支；最终完整Rules669+Game258=927，零警告错误。仍只本地意图守卫，无发送/回执/到账/授权。
+
+## 当前实现进度（round214）
+
+- 轮回故事抽取共享私有InFlightEligibilityGate，受保护的Pending→InFlight与新增只读`ReviewInFlightEligibility`复用同一候选/准入/key门槛。Review在账本协作租约下返回CyclicStoryInFlightEligibilityReview(Eligible,Reason,Ledger)，不写账本；锁忙或坏账本Ledger null，读到账本则附实际快照（即使不合格）。
+- 新1项Game真实目录测试：Pending时Review合格/原bytes不变、默认关false、持租约Review lock-busy/null Ledger、释放Mark成功再Review not-pending。最终完整Rules669+Game259=928，零警告错误。仍本地资格只读视图，非授权或真实服务端证明；无Host/RPC/到账。
