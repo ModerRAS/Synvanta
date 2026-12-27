@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：材料商店 `shopCultivate.infoMap/bRecord` 严格只读动态货架投影——仅 canonical 对象、按静态配置验证店铺ID/限购/已买数，显式实时成本解析（嵌套成本对），坏行隔离并记原因，不捏造成本或额度；输出可接入默认禁用购买纯预检。**仍无真实资源余额/进店/发送/回执/GameHost/实机**。
+> 2026-12-27 本轮新增：材料商店金币/元宝余额严格只读投影——仅 `$usrTot.data` 的 `gld`/`dmd` 非负整数或缺失时显式整数 bag 回退（11/1），非法显式值不回退或当0；余额与来源可显式传入只读报价/购买预检。**仍无真实进店/发送/回执/GameHost/实机，余额投影非预算授权**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -300,6 +300,13 @@
 - 行 CanBuy 仅当剩余 limit-bought>0 且价格货币为金币11且价格>0；静态价格不回填缺失实时成本，旧 canBuyAll 未移植；行只输出 MaterialShopPurchaseRow 供已默认禁用的 `MaterialShopPurchasePlanner` 选择候选，不构造真实 action，不读取金币/元宝，不写。
 - 新增 `MaterialShopBoardReaderTests` 3 项：实时货币/成本与已买记录投影→购买预检、嵌套成本/已购跳过；坏整体映射 unknown 及行级隔离原因；非金币/零价/小数价不买且不回退静态价。Rules 完整 225 项通过；Game 重新构建 54 项通过，共 279 项。
 - 未实现：金币/元宝余额真实同步投影、实际 enter/buy/refresh 参数构造或发送、动态货架刷新结果核对、账本/回执/持久意图/冷却、窗口和 Quote/购买真正串成策略、Game/Host 或实机。
+
+## 本轮新增（goal round 39）
+
+- 新增 `MaterialShopResourceReader.Read(sync)`：要求 `$usrTot.data` 对象，否则两种余额 unknown + `material-shop-user-data-missing`。优先读 data.gld（金币）/data.dmd（元宝），必须非负整数（double-backed 整数值或纯数字字符串允许，负/小数/空白/其他类型 invalid）。显式属性存在但非法时记 `<resource>-balance-invalid`，绝不再回退 bag，也不误作0。
+- 显式属性缺失(null/absent)才尝试 data.bag 的 `"11"`/`"1"` 非负整数回退并记来源；缺/坏记原因 unknown。结果 `MaterialShopResourceBalances(GoldKnown,Gold,GoldSource,YuanbaoKnown,Yuanbao,YuanbaoSource,Issues)` 不保留账号标识或原始同步。
+- 独立测试证明可把 Balance 显式传给 `MaterialShopPurchasePlanner`/`MaterialShopRefreshQuotePlanner`；没有自动串联为策略或授权。新增 `MaterialShopResourceReaderTests` 3 项（canonical 正/零值；bag fallback；非法显式值不回退及坏根 unknown）；Rules完整228项通过。
+- 未实现：数据新鲜度/账号绑定/快照一致性检查、data.usr或其它旧别名兼容、进店/购买/刷新实际发送、扣预算或回滚、付费/免费结果账本核对、持久意图/冷却、Game/Host/实机。
 
 ## 已知边界
 
