@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：免费水滴独立 Game/Host 切片——仅规范且一致的账本与已知权威水量可归一化完整快照；策略/前置用显式时钟时区与明确启用策略重算至多一个时段下标；验证器仅认可与动作关联的权威余额增加或当日 recvIdx 标记。独立真实引擎 SQLite 内存夹具闭环确认一次、重启不重发、默认禁用零派发、Accepted 无证据跨重启不重发；**仍是独立单玩法宿主，无真实发送/传输/线上配置/实机**。
+> 2026-12-27 本轮新增：`c_gameCfg` 免费水滴严格只读配置——唯一 id=-1 元数据行，显式非空、边界正确、不重叠的 `$freeWaterTime`，且 `$freeWaterNum` 必须是道具7正数量；缺表/缺字段/坏值无默认回退。对旧仓库17份历史解码配置实读17/17一致得到窗口 [11,14)、[17,21) 与奖励道具7×30；**配置读取尚未自动接线到 Game/Host 策略，仍无奖励额度验证、真实发送或实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -378,10 +378,17 @@
 ## 本轮新增（goal round 49）
 
 - 新增 `Game/FreeWater/` 独立切片：StateSchema `mygarden.freewater` v1 保存原样权威水量 `water`、`rTime` Unix ms、`recvIdx` 非负整数数组完整快照。Normalizer 仅接受 canonical `freeWater`/`freeWaterTot.freeWater` 一致且 `rTime` 显式有效、recvIdx 非负整数的账本，以及 WaterDropAuthorityReader 的已知非负服务端余额；缺权威/冲突/坏账本拒绝。只为把账本原样投给策略而将规则 `TryLedger` 公开（仍只做结构核对）。
-- `FreeWaterGamePolicy` 默认禁用（显式 Enabled + threshold，默认16、可显式 Windows，否则规则默认 [11,14)/[17,21)）；Strategy 从观察的 count 形成当次 ServerAuthoritative 标签后 PlanWithAuthority，就绪至多一个 `mygarden.freewater.recv {idx}`；Precondition 用注入 IClock 与显式时区当前投影重算，阈值/已领/禁用/窗口/不一致全拒绝。未实现真实刷新节流、配置表/免费奖励额度。
+- `FreeWaterGamePolicy` 默认禁用（显式 Enabled + threshold，默认16、可显式 Windows，否则规则默认 [11,14)/[17,21)）；Strategy 从观察的 count 形成当次 ServerAuthoritative 标签后 PlanWithAuthority，就绪至多一个 `mygarden.freewater.recv {idx}`；Precondition 用注入 IClock 与显式时区当前投影重算，阈值/已领/禁用/窗口/不一致全拒绝。round49时未接线配置表；无真实刷新节流或免费奖励额度验证（配置纯读取见round50）。
 - 参数/期望效应严格一字段；验证器对基线 plan 必须 ready 且 idx/前值一致，仅关联本动作的 Applied 完整快照的权威水量严格增加或同日有效 recvIdx 含 idx 才 Confirmed。无关联/次日仅索引/前值矛盾/未知全部不确认；不信任 ok 文本，不验证奖励额度；基线 plan 在动作 DispatchTime（缺省 EvaluatedAt）重算。
 - `MyGardenWorld.Host` 新增独立 `FreeWaterHostConfiguration`、CreateFreeWaterConfiguration、AddMyGardenWorldFreeWater、BuildFreeWaterHost；不并入六个既有独立宿主，均不能同 DI 共用。四适配器测试 + 三真实引擎 SQLite 内存夹具测试通过：确认一次重启不重发；默认禁用零派发；Accepted 无证据在途跨重启不重发（测试世界已变化但持久动作仍阻止新派发）。
 - Rules 完整257项、Game 完整61项，共318项通过。无真实网络请求/登录/凭据/实机；无统一多玩法宿主或交互控制台。
+
+## 本轮新增（goal round 50）
+
+- 新增 `Rules/GardenWater/FreeWaterConfig.cs`：`FreeWaterConfigReader.Load(raw)` 只通过现有 GameDataTableDecoder 读取解码后的 `c_gameCfg`，`Create(rows)` 严格要求每行有整数 id，恰一 id=-1 元数据行（多/缺拒绝）；`$freeWaterTime` 显式非空两整数数组，0<=start<end<=24，且时段不得重叠（不取首个、不猜测并列）；`$freeWaterNum` 严格为 `[7,正数量]`，不是道具7/零/负/小数/额外元素都 invalid。坏表/坏值无默认窗口或默认奖励，错误稳定为 `free-water-config-*`；不读取/推导元宝补领或自动消费。
+- 新增17项纯配置测试（合法/双精度整值、行ID与缺表、缺坏/小数/越界/重叠窗口、缺/错道具/非正/非整/额外奖励元素）；Rules 完整274项通过。未重新运行Game（本轮无Game改动，上一轮Game61）。
+- 另用临时系统外探针（不入库、不执行旧 JS/Node）对旧仓库只读17份 `work/g-data.*.text` 实际调用新 Reader：17/17 Available，全部窗口 `[11-14],[17-21]`、奖励 `7:30`；其余字段不进入本切片。该数字是历史解码快照读取结果，不代表线上现行配置或真实奖励到账。
+- 未实现：将配置自动接入策略（目前仍需显式传 Windows/阈值/Enable）、奖励到账额度校验、refresh节流、水桶完整状态机、发送/传输/持久确认、实机。
 
 ## 已知边界
 
