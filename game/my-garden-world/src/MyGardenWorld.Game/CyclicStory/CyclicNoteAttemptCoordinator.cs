@@ -351,12 +351,14 @@ public sealed class CyclicNoteAttemptCoordinator
     /// <summary>
     /// Read-only ledger check plus sidecar archive repair for an actual Confirmed entry. The bundle must bind to
     /// that entry by full key and still satisfy all positive evidence thresholds; the check uses an in-memory
-    /// projection and never rewinds, confirms or settles anything. It only writes/reads the explicit sidecar, may
-    /// overwrite an older bundle and reports archive failure without changing the already Confirmed ledger.
+    /// projection and never rewinds, confirms or settles anything. It only reads/writes the explicit sidecar:
+    /// a vacant or exact target is accepted, a corrupt target is preserved, and a different valid bundle is
+    /// overwritten only with explicit consent. Archive failure never changes the already Confirmed ledger.
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ArchiveConfirmedEvidence(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore)
+        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
         using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
@@ -367,6 +369,11 @@ public sealed class CyclicNoteAttemptCoordinator
         var current = read.Ledger;
         var assessment = CyclicNoteRewardClaimEvidenceRules.EvaluateConfirmed(current, evidence);
         if (!assessment.Confirmed) return new(CyclicNoteRewardEvidenceArchiveStatus.Rejected, assessment.Reason, current, evidence);
+        var policy = CyclicNoteRewardEvidenceArchivePolicy.Evaluate(evidence, evidenceStore.Read(), allowOverwriteExistingDifferentEvidence);
+        if (!policy.Allowed)
+            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, policy.Reason, current, evidence);
+        if (!policy.NeedsWrite)
+            return new(CyclicNoteRewardEvidenceArchiveStatus.Archived, "cyclic-note-evidence-archived", current, evidence);
         try
         {
             evidenceStore.Write(evidence!);

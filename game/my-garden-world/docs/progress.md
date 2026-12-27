@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round207）轮回便签已确认证据的归档修复：纯规则新增EvaluateConfirmed，仅对结构有效且完整Key匹配实际Confirmed条目的证据以内存回投影校验原正证门槛，绝不回退账本。协调器新增ArchiveConfirmedEvidence，同租约读实际账本核对后仅写/读核旁车；成功Archived，错证拒绝，归档失败仍保留已Confirmed账本。2新Rules+3新Game真实目录测试；最终完整Rules669+Game250=919零警告。只补归档不重新确认、不恢复丢失历史，非独立验证/到账/授权。
+> 2026-12-28（round208）轮回便签归档覆盖保护：Codec结构校验转为公开供Game复用；新增纯归档策略Evaluate。协调器ArchiveConfirmedEvidence默认只空位或完全相同才可写，已存在不同有效旁车须显式allowOverwriteExistingDifferentEvidence=true才覆盖；已存在损坏旁车无论是否同意永不覆盖。2新Game策略测试、既有修复测试显式同意后全通过；最终完整Rules669+Game252=921零警告。仅本地单文件保护，非历史/防篡改或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1853,3 +1853,14 @@
 - 新`CyclicNoteConfirmedEvidenceArchiveRepairTests`3项真实临时目录Game测试（Game247→250）：①真实InFlight→预写旧证据旁车→只读旁车使ConfirmAndArchive实际部分成功ConfirmedArchiveFailed、账本已Confirmed旧旁车保留；恢复属性后ArchiveConfirmedEvidence(新evidence)→Archived/证据读回同新包/实际账本原bytes完全不变；再调仍Archived同字节/终态账本保持，只attempts.json与archive/bundle.json无lock/tmp。②真实InFlight调修复→Rejected evidence-attempt-not-confirmed、同InFlight原文且不建归档目录；随后实际确认后传独立false、After未领、错period、AttemptId8→Rejected对应原因/当前done/同Evidence且不建归档；真实外租约占→Unavailable lock-busy/null Ledger/同Evidence且不创建归档；missing→Rejected evidence-attempt-not-found/Empty不建文件；broken坏schema→Unavailable schema-invalid/null Ledger/同Evidence坏原文不变；账本原bytes保持。③真实Confirmed（Seed phase2经新重载持久）预写不同旧旁车并设ReadOnly，ArchiveConfirmedEvidence正包→ConfirmedArchiveFailed archive-failed/实际Ledger已Confirmed/store.Read一致，旧旁车原文及账本原bytes保持；恢复Normal再调→Archived，旁车规范值换成新证据，账本仍Confirmed原bytes不动，仅尝试文件与归档文件无lock/tmp。
 - 本轮Release重建完整Rules669（667+2）与Game250（247+3），全部实际通过，共919项，零警告零错误。
 - 限制：仅本地归档修复，不重新评估外部权威、不证明当初确认使用了同一证据；任何满足同确认条目门槛的绑定证据包都可覆盖旁车，因此不是不可篡改原始审计。尝试账本已经Confirmed且不回滚、不再发请求/重领；归档失败仅影响旁车副本，应修复权限后重试本方法，不可重发领取。无自动选择证据包/自动恢复、无历史多版本、无跨文件原子或备份保留；仍无真实Host/RPC/响应/授权。
+
+## 本轮新增（goal round 208）
+
+- `Rules/CyclicStory/CyclicNoteRewardClaimEvidenceCodec.IsStructurallyValid`由internal改为public，供Game策略复用，不改变其结构验证条件/错误原因；Codec公开静态方法现为Serialize/TryDeserialize/IsStructurallyValid三个，EvidenceRules仍Evaluate/EvaluateConfirmed/EvaluateUnknown三个。两处反射测试同步为真实数量与名称并通过。
+- 新`Game/CyclicStory/CyclicNoteRewardEvidenceArchivePolicy.cs`：`CyclicNoteRewardEvidenceArchiveDisposition`值WriteVacant/AlreadyExact/OverwriteWithConsent/PreserveInvalidExisting/RejectDifferentExisting/RejectInvalidProposed；不可变决策(Allowed,NeedsWrite,Disposition,Reason)及纯`Evaluate(proposed,existing,allowOverwriteExistingDifferentEvidence=false)`。只比较本地结构与规范字节，不验证真实性不执行IO。
+- 策略顺序：proposed非结构有效→Allowed=false/NeedsWrite=false/RejectInvalidProposed/`cyclic-note-evidence-archive-proposed-invalid`；existing为null→ArgumentNullException；existing.Status=Missing→允许写、NeedsWrite=true、WriteVacant/`cyclic-note-evidence-archive-target-vacant`；existing无效（Invalid或Evidence null）→永不写，PreserveInvalidExisting/`cyclic-note-evidence-archive-invalid-existing-preserved`，即使显式同意也不覆盖损坏审计副本；existing有效且规范编码与proposed相同→Allowed=true、NeedsWrite=false、AlreadyExact/`cyclic-note-evidence-archive-already-exact`；有效但不同→默认RejectDifferentExisting/`cyclic-note-evidence-archive-different-existing`，只有显式allowOverwriteExistingDifferentEvidence=true才Allowed/NeedsWrite=true、OverwriteWithConsent/`cyclic-note-evidence-archive-overwrite-consented`。
+- `ArchiveConfirmedEvidence`增可选参数`bool allowOverwriteExistingDifferentEvidence=false`（原3参数调用仍编译，默认更保守）。在EvaluateConfirmed通过后先Read现有旁车并调用纯策略：策略不允许→返回ConfirmedArchiveFailed+策略原因（different-existing或invalid-existing-preserved），保留实际Confirmed Ledger/同proposed Evidence且不Write；NeedsWrite=false且AlreadyExact→直接Archived/evidence-archived且不写（因此只读目标已完全相同时仍成功不改字节）；允许写才进入原Write+Read核实成功Archived或IO/Read失败ConfirmedArchiveFailed。空位首次归档和不符门槛拒绝路径不变，不修改账本。
+- 本轮只收紧ArchiveConfirmedEvidence修复入口；round204/206确认后归档和Unknown解决后归档原行为仍显式写入/覆盖（其归档前默认旁车为调用方选择路径），未额外套用本策略，文档不可混称所有归档方法都默认防覆盖。
+- 更新`CyclicNoteConfirmedEvidenceArchiveRepairTests`中两处有意用新合格证据替换旧不同旁车的修复步骤显式传allowOverwriteExistingDifferentEvidence:true；第二次相同证据仍默认Archived no-op；其它拒绝/失败测试未改。新`CyclicNoteEvidenceArchivePolicyTests`2项Game测试（250→252）：①纯策略逐项验证Missing/AlreadyExact/Invalid即使consent仍拒/不同默认拒/不同consent允许、坏proposed三例、existing null ArgNull、反射仅一公开声明静态方法。②真实已Confirmed账本和真实旁车：首次空位归档成功；设置旁车ReadOnly后同证据默认修复→Archived no-op不改bytes（证明未尝试写）；ReadOnly下不同但合格证据默认→ConfirmedArchiveFailed/different-existing，同旧包与真实Confirmed账本原bytes保持；恢复属性并显式同意→Archived覆盖为新包；另真实已有非JSON损坏旁车即使consent=true→ConfirmedArchiveFailed/invalid-existing-preserved且损坏原文未动，账本仍Confirmed，无lock/tmp。
+- 本轮最终Release重建Rules669与Game252全部完整通过（Rules反射修正后重跑；Game原有2测试已更新，新增2测试），共921项，零警告零错误。一次Rules工具测试进程卡住已取消，新进程完整实际通过。
+- 限制：仅纯本地覆盖保护，不改确认/解决/归档两阶段非原子语义，不是防篡改审计或历史版本系统。同证据幂等仅规范内容相等；显式同意可覆盖旧有效包且不保留旧版，损坏包永不覆盖须由调用方显式另存/人工处置才能重新归档；策略不验证proposed是否法律/来源真实，仍需原规则和审计程序。无Host/RPC/到账/授权。

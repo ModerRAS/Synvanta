@@ -89,7 +89,7 @@ public static class CyclicNoteRewardClaimEvidenceCodec
         };
     }
 
-    internal static bool IsStructurallyValid(CyclicNoteRewardClaimEvidence? evidence)
+    public static bool IsStructurallyValid(CyclicNoteRewardClaimEvidence? evidence)
     {
         if (evidence is null || evidence.AttemptId <= 0 || evidence.Key is null || evidence.Key.BatchId <= 0 || evidence.Key.TaskId <= 0
             || string.IsNullOrWhiteSpace(evidence.Key.PeriodKey) || !WellFormed(evidence.Before) || !WellFormed(evidence.After)) return false;

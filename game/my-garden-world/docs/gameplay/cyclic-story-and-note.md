@@ -285,3 +285,8 @@
 
 - 纯证据规则新增`EvaluateConfirmed`：仅结构有效、AttemptId/完整Key匹配真实Confirmed条目，通过仅在内存将该条投影为InFlight再复用原正证门槛（真实账本绝不回退）。协调器新增`ArchiveConfirmedEvidence(evidence,evidenceStore)`只读实际已Confirmed账本，核对后仅写旁车并读回规范值；成功Archived，其他阶段/错证拒绝不建归档，旁车失败ConfirmedArchiveFailed且不回滚已确认账本。只修归档，不重新确认、不恢复历史。
 - 2新Rules+3新Game真实目录测试：Confirmed正证/各阶段与门槛；真实部分失败后恢复权限调用修复成功且账本bytes不变；未确认/无效/错键/缺id/外租约/坏账不建归档；旁车只读真实失败保旧包，恢复重试更新副本。本轮完整Rules669+Game250=919，零警告错误。仍本地非原子审计副本，不验证真实来源/不授权，无Host/RPC。
+
+## 当前实现进度（round208）
+
+- 公开既有证据Codec结构校验供Game复用，新增纯`CyclicNoteRewardEvidenceArchivePolicy.Evaluate`：空位可写；规范值相同则AlreadyExact不写；已有损坏包无论consent永不覆盖；已有不同有效包默认拒绝，仅显式allowOverwriteExistingDifferentEvidence=true才允许替换。
+- `ArchiveConfirmedEvidence`默认套用该策略：不同/损坏旧旁车→ConfirmedArchiveFailed且不写，账本Confirmed和旧包保持；相同即使旁车ReadOnly也Archived no-op；仅空位、相同或明确同意替换可能写。其他归档编排入口未改变。2新Game策略与真实验证测试、更新修复测试显式同意；最终完整Rules669+Game252=921，零警告错误。仍本地非原子副本保护，无历史/防篡改/Host/RPC/授权。
