@@ -5,7 +5,7 @@ namespace MyGardenWorld.Rules.Tests;
 
 public sealed class MailInventoryTests
 {
-    private static JsonObject Mail(long? msId = null, long? allId = null) 
+    private static JsonObject Mail(long? msId = null, long? allId = null)
     {
         var mail = new JsonObject { ["items"] = new JsonArray(new JsonArray(JsonValue.Create(1), JsonValue.Create(10))), ["tmpKey"] = "reward" };
         if (msId is { } id) mail["msId"] = id;
