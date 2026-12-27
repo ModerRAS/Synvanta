@@ -147,3 +147,9 @@
 
 - 新增 `SpecialOrderVideoFailureCooldownCoordinator` 绑定单规范键，在合作租约下显式记录失败或确认成功清除：读→纯规则→写→回读结构等值才Applied；写入IO失败PersistenceFailed，不可用/拒绝单独区分。`Inspect`只读评估该键是否阻断，未自动清过期。
 - FileStore对数据路径为目录明确返回Invalid读取失败。3新Game真实文件测试；本轮完整实跑Rules594+Game166=760，零警告错误。PersistenceUnverified仅实现未确定性故障注入；仍无真实证据/时钟、多键事务、视频动作/奖励或Host发送，非授权。
+
+## 当前实现进度（round164）
+
+- 新增 `SpecialOrderHandinAttemptRules` 纯内存非视频交花尝试账本：按AttemptId有序保存Kind+完整订单指纹与阶段；Reserve→Pending、显式MarkInFlight、仅InFlight可Settle为Confirmed/BusinessRejected/Unknown；Unknown只能显式Resolve为确认或明确业务拒绝。
+- 任何Pending/InFlight/Unknown未决全局阻断新预留；同Kind+指纹终生只允许一条尝试，明确业务拒绝也不自动重试；账本值相等与哈希按内容而非数组引用。
+- 3新Rules测试；本轮重建完整实跑Rules597+Game166=763，零警告错误。仅内存状态，无codec/持久化/崩溃恢复/对账、真实回执或库存预留/发送；尚未结合资格或Host，不实现视频奖励或分享路径，不是授权。

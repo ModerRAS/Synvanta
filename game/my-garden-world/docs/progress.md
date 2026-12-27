@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round163）特殊订单视频冷却显式键协调器：绑定一个canonical键，RecordExplicitFailure/ClearAfterExplicitConfirmedSuccess经非阻塞租约→读→纯规则→写→回读逐项结构等值才Applied；Inspect只读按同键评估不自动清理；不可用/拒绝/持久失败/未核实独立状态。修复FileStore把目录数据路径误报Missing为Invalid read-failed。3新Game真实文件测试；本轮完整实跑Rules594+Game166=760，0警告错误。仍无真实证据/视频动作。
+> 2026-12-28（round164）特殊订单非视频交花尝试纯账本：不可变按AttemptId升序的Kind+指纹条目，阶段Pending/InFlight/Confirmed/BusinessRejected/Unknown；显式Reserve→MarkInFlight→SettleInFlight或Unknown仅显式Resolve；任何未决全局阻新预留，同Kind+指纹终生只记一次，不自动重试。结构值相等/哈希修复避免ImmutableArray引用坑。3新Rules测试；本轮重建完整实跑Rules597+Game166=763，0警告错误；仅内存纯状态无发送/预留。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1382,3 +1382,13 @@
 - 新增3项Game真实临时目录测试：新建→Inspect Missing Evaluated no-entry；显式失败持久化/新实例Inspect起点/截止即过期但仍留条目；不同kind键独立写不互扰；刷新延长；显式成功仅清绑定Satin保留Decorate/再次清空操作Applied；释放租约/无tmp。null store/坏key构造；负时间Rejected且不写文件；坏until账本三操作Unavailable不覆盖。持有租约三操作Unavailable busy不改状态；只读有效账本写失败PersistenceFailed+理由/无tmp/lease释放/原状态仍读出；无变更清空不写仍Applied。
 - 本轮实际完整跑Rules594（无规则改动、重跑）和Game166（163+3，重建），总计760，0警告0错误。`PersistenceUnverified`分支已实现但未做确定性故障注入实测，不宣称覆盖。
 - 限制：单文件单键绑定的显式协调器，无统一多键/交易/回滚、无目录fsync掉电保证、租约仅合作最佳努力、无自动过期清理/真实失败或成功证据来源/时钟；无GameHost策略/真实传输/到账，不接入视频奖励/分享/广告/SDK，该Inspect仅冷却阻断线索不是动作授权。
+
+## 本轮新增（goal round 164）
+
+- 新 `Rules/SpecialOrders/SpecialOrderHandinAttemptRules.cs` 仅非视频交花显式内存尝试账本：`SpecialOrderHandinAttemptPhase Pending=1/InFlight=2/Confirmed=3/BusinessRejected=4/Unknown=5`；`SpecialOrderHandinOutcome Confirmed=1/BusinessRejected=2/Unknown=3`；`SpecialOrderHandinAttemptEntry(AttemptId,Kind,Fingerprint,Phase)`；`SpecialOrderHandinAttemptLedger(ImmutableArray entries)` Empty及结构值Equals/GetHashCode（逐条按AttemptId/Kind/Phase/指纹全部字段+有序需求ID，不依赖ImmutableArray引用）；`Transition(Accepted,Reason,State)`。这是纯状态，不发送任何请求也不预留真实库存。
+- `IsValid`：state/entries非default、所有entry非null、AttemptId严格递增正（故唯一）、Kind精确7/8、指纹合法、Phase枚举1..5；同Kind+指纹不可重复（Matches按身份/时间/完成次数/有序需求ID全集）；未决=Pending/InFlight/Unknown全局最多一个。Reserve拒绝坏状态/零负AttemptId/未知Kind/坏指纹/重复AttemptId/已记同Kind+指纹/存在任何未决，成功仅插入Pending并按AttemptId排序。invalid输入的拒绝态归一Empty，合法拒绝返回原state不变。
+- `MarkInFlight(state,attemptId)`仅Pending→InFlight；`SettleInFlight`仅InFlight按调用方明确结果Confirmed/BusinessRejected/Unknown进入相应终态/未知；非法枚举/不存在/错误相位明确拒。`ResolveUnknown`仅Unknown→Confirmed或BusinessRejected，再次Unknown/其他相位/Settle已终态都拒绝，不自动推断成功或到账。
+- 保守粘性：任何Confirmed/BusinessRejected/Unknown即使已终态也不会从账本清掉；同Kind+指纹以后永远不能Reserve新尝试，BusinessRejected也不自动重试；同指纹新尝试需要独立显式恢复/对账设计（尚未实现）。存在Unknown全阻新预留；InFlight/Pending同样全局串行阻断；尚未接入资格证据PendingBlocks、冻结/板预算或Host。
+- 新增3项Rules Facts：空合法/Reserve→Pending/未决阻其它/重复ID或同Kind+指纹/非法构造输入；Pending→InFlight→Confirmed、未知处理/仅显式ResolveConfirmed或BusinessRejected、错误来源/目标相位/outcome/ID全部拒、同指纹永不再Reserve而不同Kind或新指纹在已结清后可；坏状态null/default/乱序/重复ID、两未决+重复指纹、重复规范键、非法Kind/id/0/null指纹/枚举、坏state四入口归一Empty，Reserve同输入结构相等及哈希相同、重建指纹拷贝值Equal。
+- 本轮重建并实际完整跑Rules597（594+3）与Game166（重跑），总计763，0警告0错误。测试期间修正了fixtures的错误预期（Pending首条需要先结清才能作为后续预留起点；错误相位按实现明示，规范reason使用business-rejected连字符），未改变上述安全语义。
+- 限制：仅内存不可变状态机，无严格codec/FileStore/耐久落盘/崩溃恢复/自动对账/手动Reopen/重试回滚；未验证真实回执、幂等或到账；无原子库存预留、冷却存证、实际presence/当前有效同步，无GameHost策略/发送/到账，不实现视频或分享路径。Reserve/MarkInFlight都是调用方给事实的纯线索，不是实机授权。
