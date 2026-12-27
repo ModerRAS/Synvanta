@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round181）轮回故事候选与尝试账本纯准入：先Candidate选择，后要求合法ledger与不可空白periodKey；任一未决全阻，计划中任一目标已被batch+period+order记录则整计划拒零候选；全过才保留候选。4新Rules测试；本轮重建完整实跑Rules624+Game193=817零警告错误。无预留/持久化/RPC/真实周期/授权。
+> 2026-12-28（round182）轮回故事只读文件准入预检：先纯候选选择，关闭/模型失败不触盘；有候选才经协调器合作租约实际Inspect账本并调用Admission；Candidate/Rejected/AttemptStateUnavailable分离，实际ledger快照随Rejected候选冲突/未决返回且不写；不占资源不预留不RPC。3新Game真实临时目录测试；本轮重建完整实跑Rules624重跑+Game196=820零警告错误。非授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1572,3 +1572,14 @@
 - 新增4项Rules Facts：空账本/无关终态仍全过原3候选；其它batch或仅大小写/前导空格不同的period不冲突；已经attempted标记跳过后新候选可过；默认关闭先于null/坏账本，各种选择失败优先，ledger null/default/坏条目→state-invalid（直接Evaluate保留null不经过helper合并），null/空/空白tab period无效；pending/unknown全局阻、unknown显式转Confirmed后其它目标重可过、terminal BusinessRejected不阻无关目标，但候选0/1/2任一个与同batch+period记录冲突就整计划零候选，pending同目标先给unresolved-blocks；最高经验按现规则选idx2 exp100，同目标确认记录拒而仅id7已记录不冲突，所有高模式候选rem正而无冷却归零；通过返回原候选且ledger.Entries内容保持。
 - 本轮重建后分别实际完整跑Rules624（620+4）与Game193（重跑），总计817，0警告0错误。测试fixture两处已更正：invalid ledger循环直接调Evaluate避免helper把显式null合并为Empty；高经验无合格fixture让所有候选RemainingCooldownMs为正。未修改规则安全语义。
 - 限制：纯Rules一次性快照组合，无Game文件读取/协调器Reserve/写后回读/原子跨读取操作，准入到后续预留间有竞态；无真实同步/活动/库存/冷却/经验/权威周期防回拨或ActualAttempted派生；无回执/到账/自动推进/重试/Unknown对账/Host/RPC。Eligible/Candidates仅进一步内部候选，非授权、非提交或到账证明；便签仍全未实现。
+
+## 本轮新增（goal round 182）
+
+- 新 `Game/CyclicStory/CyclicStoryOrderAdmissionFilePreflight.cs`：`CyclicStoryOrderAdmissionFileStatus Candidate=0/Rejected=1/AttemptStateUnavailable=2`；结果`(Status,Reason,ObservedLedger?,ImmutableArray<CyclicStoryOrderCandidate> Candidates)`。构造store null用ArgumentNullException.ThrowIfNull并建立同store的CyclicStoryAttemptCoordinator。仅只读预检，不进入活动/不发送。
+- `Evaluate(policy,model,periodKey)`先纯`CyclicStoryOrderCandidateRules.Evaluate`：Candidates为空→Rejected+原选择原因+ObservedLedger null+Candidates空，不创建目录/文件（默认关/未启用高模式、null policy/model、phase/quota/no eligible等）。仅选择有候选才经协调器Inspect取得真实账本；Inspect非Observed/null→AttemptStateUnavailable+协调器原因（租约busy/坏/空JSON等）+null账本+空候选。
+- Inspected后用绝对真实读回ledger调用`CyclicStoryOrderAdmissionRules.Evaluate(policy,model,observed,periodKey)`：拒绝则Rejected+纯原因+ObservedLedger实际快照+空Candidates（包括空白周期、任一未决、任一拟议目标在账本任何阶段有记录）；全过Candidate+further-checks原因+ObservedLedger实际快照+原候选列表。故默认关/选择失败不会因坏文件变成不可用，但一旦有候选，坏账本或真实未决/冲突优先阻断并可见。周期标签仍原样精确匹配，无权威来源。
+- 新增3项Game真实临时目录测试：默认关闭返回disabled null快照且无目录；null policy、null model、phase3、quota耗尽、无eligible等选择失败无I/O；绿色missing账本→Candidate observed Empty原3候选且无数据文件/lock；空白period→Rejected admission-period-invalid observed Empty候选空。
+- 真实写入后：Coordinator确认order1→预检[0,1,2]同batch/period冲突返回Rejected target-already-recorded+实际Confirmed快照+空候选，原文件字节不变；换周期/换BatchId或选择不含order1的[3,4,5]则Candidate并返回同账本快照。再持久化order8 Pending→全局Rejected unresolved-blocks保留实际[Confirmed,Pending]快照、空候选；显式MarkInFlight→Unknown仍unresolved；显式ResolveUnknown为Confirmed后[3,4,5]变回Candidate且observed账本[Confirmed order1,Confirmed order8]。
+- 坏/忙/只读：覆盖坏schema JSON后enabled候选→AttemptStateUnavailable schema-invalid observed null候选空原字节保持，default policy仍Rejected disabled且不读；写Empty后持外部租约→Unavailable lock-busy/null候选空。写入两条Confirmed，最高经验模式bestModel选idx2（exp100同分idx2小）加另一period→Candidate只含idx2且observed两条真实确认，原文件设ReadOnly仍只读Candidate不改字节；相同Period→实际目标idx2冲突Rejected target-already-recorded observed完整、候选空，文件保持且无tmp/lock。
+- 本轮分别实际完整跑Rules624（无规则改动、重跑）与Game196（193+3），总计820，0警告0错误。
+- 限制：只读单次文件快照，随后协调器Reserve并未在同一租约内执行，从预检到实际写入存在窗口；无真正库存/冷却/经验/权威周期读取，候选资源guard等仍调用方声明。无耐久自动推进/回执/到账/重试/恢复/Host/RPC；便签全未实现。Candidate仅进一步检查候选，不是发送/预留/授权，文件只读也不代表未来写入会成功。

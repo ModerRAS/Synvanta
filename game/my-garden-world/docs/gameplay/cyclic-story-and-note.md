@@ -155,3 +155,8 @@
 
 - 新增 `CyclicStoryOrderAdmissionRules`：先默认关候选选择，后校验合法尝试账本与非空周期标签；任一Pending/InFlight/Unknown全局阻，所有拟议目标中任一已被同BatchId/不透明周期/OrderIdx记录（无论终态）则整计划拒绝零候选，全无冲突才返回进一步候选。
 - 不预留、不写账本、不改已有状态；周期一致性仅调用方标签。4新Rules测试；本轮重建完整实跑Rules624+Game193=817，零警告错误。未接Game读文件/协调器/原子预留、真实证据/Host/RPC；Eligible仅内部候选，不是授权。
+
+## 当前实现进度（round182）
+
+- 新增 `CyclicStoryOrderAdmissionFilePreflight` 只读文件预检：先纯默认关候选选择，选择失败不触盘；有候选才经协调器租约读取真实尝试账本并调用Admission。坏/占用为AttemptStateUnavailable；真实未决或拟议目标冲突为Rejected零候选并带回实际快照；全过仅返回进一步候选。
+- 3新Game真实临时目录测试；本轮重建完整实跑Rules624+Game196=820，零警告错误。不写不预留不RPC；与后续Reserve非原子同租约，无真实活动/库存/周期权威/回执/Host，Candidate不是授权。
