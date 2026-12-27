@@ -164,4 +164,9 @@
 ## 当前实现进度（round183）
 
 - `CyclicStoryAttemptCoordinator`新增`AdmitAndReserveFirst`：同一合作租约内读取真实账本→完整纯Admission→仅合格计划取第一个候选构造目标Key→Reserve为Pending→写入并结构读回确认。被拒不写，坏/忙不可用，只读IO失败不Applied。
-- 仅预留一首候选，不自动连续预留；旧模型含已完成目标会整计划拒，调用方必须以可信尝试事实更新AlreadyAttempted过滤后再预留下一目标。3新Game真实临时目录测试；本轮重建完整实跑Rules624+Game199=823，零警告错误。仍仅本地意图，无真实资源/周期/回执/RPC/Host或授权。
+- 仅预留一个候选，不自动连续预留；旧模型含已完成目标会整计划拒，调用方必须以可信尝试事实更新AlreadyAttempted过滤后再预留下一目标。3新Game真实临时目录测试；本轮重建完整实跑Rules624+Game199=823，零警告错误。仍仅本地意图，无真实资源/周期/回执/RPC/Host或授权。
+
+## 当前实现进度（round184）
+
+- 开始轮回便签 `CyclicNoteRewardCandidateRules` 纯奖励候选：独立策略仅一个默认关闭的RewardClaimEnabled，不提供自然推进或最高奖励开关。要求显式活动存在且类型4002、phase2、正batchId、可信时间、会话/guard允许、权威快照确认、无自然推进或其他写副作用确认、recvMap可读。
+- 权威槽必须恰好3个、TaskId正且唯一、Fact枚举合法；只把Completed Yes、RecvMapClaimable Yes、AlreadyClaimed No的槽按原顺序列为候选，不猜Unknown。任何未知/不合格不会生成请求。4新Rules测试；本轮重建完整实跑Rules628+Game199=827，零警告错误。不读取真实recvMap、不调用enter/付费刷新/自然完成/recvTaskRwd、无写账本/回执/Host；纯候选不是授权。

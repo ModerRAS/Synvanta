@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round183）轮回故事同租约受保护预留：CyclicStoryAttemptCoordinator.AdmitAndReserveFirst在同一合作租约读→Admission用真实ledger→仅Eligible才取第一候选Key→Reserve Pending→写→结构读回Applied。拒/坏/忙/只读失败不Applied；已有Confirmed后旧模型整计划冲突拒，调用方更新AlreadyAttempted过滤后可预留下一目标。3新Game真实临时目录测试；本轮重建完整实跑Rules624重跑+Game199=823零警告错误。无RPC/真实资源/授权。
+> 2026-12-28（round184）轮回便签纯奖励候选启动：CyclicNoteRewardCandidateRules默认RewardClaimEnabled=false，仅纯领取不提供自然推进能力；显式模型需活动4002/phase2/正batch/可信时/会话guard/权威快照/无自然或其他写副作用已确认/recvMap可读/恰好3正唯一合法槽。仅Completed+RecvMapClaimable Yes且AlreadyClaimed No的槽按原顺序成候选。4新Rules测试；本轮重建完整实跑Rules628+Game199=827零警告错误。无enter/领奖/回执/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1595,3 +1595,14 @@
 - 可用/IO：覆盖坏schema账本后green及disabled调用均Unavailable schema-invalid/null原文不动/无覆盖；有效Empty持有外租约时AdmitFirst→Unavailable lock-busy/null；释放后Empty未变；合法Empty文件设只读后green真实写失败→PersistenceFailed persist-failed/null且Inspect仍Empty无Pending无tmp/lock，恢复可写后同id9成功Pending key order0。PersistenceUnverified仍仅实现，无确定性故障注入实测。
 - 本轮重建后分别实际完整跑Rules624（无规则改动重跑）与Game199（196+3），总计823，0警告0错误。测试fixture中高经验必拒用例改为所有候选无资格，避免初版Green实际合格造成误预期；未改生产语义。
 - 限制：单文件合作租约仅本地，无强制锁/跨文件事务/掉电恢复/迁移；仅缩小到该次预留的同租约原子序，其后发送/确认尚未实现，Pending无实际调度器将一直阻断；周期/活动/库存/冷却/经验/资源仍调用方声明，无权威防回拨、真实回执/到账/自动推进/自动重选/重试/对账/Host/RPC。Applied仅本地Pending落盘核实，非授权或发送到账证明。便签仍全未实现。
+
+## 本轮新增（goal round 184）
+
+- 开始轮回便签纯奖励候选 `Rules/CyclicStory/CyclicNoteRewardCandidateRules.cs`，仍同namespace但独立类型/策略不借用故事开关。`CyclicNoteFact Unknown=0/No=1/Yes=2`；`CyclicNoteRewardPolicy(bool RewardClaimEnabled=false)`只有这一个能力位，无自然推进/最高奖励模式字段（这些非仅奖励能力默认，旧最高奖励语义未核实故不实现）；常量ActivityType4002/ScoreItemId1107/ActivePhase2/MaxTaskSlots3。
+- 显式读模型`CyclicNoteTaskSlot(TaskId,Completed,RecvMapClaimable,AlreadyClaimed)`；`CyclicNoteRewardReadModel(ActivityExists,ActivityType,Phase,BatchId?,ServerTimeTrusted,SessionAndGuardAllows,AuthoritativeSnapshotConfirmed,NoNaturalProgressionOrOtherWritesConfirmed,RecvMapReadable,ImmutableArray<CyclicNoteTaskSlot> Slots)`。全部是调用方给的当前事实，不实际读recvMap/任务/奖励/自然进度。
+- 默认及门顺序：policy null→policy-missing；!RewardClaimEnabled→disabled；model null→model-missing；!ActivityExists→activity-missing；type!=4002→activity-type-invalid；phase!=2→phase-not-active；BatchId null/<=0→batch-invalid；!ServerTimeTrusted→time-untrusted；!SessionAndGuardAllows→session-or-guard-blocks；!AuthoritativeSnapshotConfirmed→snapshot-not-authoritative；!NoNaturalProgressionOrOtherWritesConfirmed→natural-or-other-effects-not-excluded；!RecvMapReadable→recv-map-unreadable。全拒返回Eligible false/原因/空候选。
+- `Slots` default或Length!=3→task-slot-shape-invalid（0/2/4/默认都拒整表）；条目null/TaskId<=0/重复TaskId/三种Fact非法枚举→task-slot-model-invalid（整表零候选）。仅Completed==Yes且RecvMapClaimable==Yes且AlreadyClaimed==No的槽入候选，按权威槽原顺序；Unknown/No不猜，任一字段非合格该槽跳过不生成写。无候选→no-claimable-task；有则Eligible true/reason further-checks-candidates/ candidates仅TaskId线索。
+- 只支持纯奖励领取路径：不建模自然完成任务、不调用enter（避免潜在推进/成本副作用）或付费刷新、不选最高奖励（语义未知），不写回执/账本、不检查到账、不消费资源。`NoNaturalProgressionOrOtherWritesConfirmed`仅调用方确认事实，Rules不执行验证；即使true也不授予权限。
+- 新增4项Rules Facts：策略默认/关闭/null/与故事开关解耦；模型缺失/活动存在类型4002/非2阶段/批次null0负/时或会话或权威或排除自然副作用或recvMap不可读各拒，green仅返回Completed+Claimable+未领id11；槽0/2/4/default、null条目/非正/重复id/坏Fact均整拒，全部不合格/Unknown无候选，long.Max正TaskId可候选；合格/不合格混合只输出合格槽并按输入顺序，unknown/claimedYes/skipped，空/无claimable reason；反射验证策略仅一个public属性且无Natural/Complete能力位、关闭时即使模型green零候选、故事与便签活动类型不同且故事开关不能启便签。
+- 本轮重建后分别实际完整跑Rules628（624+4）与Game199（重跑），总计827，0警告0错误。
+- 限制：仅纯只读单快照选择；无真实并权威快照/recvMap读取、任务完成自然进度评估、活动enter的副作用/成本验证、收益价值未知、最高奖励选择未实现。无持久尝试账本/回执确认/防重/恢复/自动推进/Host/RPC或发送；candidate不是可领、已领、授权或到账证明。便签自然推进仍明确不做。
