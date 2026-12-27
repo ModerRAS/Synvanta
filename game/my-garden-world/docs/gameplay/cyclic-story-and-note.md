@@ -360,3 +360,8 @@
 
 - 无生产代码变更；新增1项JSON解析边界回归：最低有效batchId1/orderIdx0（含空白与属性重排）和long.MaxValue两字段可本地解析；负batchId、order超Int64、小数、尾随垃圾、尾逗号均false/null参数/稳定原因。
 - 本轮Release重建Game零警告；完整Rules669+Game267=936通过。只是本地惰性结构边界，不证明真实协议接受或授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round223）
+
+- 惰性`CyclicStoryRewardClaimArgument`改为显式构造和带校验init属性/私有后备字段：`BatchId>0`、`OrderIdx>=0`在new及with更新均强制，非法值抛ArgumentOutOfRangeException；有效record相等、规范化JSON及严格解析兼容不变。修正了自动属性初始化只护构造却被with绕过的缺口。
+- 新1项Game Fact覆盖有效/最大边界构造、三种非法构造、with非法赋值及解析器正例；最终完整Rules669+Game268=937零警告错误。仍本地惰性数据不变量，非真实协议授权，无Host/RPC/发送或到账。

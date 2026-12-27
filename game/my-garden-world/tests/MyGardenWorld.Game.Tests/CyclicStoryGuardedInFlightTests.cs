@@ -193,4 +193,14 @@ public sealed class CyclicStoryGuardedInFlightTests
         };
         foreach (var c in invalid) { Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(c.Json, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal(c.Reason, reason); }
     }
+
+    [Fact]
+    public void Documented_argument_record_rejects_invalid_batch_or_order_at_construction_so_only_valid_local_views_serialize()
+    {
+        Assert.Equal(new CyclicStoryRewardClaimArgument(1, 0), new CyclicStoryRewardClaimArgument(1, 0)); Assert.Equal(long.MaxValue, new CyclicStoryRewardClaimArgument(long.MaxValue, long.MaxValue).BatchId);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CyclicStoryRewardClaimArgument(0, 0)); Assert.Throws<ArgumentOutOfRangeException>(() => new CyclicStoryRewardClaimArgument(-1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new CyclicStoryRewardClaimArgument(1, -1));
+        var valid = new CyclicStoryRewardClaimArgument(1, 0); Assert.Throws<ArgumentOutOfRangeException>(() => valid with { BatchId = 0 }); Assert.Throws<ArgumentOutOfRangeException>(() => valid with { OrderIdx = -1 }); Assert.Equal(new CyclicStoryRewardClaimArgument(1, 0), valid);
+        var fromParser = Assert.IsType<CyclicStoryRewardClaimArgument>(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson("{\"batchId\":7,\"orderIdx\":2}", out var parsed, out var error) ? parsed : null); Assert.Null(error); Assert.Equal(7, fromParser.BatchId); Assert.Equal(2, fromParser.OrderIdx);
+    }
 }

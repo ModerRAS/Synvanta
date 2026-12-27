@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round222）故事奖励参数JSON解析边界回归：生产代码不改，新增真实Fact验证宽松JSON空白/键重排下最低有效batch1/order0及long.MaxValue两字段可解析，负batch、order溢出Int64、小数、尾随垃圾、尾逗号分别拒绝且稳定原因。完整Rules669+Game267=936零警告。仍仅本地惰性结构解析，不证明服务器协议/授权，无Host/RPC/发送/到账。
+> 2026-12-28（round223）故事惰性奖励参数记录自校验：CyclicStoryRewardClaimArgument改显式构造+带校验init属性/私有后备字段，batchId<=0或orderIdx<0在new及with更新均抛ArgumentOutOfRangeException（用ThrowIfNegativeOrZero/ThrowIfNegative），确保本地视图永不能表示非法范围或将输出它的JSON。原匹配/规范JSON保持。新Fact覆盖有效边界、构造拒绝with拒绝与解析器正例；完整Rules669+Game268=937零警告。仍本地惰性数据不发送不授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1985,3 +1985,11 @@
 - 拒绝batchId=-1→batch-invalid；orderIdx=9223372036854775808超Int64→order-invalid；1.0小数batch→batch-invalid；0.5小数order→order-invalid；合法对象后trailing垃圾→invalid；对象尾逗号→invalid；全部false/argument null/精确原因。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game267=936通过，无失败跳过。
 - 限制：只验证本地惰性JSON形状与Int64整数边界，不声明服务器会接受最大值/空白/排列，不读写游戏或文件、不签名不发送不授权，无Host/RPC或到账。
+
+## 本轮新增（goal round 223）
+
+- `CyclicStoryRewardClaimArgumentResult.cs`的惰性record不再暴露可带任意值的自动属性：显式构造`(long batchId,long orderIdx)`先用`ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchId)`/`ThrowIfNegative(orderIdx)`校验，再存私有后备字段；公开正/零初始化`BatchId`/`OrderIdx`的init访问器分别用ThrowIfNegativeOrZero/ThrowIfNegative校验value再写后备字段。故正常new边界有效，无意new(0,0)/new(-1,0)/new(1,-1)以及`valid with { BatchId=0 }`/`valid with { OrderIdx=-1 }`都被拒绝，原有效对象不被修改。
+- 保持record值相等、ToDocumentedArgumentJson规范输出、Codec.TryParseDocumentedArgumentJson成功构建及所有Prepare重载返回类型/Ready门槛不变。开发中最初试的紧凑构造/自动属性初始化只约束直接构造，with表达式可绕过导致新增断言失败；改用显式init访问器强制校验后重编译通过。Rules无改。
+- `CyclicStoryGuardedInFlightTests`新增1 Fact（Game267→268）：new(1,0)值相等、new(long.MaxValue,long.MaxValue)边界可构造；new(0,0)、new(-1,0)、new(1,-1)抛ArgumentOutOfRangeException；valid with非法BatchId或OrderIdx也抛异常且valid保持(1,0)；Codec合法JSON batch7/order2解析出对应值。既有JSON/就绪/拒绝/零写测试全部仍通过。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game268=937通过，无失败跳过。
+- 限制：仅本地惰性参数record的值域不变量，不代表服务器允许这些边界值/真实库存或收费；不改变网络/签名/发送/授权/到账缺失。
