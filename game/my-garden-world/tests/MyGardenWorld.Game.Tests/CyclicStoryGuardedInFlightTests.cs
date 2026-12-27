@@ -267,4 +267,18 @@ public sealed class CyclicStoryGuardedInFlightTests
         var overLimit = core + new string(' ', CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength + 1 - core.Length); Assert.Equal(4097, overLimit.Length); Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(overLimit, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal("cyclic-story-argument-json-too-long", reason);
         Assert.Equal(4096, CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength);
     }
+
+    [Fact]
+    public void Both_documented_argument_review_overloads_propagate_too_long_without_writing_even_when_policy_is_fresh_and_enabled()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); var overlong = "{\"batchId\":99,\"orderIdx\":0}" + new string(' ', CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength);
+        try
+        {
+            var coordinator = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var inflight = coordinator.Inspect().Ledger; var raw = File.ReadAllText(path);
+            var basic = coordinator.ReviewDocumentedArgumentJson(7, overlong); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, basic.Status); Assert.Equal("cyclic-story-argument-json-too-long", basic.Reason); Assert.Null(basic.Argument); Assert.Equal(inflight, basic.Ledger);
+            var fresh = coordinator.ReviewDocumentedArgumentJson(7, overlong, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, fresh.Status); Assert.Equal("cyclic-story-argument-json-too-long", fresh.Reason); Assert.Null(fresh.Argument); Assert.Equal(inflight, fresh.Ledger);
+            Assert.Equal(raw, File.ReadAllText(path)); var clipped = overlong[..CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength]; Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, coordinator.ReviewDocumentedArgumentJson(7, clipped, On, Green(), Period).Status); Assert.Equal(raw, File.ReadAllText(path));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }
