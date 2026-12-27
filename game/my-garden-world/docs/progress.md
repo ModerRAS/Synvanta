@@ -1366,7 +1366,7 @@
 ## 本轮新增（goal round 162）
 
 - 新 `Game/SpecialOrders/SpecialOrderVideoFailureCooldownFileStore.cs`：`SpecialOrderVideoFailureCooldownFileStatus Missing=0/Valid=1/Invalid=2`；`SpecialOrderVideoFailureCooldownFileRead(Status,Failures?,Error)`，Failures为Rules不可变字典。仅显式路径存储/读出冷却阻断线索，不新增视频动作。
-- 构造拒绝null/空白/whitespace路径ArgumentOutOfRange? 实际ArgumentException，Path.GetFullPath；FullPath暴露规范路径；非文件缺失Read→Missing/null/error null且不创文件。存在文件用UTF8读→Codec TryDeserialize：成功Valid+字典+error null，编解码失败Invalid+null+codec error（fallback）；IOException/UnauthorizedAccessException→Invalid/null/`special-video-cooldown-file-read-failed`。只读不改文件，不自动清过期，不认为Valid=真实发生失败。
+- 构造拒绝null/空白/whitespace路径并抛ArgumentException，Path.GetFullPath；FullPath暴露规范路径；非文件缺失Read→Missing/null/error null且不创文件。存在文件用UTF8读→Codec TryDeserialize：成功Valid+字典+error null，编解码失败Invalid+null+codec error（fallback）；IOException/UnauthorizedAccessException→Invalid/null/`special-video-cooldown-file-read-failed`。只读不改文件，不自动清过期，不认为Valid=真实发生失败。
 - Write先ArgumentNullException null，再Codec.Serialize验证完整字典（坏键/until<300000抛ArgumentException且尚未建目录）；lock内建父目录，同目录唯一隐藏 `.tmp` FileMode.CreateNew/Share.None/WriteThrough，无BOM UTF8写完整JSON，Flush(flushToDisk:true)，Move(temp,path,overwrite:true)替换；只finally清自己的临时文件；IO/权限写异常不吞不外宣已持久化。Write不自动拿租约，不清理过期条目不隐式修改坏文件。
 - `TryAcquireExclusiveLease(out error)`只在选定`.lock`同路径创建OpenOrCreate/ReadWrite/FileShare.None/DeleteOnClose文件流；合作者持有→null/`special-video-cooldown-file-lock-busy`，权限失败→unavailable；返回IDisposable租约，重复Dispose安全释放；不等待/不抢锁/不提供公平性。试验证明持有租约时写仍可发生，租约纯可选合作协调。
 - 新增3项Game真实系统临时目录测试：缺失→写空精确JSON→新实例Valid+空，写两类规范键/过期保留/清除单键保留另一键/回写空、无残tmp或lock；构造空白/null Write/坏值/坏键Argument且不建目录，损坏文件Read Invalid分类且非法Write不覆盖，之后有效Write恢复；可选租约两实例互斥/错误码/同实例重入拒绝/持有中Write不被自动锁阻/Dispose释放可再取。
