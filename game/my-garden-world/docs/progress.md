@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round118）月花购买只读文件预检 `MonthFlowerPurchaseFilePreflight`：读显式尝试文件，缺失按Empty、坏文件不评估不覆盖；忽略调用方LedgerStatus，按正候选花ID投影加载态并调用默认关纯资格规则，结果含Evaluated/Error/ProjectedLedger/Eligibility?。3新Game真实临时文件测试。本轮Game完整120实际通过（Rules512未改未重跑），总632，零警告错误。未持锁/非授权/无发送。
+> 2026-12-27（round119）月花购买防护预留 `MonthFlowerGuardedReservation`：策略无效/默认关/证据已失败不进锁不建文件；其余在可选OS独占.lock内读文件、以正花ID投影账本并再次运行纯资格→仅Eligible才纯Reserve→Write→回读，成功Reserved pending；证据或账本拒Ineligible原态不变，忙/坏文件Unavailable不覆盖，写失败/回读不符不宣称成功。3新Game真实临时文件测试；本轮Game完整123实跑（Rules512未改未重跑），共635；仅本地预留非发送/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -950,3 +950,13 @@
 - 新增3项Game真实临时目录测试：Missing→投影Clean但默认仍disabled、显式开并通过、旧快照仍阻；持久Confirmed201对同花→ConfirmedCurrent阻、对其它202→ConfirmedOther且可候选、调用方标Clean或Corrupt不改变投影；坏shape→false/schema-invalid/Unknown/null/原文件保留、预留/在途/Unknown依次投影并阻断，null证据Unknown、Enabled true missing-evidence、默认disabled优先、store null不评估。修正类型名和null候选预期。
 - 本轮构建并实际完整跑Game120通过（新3+原117）。Rules512未改动未重跑（上轮实跑），当前集合632；0警告0错误。
 - 限制：无租约读取，可能与协调器写并发产生单次旧/新快照；文件读和纯判断及后续预留不原子，不预留库存、不保存资格结果/过期时间；不验证真实报价/币种/VIP/余额/快照来源。无真实回执/自动证据分类/恢复、无Game/Host实际策略注册或购买发送，默认关闭且候选非授权。
+
+## 本轮新增（goal round 119）
+
+- 新增 `Game/VipTiming/MonthFlowerGuardedReservation.cs`：`MonthFlowerReservationStatus Reserved/Ineligible/Unavailable/PersistenceFailed/PersistenceUnverified`，结果`MonthFlowerReservationResult(Status,Reason,State?,Eligibility?,ProjectedLedgerStatus)`；静态`Reserve(policy,evidence?,store?)`。仅默认关闭纯资格通过后才写一个pending预留；不发请求。
+- 预检短路：policy null/无效上限/非正期望→Ineligible policy-invalid；disabled→purchase-disabled；evidence null→missing。对非null证据先把LedgerStatus置Unknown跑纯规则，其非ledger失败（旧快照/价格/余额/VIP等）均直接Ineligible而不取锁/不创建目录，保留对应Eligibility；仅ledger阻挡时才继续检查store并取租约。Enabled/坏证据不偷写。
+- 防护路径：store null→Unavailable store-missing；TryAcquireExclusiveLease失败→Unavailable lock-busy/unavailable；Read Invalid→Unavailable具体codec错误不覆盖；Missing Empty、Valid IsValid。以evidence.FlowerId经Project推导（忽略调用方LedgerStatus），完整纯Evaluate；不Eligible→Ineligible返回加载state和原eligibility。后调用纯Reserve（仍可能因不变量拒绝→Ineligible）。
+- 写阶段：仅接受转移写store，然后严格Read且状态Equals才→Reserved(reason reserved-in-memory,新Pending state,eligible,原投影Clean/ConfirmedOther)。IOException/Unauthorized→PersistenceFailed/null state；回读无效或不等→PersistenceUnverified/null；两者不自动重试不称成功。租约在整个读→判→写→回读保持并退出释放；其他合作者被拒。
+- 新增3项Game真实临时目录测试：默认关/旧快照零目录文件；显式开+168价格/余额等值+调用方伪造Clean/Corrupt仍按实际Clean→Reserved且文件Pending、二次Ineligible Pending保持；持久InFlight/Unknown/Confirmed当前均覆盖调用方声明拒绝且文件字节不变；坏价格/余额/VIP/售卖/Count/快照/期望ID均不写；evidence/store null、坏版本文件不变、外部持锁busy不写、释放后本守卫Reserved且协调器可InFlight。
+- 本轮重建并实际完整Game123通过（新3+原120）；Rules512未改动未重跑（上轮实跑），当前集合635；0警告0错误。
+- 限制：Store Write没有fsync/掉电保证；未注入真实IO失败/回读失败故障测试，守卫仅合作者锁而非强制跨进程互斥；无真实报价/币种/VIP/余额/快照来源验证，不预留真实库存或保证扣费，无证据分类/自动恢复/Host注册/创建gs.monthFlower.buy或发送器。成功Reserved只是本地持久pending，绝非请求授权/到账，默认关。
