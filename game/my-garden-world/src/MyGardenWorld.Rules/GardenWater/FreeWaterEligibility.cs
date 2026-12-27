@@ -68,7 +68,7 @@ public static class FreeWaterEligibilityPlanner
         Plan(syncValue, windows, enabled, authority is { Kind: WaterAuthorityKind.ServerAuthoritative } ? authority.Count : null,
             threshold, nowUnixMs, timeZone);
 
-    private static bool TryLedger(JsonNode? syncValue, out JsonObject? ledger, out string? reason)
+    internal static bool TryLedger(JsonNode? syncValue, out JsonObject? ledger, out string? reason)
     {
         ledger = null; reason = null;
         if (syncValue is not JsonObject root) { reason = "free-water-ledger-missing"; return false; }
@@ -83,7 +83,7 @@ public static class FreeWaterEligibilityPlanner
         ledger = direct ?? nested; return true;
     }
 
-    private static bool TryReceivedIndices(JsonObject ledger, DateOnly today, TimeZoneInfo timeZone, out HashSet<int> indices, out string? reason)
+    internal static bool TryReceivedIndices(JsonObject ledger, DateOnly today, TimeZoneInfo timeZone, out HashSet<int> indices, out string? reason)
     {
         indices = []; reason = null;
         if (!ledger.TryGetPropertyValue("rTime", out var rTimeNode) || rTimeNode is null

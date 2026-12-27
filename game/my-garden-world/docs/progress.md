@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水滴余额信任标签不可变状态——仅已知服务端快照可标 ServerAuthoritative；基于其做客户端算术只能 ClientComputedFromServerBaseline 且授权/回执均 false；水源动作后失效、非法/溢出/欠余额归 Invalidated。`PlanWithAuthority` 只把 ServerAuthoritative 数量交给免费水滴预检。**无新鲜度时效、持久失效、发送/到账/GameHost/实机**。
+> 2026-12-27 本轮新增：免费水滴无状态纯回执证据——仅在 ready 基线、正前值上，后续可信服务端权威余额严格增加或 after 账本当日 recvIdx 纳入计划 idx 才 Confirmed；客户端推算水准入、ok 确认文本不作输入；同日/旧日/其他idx/坏账本均不确认。**无请求关联/持久尝试/发送/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -366,6 +366,14 @@
 - `FreeWaterEligibilityPlanner.PlanWithAuthority(...,WaterAuthorityState? authority,...)` 只当 Kind=ServerAuthoritative 时传 Count 给既有 Plan；ClientComputed/Invalidated/null 全按 authority-unknown 阻断。测试覆盖服务端低水可由权威值进入 ready、客户端扣减或失效值不能进入。
 - 明确边界：ObservedAtUnixMs 仅存储，不自动判定新鲜/年龄；无观测时间/来源一致性验证、后台刷新、动作后自动接线或持久化；无发送/到账/GameHost/实机。
 - 新增 `WaterAuthorityTrustTests` 3项（服务端/未知；客户端推算不授权且不链式/不下溢；失效不可变与免费水滴门拒绝客户端推算）。Rules完整254项；Game重新构建54项，共308项通过。
+
+## 本轮新增（goal round 48）
+
+- 新增 `GardenWater/FreeWaterReceipt.cs`：FreeWaterReceiptVerifier.Verify(baselineReadyReport,beforeServerBalance>=0,afterSync,afterAuthority?,now,tz)。基线必须 ready 且 PlannedRequest.Idx==ActiveSlotIndex；否则 invalid baseline。未把 ok/errMsg 文本作为确认输入。
+- 证据1：afterAuthority Kind=ServerAuthoritative 且 count>=0 并严格大于 before -> balance increase；ClientComputed/Invalidated/null 绝不计为余额增加，AfterServerBalance=null。证据2：after canonical或一致嵌套账本的显式 rTime 换到注入时区为当前本地日、recvIdx 完整有效且含基线计划 idx -> indexObserved；旧日/其他idx/坏账本不确认。
+- 两者任一共存分别原因 balance-increase/index/both；均无 reason evidence-not-observed。不修改 baseline 或 authority；无尝试/请求 id 关联，调用方给的 after 快照不是自动权威刷新。
+- 新增 `FreeWaterReceiptVerifierTests` 3项（余额增加/索引/两者；客户端推算与同日同额/其他idx/旧日/坏账本；无效基线/负前值/无证据）Rules 完整257项通过；Game重新构建54项通过，共311项。
+- 未实现：真实发送/回执请求关联、刷新节流、确认后的持久完成账本/防重发、同轮二次领取、失败分类、Game/Host或实机；自动将服务端快照标权威仍由调用方负责。
 
 ## 已知边界
 
