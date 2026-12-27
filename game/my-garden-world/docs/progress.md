@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round232）故事参数JSON规范化入口长度边界回归：生产不改，扩展既有normalizer Fact验证合法紧凑JSON左侧补空白到恰4096→true且收紧为规范紧凑串/error null，4097→false/null normalized/too-long；既有重排规范化/幂等/错误传播断言保持。完整Rules669+Game275=944零警告。仍纯本地惰性字符串，无写入/发送/授权/到账。
+> 2026-12-28（round233）故事惰性参数record恢复解构API：Round223由位置record改显式构造时遗漏的Deconstruct现补回，批/订单值都取带校验的公开属性，新/有效with结果解构映射正确，原构造与init校验/相等/JSON不变。1新Game Fact验证tuple、显式out及with后解构；完整Rules669+Game276=945零警告。仍纯本地惰性数据不授权发送或到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2059,3 +2059,10 @@
 - 原该Fact的重排/外围空白规范化、再次normalize幂等、null/坏JSON/数组/额外字段/负order/超长原错误传播断言保持。未新增接口或行为。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game275=944通过，无失败跳过。
 - 限制：仅本地受4096字符上限的惰性JSON规范化边界，不证明真实服务器协议/签名/发送授权，无Host/RPC或到账。
+
+## 本轮新增（goal round 233）
+
+- `CyclicStoryRewardClaimArgument`补回显式`Deconstruct(out long batchId,out long orderIdx)`：分别从带校验的公开`BatchId`/`OrderIdx`属性输出。Round223将位置record改为显式构造+校验init属性时遗漏了原自动生成的解构API，本轮恢复兼容；不改变构造/init值域校验、record相等/哈希、属性名、ToDocumentedArgumentJson或Codec。
+- `CyclicStoryGuardedInFlightTests`新增1 Fact（Game275→276）：new(99,7)的tuple解构及显式out为99/7且等于公开属性；有效with OrderIdx=8得到(99,8)解构正确而原argument.OrderIdx仍7。仅本地内存值语义无IO/网络/发送。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game276=945通过，无失败跳过。
+- 限制：解构仅暴露已校验本地惰性参数，不证明服务器协议/库存/授权，无Host/RPC/签名发送/回执到账。

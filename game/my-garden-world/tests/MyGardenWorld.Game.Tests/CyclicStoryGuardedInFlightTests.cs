@@ -302,4 +302,13 @@ public sealed class CyclicStoryGuardedInFlightTests
         var core = "{\"batchId\":1,\"orderIdx\":0}"; var padded4096 = core.PadLeft(CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength); Assert.Equal(4096, padded4096.Length); Assert.True(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(padded4096, out var cappedNormalized, out var cappedError)); Assert.Null(cappedError); Assert.Equal("{\"batchId\":1,\"orderIdx\":0}", cappedNormalized);
         var padded4097 = core.PadLeft(CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength + 1); Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(padded4097, out var cappedRejected, out var cappedReason)); Assert.Null(cappedRejected); Assert.Equal("cyclic-story-argument-json-too-long", cappedReason);
     }
+
+    [Fact]
+    public void Validated_story_argument_record_keeps_deconstruction_and_named_property_mapping_for_exact_documented_fields()
+    {
+        var argument = new CyclicStoryRewardClaimArgument(99, 7);
+        var (batchId, orderIdx) = argument; Assert.Equal(99, batchId); Assert.Equal(7, orderIdx); Assert.Equal(argument.BatchId, batchId); Assert.Equal(argument.OrderIdx, orderIdx);
+        argument.Deconstruct(out var explicitBatch, out var explicitOrder); Assert.Equal(99, explicitBatch); Assert.Equal(7, explicitOrder);
+        var changed = argument with { OrderIdx = 8 }; Assert.Equal(99, changed.BatchId); Assert.Equal(8, changed.OrderIdx); var (changedBatch, changedOrder) = changed; Assert.Equal(99, changedBatch); Assert.Equal(8, changedOrder); Assert.Equal(7, argument.OrderIdx);
+    }
 }

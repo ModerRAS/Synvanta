@@ -409,3 +409,8 @@
 ## 当前实现进度（round232）
 
 - 无生产变更；扩展normalizer测试验证空白补齐至恰4096的合法JSON可规范化并收紧为紧凑串，4097立即false/null/too-long；原幂等/错误传播保持。Game仍275，Rules669完整重跑共944，零警告错误。仍本地受限惰性字符串处理，无文件/网络/授权/发送/到账。
+
+## 当前实现进度（round233）
+
+- 恢复惰性`CyclicStoryRewardClaimArgument.Deconstruct(out batchId,out orderIdx)`兼容API（Round223显式构造改造时遗漏）；映射自身带校验属性，有效with后解构新值且原值不变。构造/init校验、相等及JSON等不变。
+- 1项新Game内存Fact验证tuple/显式解构与with更新；最终完整Rules669+Game276=945零警告错误。仅本地惰性值语义，不授权/发送/到账，无Host/RPC。
