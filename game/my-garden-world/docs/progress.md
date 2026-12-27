@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round105）土地原始JSON入口补强：`GardenLandSyncInputReader.ReadJson(string?)` 先空白→json-empty，JsonDocument.Parse坏语法→json-invalid，再递归拒绝任意深度的重复属性→json-duplicate，最后才物化为JsonNode交既有严格canonical Read；错误均false空Rows不部分输出。2新Rules测试，本轮Rules完整485+Game完整109实际通过=594。仅已解码字符串，不查原始UTF-8/重复字节细节，仍无时间权威/经验或土地动作。
+> 2026-12-27（round106）土地免费催熟纯时机规则 `GardenLandFreeSpeedUpRules`：Policy默认Enabled=false阈值59000ms/最大60000；关闭或坏策略（null/阈值<=0/>60000）先拒；显式开时仅now>0、有效非熟state2行、正已知NextTime且0<remaining<=阈值才Eligible/timing-candidate（不因过期候选）；剩余>阈值/不属或状态非2拒绝。3新Rules测试，本轮Rules完整488+Game完整109实际通过=597。仅纯时机线索，不证明免费、不检查每日次数/道具/经验/回执/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -830,6 +830,14 @@
 - 新增2项Rules测试：有效canonical JSON与node入口同landId/state3；根/嵌套row/数组对象/两个$usrLandTot重复全部json-duplicate；null/空/空白、坏语法、尾随、注释拒绝为empty/invalid且空Rows，合法JSON但错shape→map-unavailable或row-invalid空Rows。原有3测试仍通过。
 - 本轮完整Rules485项通过（483+2），重新构建并实际跑Game109项通过，共594项本轮实际通过。
 - 限制：仅是土地输入格式硬化，不接触真实账号/网络/同步可信度/服务器时钟，不执行任何收获/浇水/播种/经验/预算/回执/冷却/策略/Host/发送；格式通过/分类 Eligible均不是动作授权。
+
+## 本轮新增（goal round 106）
+
+- 新增 Rules `GardenLandFreeSpeedUpPolicy(bool Enabled=false,long ThresholdMilliseconds=59000)`、`GardenLandFreeSpeedUpDecision(Eligible,Reason,RemainingMilliseconds?)` 与`GardenLandFreeSpeedUpRules.Evaluate(policy?,row?,nowUnixMs)`。DefaultThreshold59000/Max60000与文档L16常量一致；默认关闭，未读取任何旧配置或服务器。
+- 顺序：policy null或阈值<=0/>60000→policy-invalid/false；Enabled=false→disabled/false早拒（即使窗口内）；now<=0→clock-invalid；row null或LandId<=0→row-invalid；State不精确2或Mature=true→not-timed-growing；NextTime null/<=0→next-time-unknown；NextTime<=now→not-within-window；否则remaining=next-now，剩余<=阈值→Eligible true/timing-candidate/remaining，超过→not-within-window/false/remaining仅诊断。无溢出：next>now>0差值安全；全局默认不读时钟。
+- 新增3项Rules测试：默认策略窗口内仍disabled、null/零/负/60001阈值invalid（包括disabled也先策略invalid）、1与60000允许；显式开默认阈值remaining1/59000可、59001拒，自定义60000在60000可/60001拒，恰now或过去/Mature true不候选；state1/3/9、null/0/负NextTime、零LandId/null行、now0拒，正future仅候选。
+- 本轮完整Rules488项通过（485+3），重建并实际跑Game109项通过，共597项本轮实际通过。
+- 限制：仅为调用方已解码行与原子的时机布尔候选，不验证时间来源、服务器权威/nextTime语义或真实同步；Enabled仅是纯策略字段不是生产已开启。接口叫speedUpFree/无参不等于真的免费，未验证每日次数、道具消耗、经验守卫、冷却、平台/版本、结果到账；没有构造/发送`speedUpFree`、无意图/回执/重试/策略/Host/实机。Eligible不是动作授权，继续默认关闭。
 
 ## 已知边界
 
