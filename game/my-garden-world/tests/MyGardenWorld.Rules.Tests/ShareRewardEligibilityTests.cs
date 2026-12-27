@@ -60,4 +60,19 @@ public sealed class ShareRewardEligibilityTests
         Assert.Equal("share-art-made-invalid", FlowerArtFirstShareEligibilityRules.Evaluate(Art, [4, 4], [], [], ShareLedgerPendingState.None, 0, 0).Reason);
         Assert.Equal(1800000, CultivationShareEligibilityRules.FailureCooldownMilliseconds);
     }
+
+    [Fact]
+    public void Cultivation_overload_uses_explicit_cooldown_value_and_requires_valid_evidence_and_clock()
+    {
+        CultivationShareObservation[] rows = [new(10, 2, 0)]; const long now = 1_800_000_000_000;
+        Assert.Equal("share-cultivation-disabled", CultivationShareEligibilityRules.Evaluate(ShareRewardSettings.AllDisabled, rows, [], ShareLedgerPendingState.None, 0, 0, null, now).Reason);
+        Assert.Equal("share-cultivation-cooldown-unknown", CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, null, now).Reason);
+        Assert.Equal("share-cultivation-cooldown-unknown", CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, new ShareRewardCultivationCooldown(0), now).Reason);
+        Assert.Equal("share-cultivation-clock-invalid", CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, ShareRewardCultivationCooldown.Empty, 0).Reason);
+        var ready = CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, ShareRewardCultivationCooldown.Empty, now); Assert.True(ready.Eligible); Assert.Equal(10, ready.CandidateTargetId);
+        var cooldown = ShareRewardCultivationCooldown.Empty.RecordBusinessRejection(now);
+        Assert.Equal("share-cultivation-cooldown-blocks", CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, cooldown, now + 1).Reason);
+        Assert.Equal("share-cultivation-cooldown-blocks", CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, cooldown, now + 1_799_999).Reason);
+        var expired = CultivationShareEligibilityRules.Evaluate(Cultivation, rows, [], ShareLedgerPendingState.None, 0, 0, cooldown, now + 1_800_000); Assert.True(expired.Eligible); Assert.Equal(now + 1_800_000, cooldown.BlockedUntilUnixMs);
+    }
 }

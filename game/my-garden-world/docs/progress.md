@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round92）培育分享失败冷却增加显式路径文件存储 `ShareRewardCultivationCooldownFileStore`：严格version1 JSON（恰好version/blockedUntilUnixMs正或null），Missing/Valid/Invalid；显式RecordBusinessRejection(now>0)经独占同路径.lock租约读改写持久取max+30分钟，RecordAuthoritativeSuccess显式清空，无效参数/损坏/争用/写失败不假成功；3项真实临时目录测试，Game完整100本轮通过（97+3）；Rules未改沿用上轮460，共560证据。仍无自动分类/定时器/默认衔接资格bool/策略/Host/凭证/发送。
+> 2026-12-27（round93）培育分享纯资格新增冷却证据重载 `CultivationShareEligibilityRules.Evaluate(..., ShareRewardCultivationCooldown? cooldown, long nowUnixMs)`：仅在已开培育线且值有效/时钟正时以纯IsBlocked决定阻断，缺失/无效冷却未知、坏时钟明确拒绝，过期边界不自动清值。旧人工bool重载保留仅供纯单测兼容；1新Rules测试，本轮Rules完整461+Game完整100实际通过=561。仍纯内存，不读文件/不自动调用/不接尝试账本/策略/Host/SDK/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -722,6 +722,13 @@
 - 新增3项真实临时目录测试：Missing已知Empty、Record后新store Valid读回30分钟截止、后来拒绝延长、较小候选unchanged、权威成功清除且重复unchanged；预置坏JSON读写拒绝原字节保留、no时钟/负/无效Write拒绝不建目录、有效显式覆盖恢复；外部持OS lock令Record lock-busy且不创建目标，释放后成功。
 - 完整Game100项本轮通过（97+3）；Rules未改沿用上轮完整460项，共560项已有通过证据。仅本机同进程真实文件测试。
 - 限制：冷却文件独立于分享尝试账本/资格规则，无跨文件事务、自动日切清冷却、业务拒绝/成功分类器、回执证据、计时器或自动调用。仍未接入ShareRewardAttemptRules/Coordinator或培育资格failureCooldownBlocked，无策略/Game宿主/SDK合法凭证或发送动作。文件持久化只记内部冷却，不是分享授权；禁止直接分享/模拟广告/绕过平台。
+
+## 本轮新增（goal round 93）
+
+- `CultivationShareEligibilityRules` 增纯重载 `Evaluate(settings?, cultivatedFlowers?, locallyAttemptedFlowerIds?, pendingState, attemptsThisRun, attemptsToday, ShareRewardCultivationCooldown? cooldown, long nowUnixMs)`。优先验证精确培育线开启（关闭总是share-cultivation-disabled，即使冷却未知）；开启时冷却缺失或IsValid=false返回share-cultivation-cooldown-unknown，now<=0返回share-cultivation-clock-invalid；否则调用已有完整资格合取并传入 `cooldown.IsBlocked(now)`。不修改cooldown值，不读取时钟/文件。旧传bool重载尚未删除，保留现有纯测试用途；新调用应优先显式cooldown值，防止调用方把未知压成false。
+- 新增1项Rules测试：关闭线+null仍disabled；培育开启null/无效冷却unknown且不回退空；空冷却now0 clock-invalid；Empty有效now正 Eligible候选10；真实记录30分钟阻断now+1及截止前1毫秒，恰截止时刻视为可再次评估且只读不改原until。原bool重载测试保持通过。
+- 本轮完整Rules461项通过（460+1）；重新构建并完整运行Game100项通过，共561项本轮实际通过。
+- 限制：此重载只把已存在纯值接入纯资格，不读取round92冷却文件、不调用Record/清除，不连接ShareRewardAttemptCoordinator/账本、不做业务拒绝/成功分类、不自动计时/触发状态变化、不涉及资格与账本串联或实际结果。无IStrategy/Host动作/SDK凭证/分享发送；候选和冷却过期仅表示纯评估条件成立，不表示平台允许或已奖励，继续禁直接分享和广告绕过。
 
 ## 已知边界
 

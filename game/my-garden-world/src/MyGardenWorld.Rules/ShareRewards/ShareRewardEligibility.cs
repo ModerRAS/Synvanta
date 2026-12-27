@@ -58,6 +58,18 @@ public static class CultivationShareEligibilityRules
     public const int DailyLimit = 3;
     public const long FailureCooldownMilliseconds = 30 * 60 * 1000;
 
+    /// <summary>Uses explicit pure cooldown evidence. Missing/invalid cooldown or nonpositive clock fails closed; no stored value is modified.</summary>
+    public static ShareTargetEligibility Evaluate(ShareRewardSettings? settings,
+        IReadOnlyCollection<CultivationShareObservation>? cultivatedFlowers,
+        IReadOnlyCollection<long>? locallyAttemptedFlowerIds, ShareLedgerPendingState pendingState,
+        int attemptsThisRun, int attemptsToday, ShareRewardCultivationCooldown? cooldown, long nowUnixMs)
+    {
+        if (settings is null || !settings.IsEnabled(ShareRewardKind.Cultivation)) return Blocked("share-cultivation-disabled");
+        if (cooldown is null || !cooldown.IsValid) return Blocked("share-cultivation-cooldown-unknown");
+        if (nowUnixMs <= 0) return Blocked("share-cultivation-clock-invalid");
+        return Evaluate(settings, cultivatedFlowers, locallyAttemptedFlowerIds, pendingState, attemptsThisRun, attemptsToday, cooldown.IsBlocked(nowUnixMs));
+    }
+
     public static ShareTargetEligibility Evaluate(ShareRewardSettings? settings,
         IReadOnlyCollection<CultivationShareObservation>? cultivatedFlowers,
         IReadOnlyCollection<long>? locallyAttemptedFlowerIds, ShareLedgerPendingState pendingState,
