@@ -245,3 +245,8 @@
 
 - 账本Codec版本化修正取代round198初稿：无Abandoned的旧状态保持原v1精确编码；含Abandoned一律写v2（version2、phase6）。解码只接受1或2，其他报version-unsupported；v1夹带Abandoned报state-invalid，v2只接受合法阶段1至6，phase7仍invalid。v2仅旧阶段读回后canonical写回v1。
 - 2新Rules版本测试更新原Codec/Abandonment探针；本轮Release重建完整实跑Rules659+Game229=888，零警告错误。无自动迁移/降级兼容或跨进程持久性增强，仍仅本地账本格式纠偏，不改变奖励/发送/Host/RPC/授权。
+
+## 当前实现进度（round200）
+
+- 新增`CyclicNoteRewardClaimEvidence`及`CyclicNoteRewardClaimEvidenceCodec`：前者是(AttemptId,Key,Before,After,独立证据声明,排他归因声明)不可变本地规范化证据包；后者v1 canonical JSON无损编码九键（含嵌套前后快照）。只校验结构、键正、批次绑定、恰三合法槽等，不要求可信标志为true、不验证来源/独立/归因、不决定确认；无效输入返回空结果并区分json/schema/version/state原因。
+- 3新Rules测试覆盖特殊字符周期与false/true声明/不受信事实往返、所有主要坏结构与版本/事实/重复槽拒绝、反射仅两Codec方法。最终Release重建完整实跑Rules662+Game229=891，零警告错误。尚无证据FileStore/租约/协调器审计接线或原始服务端采集；保存成功不是可信证据、到账、重试许可或权限。

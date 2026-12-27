@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round199）轮回便签账本版本化修正：取代round198的v1写phase6初稿。含Abandoned的账本统一v2（version2、phase6）；无Abandoned仍v1且原精确JSON不变。解码只接受v1/v2：v1夹带Abandoned报state-invalid；v2接受合法旧/新阶段；未知phase或版本安全拒绝。新增2项Rules版本测试，更新原编码探针；最终完整Rules659+Game229=888零警告。无自动迁移/旧二进制兼容，仍仅本地持久格式修正。
+> 2026-12-28（round200）轮回便签证据包规范编码：新增不可变`CyclicNoteRewardClaimEvidence`及严格v1规范JSON Codec，保存本地规范化前后快照、尝试键关联与两个调用方声明；只做结构/枚举/批次绑定与无损往返，不验证真实性不决定确认。3新Rules测试；最终Release重建完整Rules662+Game229=891零警告。尚无证据FileStore/协调器自动审计接线或原始服务端采集，仍仅本地候选证据，不是到账或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1770,3 +1770,13 @@
 - 新`CyclicNoteAttemptCodecVersioningTests`2项（Rules657→659）：①Pending、InFlight、Confirmed各自Serialize均StartsWith v1，读回Entries等值且重序列化字节同；Abandoned序列化v2含phase6，解码后条目等值且Abandoned，再序列化同字节。②手工v1 phase6被拒state-invalid/null；v2 phase6接受为Abandoned；v2 phase1接受并canonical写回v1；v2 phase7拒state-invalid/null；v3拒version-unsupported/null。
 - 本轮实际Release重建完整Rules659（657+2）与Game229（Game无新增测试，重建重跑验证FileStore经v2协议仍全通过），共888项，零警告零错误。
 - 限制：仅Codec版本规则纠偏，无自动迁移器/备份/降级工具；round198历史临时文件若以v1 phase6保存，本轮会按state-invalid拒读（该初稿未作为稳定发行格式，正式文件输出已统一v2）。旧二进制不识别v2将按unsupported拒绝，不能降级兼容。FileStore仍单文件合作租约，无更强跨进程锁/掉电恢复/目录事务；未触及奖励语义或Host/RPC/授权，所有Abandoned仍仅显式本地终态。
+
+## 本轮新增（goal round 200）
+
+- 新`Rules/CyclicStory/CyclicNoteRewardClaimEvidenceCodec.cs`同时定义不可变`CyclicNoteRewardClaimEvidence(long AttemptId,CyclicNoteAttemptKey Key,CyclicNoteRewardReadModel Before,CyclicNoteRewardReadModel After,bool EvidenceIndependentOfClaim,bool AttributionExclusiveToThisAttempt)`与静态`CyclicNoteRewardClaimEvidenceCodec`。只是本地规范化证据包结构/编码，供未来耐久审计接线；不是真实抓取器、可信时间戳、签名收据或独立验证，不改变账本/确认/Unknown解决。
+- 结构谓词：AttemptId>0、Key非null且BatchId/TaskId>0、PeriodKey非空白（原不透明字符串保真，含引号/换行/Unicode）；Before/After均非null且各自BatchId为正且恰等于Key.BatchId；各自Slots非default、恰3、各槽非null/TaskId正且互异/Completed、RecvMapClaimable、AlreadyClaimed皆为合法CyclicNoteFact枚举。不要求活动存在、4002、Phase2、任何可信标志为true、无障碍或归因排他；false标志与不可信快照如实存储供审计，绝不能因此当作正向证据。
+- `Serialize(evidence)`对null或结构不满足抛ArgumentException；有效包输出`JsonObject.ToJsonString()`紧凑canonical：根version1及attemptId/batchId/periodKey/taskId/evidenceIndependentOfClaim/attributionExclusiveToThisAttempt/before/after九键；每快照十键activityExists/activityType/phase/batchId/serverTimeTrusted/sessionAndGuardAllows/authoritativeSnapshotConfirmed/noNaturalProgressionOrOtherWritesConfirmed/recvMapReadable/slots，槽四键taskId/completed/recvMapClaimable/alreadyClaimed（枚举为整数）。轮次读取依据未改变。
+- `TryDeserialize(json,out evidence,out error)`失败不部分返回：空白/空白字符→cyclic-note-evidence-json-empty；JsonDocument解析JsonException→cyclic-note-evidence-json-invalid；根非对象、非精确十/九/四键、未知/重复/缺失键、类型不符（字符串冒充数字/布尔、小数、越界等）→cyclic-note-evidence-schema-invalid；version非精确整数1→cyclic-note-evidence-version-unsupported；合法结构但键/批次绑定不成立或重复TaskId等整体校验失败→cyclic-note-evidence-state-invalid。成功则回读原字段/空值/Unicode，重序列化同canonical字节。
+- 新`CyclicNoteRewardClaimEvidenceCodecTests`3项（Rules659→662）：①含引号、换行和中文的周期字符串及前后受信/不受信事实经Serialize→TryDeserialize→重Serialize字节相同，AttemptId/Key/flags/各槽事实及false权限、可信标记精确保留；独立证据false/排他true也可编码，不把false解释为业务拒绝。②null/零id/坏Key/错Before批次/单槽等结构非法序列化抛ArgumentException；null/空白/无效JSON/根null/数值冒充/布尔string/重复键/额外槽字段/小数Phase/taskId string等全部失败并null/error精确。③version2拒unsupported；AttemptId0、根BatchId100与快照绑定不符、非法Fact99、重复任务ID等拒；反射限Serialize/TryDeserialize两公开声明静态方法，无Verify/Confirm/Send/Save成员。
+- 本轮Release重建Rules完整662（659+3）全过；重建Game完整229（无新Game测试或生产改动，依赖仅引用新Rule类型）全过，共891项，零警告零错误。测试草稿修正了JSON转义书写假设（改为读取解析后的periodKey等值）以及根batch替换只改根键；最终通过。
+- 限制：仅纯Rules规范化本地证据包及Codec，无对应FileStore/租约/协调器自动写入或读取连线，不自动决定确认/拒绝，不进真实审计日志。前后快照由调用方提供且flags仍只是声明；编码成功/结构合法不代表独立、可信、归因正确、服务期真实或奖励到账。无原始协议响应解析/服务端时间戳/请求关联ID/数字签名或防篡改，不能替代原始证据保留或安全审计。JSON包含活动任务状态，应按账号私有资料处理，不写日志或泄露账户凭据；无Host/RPC/实机。
