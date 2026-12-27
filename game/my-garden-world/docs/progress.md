@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round153）宫殿订单缺货后再评估纯规则 `PalaceOrderShortageRecoveryRules`：仅显式TryRecordShortage(正订单ID,非负当时库存)形成记录；后续必须新鲜权威同步、无刷新/pending未完成、观察订单正：订单改变→可再评估（不看库存）；同订单需观察库存非null非负且严格>缺货时库存→可再评估；相等/更低或未知阻。MayReevaluate仅重查线索，不是可提交/重试；无真实缺货分类/持久/发送。3新Rules测试；本轮Rules完整570+Game160实跑=730，零警告错误。
+> 2026-12-28（round154）宫殿库存预留纯投影 `PalaceOrderInventoryReservationRules`：TryReserve仅正订单/正需求/正库存版本且库存非负足够生成PalaceInventoryReservation；IsIntact要求同订单/同需求数/同库存版本且库存>=预留；AvailableForOtherUse无预留返库存，有预留须有效同版本且库存>=预留才返库存-预留，否则null未知；不执行扣库存/原子预留/提交。3新Rules测试；本轮Rules完整573+Game160实跑=733，零警告错误；仅投影非真实预留。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1212,6 +1212,16 @@
 
 - 新增 `PalaceOrders/PalaceOrderShortageRecoveryRules.cs`：`PalaceOrderShortageRecord(OrderId,InventoryAtShortage)`、`PalaceOrderRecoveryObservation(FreshAuthoritativeSync,ObservedOrderId?,ObservedInventory?,PendingOrRefreshIncomplete)`、`PalaceOrderShortageReevaluationDecision(MayReevaluate,Reason)`；TryRecordShortage(orderId,inventory)/IsValid/Evaluate。仅缺货之后“允许重新评估”的纯门，绝不重试提交或证明已到到账。
 - TryRecordShortage仅正orderId且inventory>=0接受（库存0合法）返回record，否则null不抛。IsValid record非null/ID正/库存非负。记录须来自真实业务缺货语义由调用方保证；本规则不做错误文本/码解析，不自动将未知/超时/失败归缺货。
+
+## 本轮新增（goal round 154）
+
+- 新增 `PalaceOrders/PalaceOrderInventoryReservationRules.cs`：`PalaceInventoryReservation(OrderId,Quantity,InventoryVersion)`；TryReserve/TryRecord projection、IsValid、IsIntact、AvailableForOtherUse。纯预留投影，让其他消费以AvailableForOtherUse为库存计算界；不真正扣库存/锁定/提交。
+- TryReserve(orderId,requiredQuantity,inventoryQuantity,inventoryVersion)：订单ID、需求、版本必须>0，库存数量>=0且>=需求，返回record；否则null。边界等于可预留；inventory0/负面/未知/不足拒；只记快照所需量，不改变任何实际库存或预留集合。
+- IsValid：reservation非null且OrderId/Quantity/InventoryVersion均>0。IsIntact(reservation?,orderId,requiredQuantity,inventoryQuantity,inventoryVersion)：有效reservation、目标参数合法，reservation.OrderId==目标订单、Quantity==目标需求、InventoryVersion==当前明确版本，且inventoryQuantity>=reserved.Quantity；任一不匹配/库存变化/未知返回false说明预留不适用于此提交快照。
+- AvailableForOtherUse(inventoryQuantity,inventoryVersion,reservation?)→long?：库存非负、版本>0否则null；无预留返回原库存；有预留须IsValid且reservation.InventoryVersion==版本且库存>=reservation.Quantity，返inventory-reserved；旧版本/短缺小于预留/坏reservation返null不猜可自由量。只纯投影可自由使用界，不扣其他消费、不释放/自动滚动预留；无真实原子结算。
+- 新增3项Rules测试：TryReserve相等/大库存/极值，订单/需求/版本零负/极小负、库存负/min/少于需求/零均null；Available=库存-预留边界0，无预留原库存，跨版本/负库存/坏版本/小于预留null，空OrderId/Quantity/Version的坏reservation不计算；IsValid/IsIntact同订单需求版本与库存>=预留；错订单/需求/旧版本/库存不足/空/目标ID零需求零库存负版本零false；确认输入record不被修改（纯投影，非真实写）。
+- 本轮重建后分别实际完整跑Rules573（570+3）与Game160，共733，0警告0错误。
+- 限制：仅纯值/投影函数，未实现真实库存预留账本、跨消费原子CAS/同版本锁、与普通/特殊/顾客订单的扣减事务、网关库存读取或写回；无版本变更自动重验/释放/到期/持久恢复。没有真实订单选定/提交/缺货到账或经验保护证据、无失败冷却/GameHost策略/发送。即使Available=0/IsIntact=true也非提交权限，默认关。
 - Evaluate：record非法→invalid；observation null→missing；FreshAuthoritativeSync false→not-fresh-authoritative；PendingOrRefreshIncomplete true→refresh-or-pending-incomplete（先刷新/缺货回填未完成不查）；ObservedOrderId nonnull正否则observed-order-unknown；若观察订单≠旧订单→MayReevaluate true（order-changed，库存未知/负/低仍仅重新评估）；同订单时ObservedInventory必须非null非负否则observed-inventory-unknown-or-invalid；必须严格大于记录InventoryAtShortage才inventory-recovered；等于或更低→inventory-not-recovered。
 - 输出仅布尔可再评估，不转成PalaceOrderSubmissionEligibility；后续仍须满足提交完整纯资格、实际库存预留/原子版本、真实订单选择与到账等未实现条件。没有时间退避/冷却、没有自动等待缺货回升或定时再查、没有把同订单库存回升当作可提交授权。
 - 新增3项Rules测试：记录正/零库存/ID零负/库存负/nests；非法record三值均阻，null观察/旧同步/未完成刷新均阻；同订单等/低/零库存阻、未知负库存阻、严格高/极大库存可再查；订单改变即便库存0/null/负可再查、新订单null/0/负阻、非新鲜或pending即使订单变化仍阻、另一合法record回看回升；全部只MayReevaluate非提交。

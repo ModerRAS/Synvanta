@@ -143,3 +143,7 @@
 ### round153 增补
 
 - 纯 `PalaceOrderShortageRecoveryRules`：显式TryRecordShortage记正订单ID与非负当时库存；后续仅新鲜权威同步且无刷新/pending未完成时，订单变化或同订单库存严格更高才MayReevaluate true，相等更低未知阻。仅重新评估线索，不解析真实缺货、不重试提交、不授权；无持久/冷却/证据分类/Host发送。3新Rules测试；本轮重建完整实跑Rules570+Game160=730，0警告错误。
+
+### round154 增补
+
+- 纯 `PalaceOrderInventoryReservationRules`/PalaceInventoryReservation：TryReserve有效正订单需求版本且非负库存足够记快照量；IsIntact同订单/需求/版本且库存覆盖；AvailableForOtherUse无预留返库存，有预留仅有效同版本且库存足够返库存-预留否则未知null。3新Rules测试；本轮重建完整实跑Rules573+Game160=733，0警告错误。仅库存扣除界纯投影，无真实预留写/跨消费原子结算/版本重验释放/提交授权/Host发送。
