@@ -5,7 +5,7 @@ namespace MyGardenWorld.Rules.CyclicStory;
 public sealed record CyclicNoteRewardConfirmationDecision(bool Confirmed, string Reason);
 
 /// <summary>
-/// Pure confirmation filter for an already InFlight local note claim intent. A positive result requires two
+/// Pure confirmation filter for a dispatched, unresolved local note claim intent (InFlight or Unknown). A positive result requires two
 /// trustworthy snapshots for the same batch, a claimable target before, and authoritative Completed=Yes plus
 /// AlreadyClaimed No-to-Yes after. Independent read-only evidence and exclusivity of attribution are explicit
 /// caller attestations. Failure to confirm is not evidence of business rejection, and no outcome or RPC is sent.
@@ -24,6 +24,32 @@ public static class CyclicNoteRewardConfirmationRules
         var entry = ledger!.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
         if (entry is null) return No("cyclic-note-confirmation-attempt-not-found");
         if (entry.Phase != CyclicNoteAttemptPhase.InFlight) return No("cyclic-note-confirmation-attempt-not-inflight");
+        return EvaluateEvidence(entry, before, after, evidenceIndependentOfClaim, attributionExclusiveToThisAttempt);
+    }
+
+    /// <summary>Evaluates explicit evidence only for an actual Unknown attempt; never applies to InFlight, Pending or a terminal entry.</summary>
+    public static CyclicNoteRewardConfirmationDecision EvaluateUnknown(
+        CyclicNoteAttemptLedger? ledger,
+        long attemptId,
+        CyclicNoteRewardReadModel? before,
+        CyclicNoteRewardReadModel? after,
+        bool evidenceIndependentOfClaim,
+        bool attributionExclusiveToThisAttempt)
+    {
+        if (!CyclicNoteAttemptRules.IsValid(ledger)) return No("cyclic-note-confirmation-attempt-state-invalid");
+        var entry = ledger!.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
+        if (entry is null) return No("cyclic-note-confirmation-attempt-not-found");
+        if (entry.Phase != CyclicNoteAttemptPhase.Unknown) return No("cyclic-note-confirmation-attempt-not-unknown");
+        return EvaluateEvidence(entry, before, after, evidenceIndependentOfClaim, attributionExclusiveToThisAttempt);
+    }
+
+    private static CyclicNoteRewardConfirmationDecision EvaluateEvidence(
+        CyclicNoteAttemptEntry entry,
+        CyclicNoteRewardReadModel? before,
+        CyclicNoteRewardReadModel? after,
+        bool evidenceIndependentOfClaim,
+        bool attributionExclusiveToThisAttempt)
+    {
         if (!evidenceIndependentOfClaim) return No("cyclic-note-confirmation-evidence-not-independent");
         if (!attributionExclusiveToThisAttempt) return No("cyclic-note-confirmation-attribution-unproven");
         if (!IsTrustedSnapshot(before) || !IsTrustedSnapshot(after)) return No("cyclic-note-confirmation-snapshot-not-trusted");

@@ -69,7 +69,7 @@ public sealed class CyclicNoteRewardConfirmationRulesTests
         AssertNo(Check(ledger, after: After(claimed: CyclicNoteFact.No)), "cyclic-note-confirmation-claimed-state-unconfirmed"); AssertNo(Check(ledger, after: After(claimed: CyclicNoteFact.Unknown)), "cyclic-note-confirmation-claimed-state-unconfirmed");
         AssertNo(Check(ledger, after: After(done: CyclicNoteFact.No)), "cyclic-note-confirmation-completion-unconfirmed"); AssertNo(Check(ledger, after: After(done: CyclicNoteFact.Unknown)), "cyclic-note-confirmation-completion-unconfirmed");
         var unchanged = Check(ledger, after: Before()); AssertNo(unchanged, "cyclic-note-confirmation-claimed-state-unconfirmed"); Assert.Equal(ledger, InFlight());
-        var methods = typeof(CyclicNoteRewardConfirmationRules).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly); Assert.Equal("Evaluate", Assert.Single(methods).Name);
+        var methods = typeof(CyclicNoteRewardConfirmationRules).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly); var names = methods.Select(m => m.Name).Order().ToArray(); Assert.Equal(2, names.Length); Assert.Equal("Evaluate", names[0]); Assert.Equal("EvaluateUnknown", names[1]);
         Assert.DoesNotContain("Send", string.Concat(methods.Select(m => m.Name)), StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain("Settle", string.Concat(methods.Select(m => m.Name)), StringComparison.OrdinalIgnoreCase);
         var properties = typeof(CyclicNoteRewardConfirmationDecision).GetProperties(); Assert.Equal(2, properties.Length); Assert.Equal("Confirmed", properties[0].Name); Assert.Equal("Reason", properties[1].Name);
     }

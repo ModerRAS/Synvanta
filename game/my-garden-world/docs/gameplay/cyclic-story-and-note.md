@@ -215,3 +215,8 @@
 
 - `CyclicNoteAttemptCoordinator`新增`ConfirmInFlightFromEvidence`：同一合作租约内读实际账本→纯确认规则；仅真实InFlight且完整正向证据才写为Confirmed并经结构回读核实，成功`cyclic-note-attempt-confirmed`。未证实Rejected保留原InFlight和原文，不写也不推断业务拒绝；不确认Pending/Unknown/终态、不自动Resolve、不发送或自然推进。
 - 3新Game真实临时目录测试验证真实Admit→InFlight→证据Confirmed闭环、确认后旧模型整批碰撞而纠正模型可预检下一候选、缺证保InFlight、租约占用、缺失/仅Pending不确认、真实ReadOnly写失败不伪Confirmed且恢复重试成功、坏账本不可用。本轮重建完整实跑Rules643+Game214=857零警告错误。仍仅本地证据确认，无真实独立只读管线/权威回执/奖励到账，非重试许可或授权。
+
+## 当前实现进度（round194）
+
+- 纯确认规则新增`EvaluateUnknown`，仅真实Unknown共用相同独立只读证据、排他归因、可信前后态及已完成/已领变化门槛；原`Evaluate`仍只处理InFlight。协调器新增`ResolveUnknownFromEvidence`，同一合作租约读实际账本，只有正向证据才ResolveUnknown为Confirmed并结构回读成功`cyclic-note-attempt-unknown-resolved-confirmed`；负证据保留Unknown，不推断业务拒绝、不重发、不动其他阶段。
+- 2新Rules+3新Game真实临时目录测试覆盖Unknown正证、错误入口不越界、坏/缺证/占用/只读失败保持原Unknown、恢复后重试确认及确认后旧模型碰撞纠正后候选33。最终重建完整实跑Rules645+Game217=862，零警告错误。仍仅本地显式确认，无真实独立只读采集/权威回执/到账证明，非重试许可或授权。
