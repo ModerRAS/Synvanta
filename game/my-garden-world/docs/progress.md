@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round142）周/成长冷却租约协调 `WeeklyRewardActionCooldownCoordinator`：构造绑定有效期望动作身份，在可选OS独占.lock内Read→校验实际身份匹配→仅显式RecordBusinessRejection(now)或RecordAuthoritativeSuccess→必要时Write→严格回读相等才Applied。Missing=该身份Empty、Invalid不覆、忙/坏/身份不符Unavailable；拒绝/坏钟不写，空成功幂等不建文件，写失败或回读不符不宣称成功；不计时自动清/分类。3新Game真实临时文件测试；本轮Game完整152实跑（Rules546未改未重跑）总698，零警告错误；仅显式调用非证据/发送。
+> 2026-12-28（round143）周/成长纯最终准入 `WeeklyRewardAdmissionRules.Evaluate(action,budget,cooldown,now,eligibility)`：动作/冷却/预算结构须有效且冷却身份==动作、now正、冷却严格未阻（等于now解禁）、预算Ready无active且<5次、existing Eligibility非null且Eligible才admissible-further-checks-candidate。只读不预留；不证明eligibility对应此动作/真实来源、不发送。3新Rules测试；本轮重建完整Rules549+Game152实跑=701，0警告错误；尚未Game组合两文件。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1157,6 +1157,15 @@
 
 - 新增 `Game/WeeklyRewards/WeeklyRewardActionCooldownCoordinator.cs`：状态`WeeklyRewardCooldownCoordinatorStatus Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`，`WeeklyRewardCooldownCoordinatorResult(Status,Reason,Cooldown?)`。构造(store, expectedIdentity)：store null抛ArgumentNullException，无效/null身份抛ArgumentException；单文件只协调一个期望身份。
 - 方法RecordBusinessRejection(nowUnixMs)、RecordAuthoritativeSuccess()，均先取得store可选OS独占租约；忙→Unavailable锁原因/null；Read Invalid→Unavailable具体codec错误/null不覆写；Missing→该期望身份Empty，Valid需ActionCooldownRules.IsValid；随后Cooldown.Identity必须结构Equals期望Identity否则Unavailable `weekly-cooldown-identity-mismatch`/null，不能拿别的任务/类型/账号周文件写。
+
+## 本轮新增（goal round 143）
+
+- 新增 `WeeklyRewards/WeeklyRewardAdmissionRules.cs`：`WeeklyRewardAdmissionDecision(bool Admissible,string Reason)`与静态Evaluate(action?,budget?,cooldown?,long nowUnixMs,eligibility?)。纯最后候选门，联合已有四族Eligibility、该动作冷却值、轮预算和可信时间；不读取文件/时钟、不写、不预留、不构造请求。
+- 检查顺序：动作结构身份有效→冷却规则有效→冷却Identity与动作记录精确相等（不同任务/类型/账号或opaque周键均mismatch）→预算规则有效→now>0→ActionCooldownRules.IsBlocked（非法已前置，until>now阻、等于now不阻）→预算必须Ready且ActiveAction null（Pending/InFlight/Unknown均阻）→已启动次数<5→eligibility非null→Eligibility.Eligible精确true。全部才Admissible further-checks-candidate，否则各专属reason。
+- 它明确不证明传入Eligibility.Eligible对应同一动作身份：只把eligibility当调用方已由四族纯规则得到的结论；正确候选证据→动作字段映射需下一层Game组合/调用方保证。也不认证账号/业务周/当前轮、不证明到达型奖励真实可领或经验内容安全。
+- 新增3项Rules测试：空预算+无冷却阻断+有效Eligibility True→admissible；4次仍可、5次round-limit；Pending/InFlight/Unknown预算阻；null/坏次数/Ready带active预算invalid；冷却截止1001>now1000阻、等于/过期可、null/零until/坏身份invalid、冷却另一任务或积分箱身份mismatch、now0负非法；坏/空动作、缺失/False eligibility拒；确认输入预算/冷却不被更改（To价值快照/原null），仅产新值。修正预算fixture与冷却优先级。
+- 本轮重建并分别实际完整跑Rules549（546+3）与Game152，共701，0警告0错误。
+- 限制：纯联合规则，尚无Game从显式预算文件/冷却文件读状态并验证候选证据映射的只读预检，无持久原子Reserve/写意图、真实回包/到账证据分类、自动冷却/预算更新或重放恢复。未接四族真实配置/同步/已领数组，无经验保护核验，无GameHost策略或发送；Admissible仅为非变更候选诊断，不是授权。
 - 纯转移拒绝（如坏钟clock-invalid）→Rejected原因、有效原Cooldown，不写；接受后next Equals cooldown（例如Missing空上幂等权威成功、空态已清）→Applied原因/原cooldown不写不创建文件；改变才Write→Read并须Valid且Equals next才Applied返回next。IO/Unauthorized→PersistenceFailed `weekly-cooldown-persist-failed`/null；回读失败/不等→PersistenceUnverified `weekly-cooldown-persist-unverified`/null，不重试不宣称成功。退出释放租约。
 - 新增3项Game真实临时目录测试：显式业务拒2000→持久602000→新实例再来3000取晚603000→更早50不缩短→到期查询不阻且原值保留→显式权威成功清空并读回同身份、无.tmp/.lock；坏钟1000前→Rejected保留Empty不建文件→空上成功Applied不建文件→写业务拒后换期望任务A2→Unavailable mismatch原文件值不变、null store/identity抛和非法身份拒；坏JSON version-only空字段→Unavailable schema-invalid原字节不覆，外持租约busy无文件，释放后业务拒Applied持久，成功Applied清。修正null期望身份异常类型。
 - 本轮构建并实际完整跑Game152通过（新3+原149）；Rules546未改动未重跑（上轮实跑），当前集合698，0警告0错误。

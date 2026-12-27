@@ -164,3 +164,7 @@
 ### round142 增补
 
 - `WeeklyRewardActionCooldownCoordinator`构造绑定单文件期望结构身份，可选合作.lock内Read→身份匹配→仅显式业务拒/权威成功→必要Write→回读Equal才Applied；Invalid/忙/身份不符Unavailable不覆，拒/坏钟不写，空成功幂等不建文件，IO/回读失败不宣称成功。3新Game真实临时FS测试；本轮Game完整152实跑通过，Rules546未改未重跑（上轮通过）总698，0警告错误。仅手工声明/记录非真实证据/自动分类/资格预算授权/Host发送，无掉电保证。
+
+### round143 增补
+
+- 纯 `WeeklyRewardAdmissionRules.Evaluate(action,budget,cooldown,now,eligibility)`：结构有效/冷却身份精确匹配真实动作、正时间、冷却未阻、预算Ready无active且<5次、Eligibility非null且true才admissible候选；不写不预留，不证明Eligibility对应此动作或真实来源。3新Rules测试；本轮重建完整实跑Rules549+Game152=701，0警告错误。未接双文件预检/真实证据/Host发送，非授权。
