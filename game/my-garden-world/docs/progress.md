@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级严格生产与基础售价配置——复用费用表结构校验 c_flowerLvl 全部详细档的 cropGets/frequencys/cd 正整数值，读 c_flower 正值花ID及正整基础gld（仅id=-1元数据跳过），不合法整配置拒绝；旧仓库17/17历史解码快照实读可用，5700逐级生产行/285花，基础金币映射随历史版本497..730条。仅配置投影，尚未计算增产/回本或授权升级。
+> 2026-12-27 本轮新增：花升级单步每滴增产与双口径回本纯守卫——严格配置下 next.cropGets×frequencys > current 才增产；以整数售出价 ceil(baseGold×rate)、两种日净花增益计算单地块与720滴口径回本期，使用精确有理数交叉相乘判断两者均<=maxPaybackDays，不用浮点近似放行。仅公式判定，未接库存/可下种/白名单/持久账/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -505,6 +505,15 @@
 - `BaseGoldByFlower`/`TryGetBaseGold`：c_flower每行id须非零整数，仅id=-1元数据跳过（不要求其gld）；其余正id必须唯一且gld正整数，否则 `flower-production-config-gold-invalid`/`flower-production-config-flower-id-invalid`整配置拒绝。不取c_flower其他大量字段、不读c_flowerLvlCfg回退；缺表/解码异常稳定 fail-closed。为后续增产/回本公式提供严格输入，本Reader本身不计算收益、回本期或支出。
 - 新增19项测试：合法生产三档/满级/未知花与基础金映射/meta隔离；坏缺失/零负/小数/字符串生产量整拒；坏缺失/非正/非整/字符串/重复花gold/坏id整拒；费用结构失败传播及缺表。Rules完整399项、Game完整63项（仅兼容重跑）共462项通过。
 - 系统外临时探针实际调用新Reader读取旧仓库17份历史解码g-data：17/17 Available，均MaxLevel20、5700条逐级生产行、285个生产花；基础金币映射随版本为497..730条（非生产花也可有基础金）。历史样本：花23001 lvl1 cropGets2/frequencys1/cd55、lvl20 5/5/32，基础gld18；花23319 lvl19 4/5/875。仅历史配置证据，不说明线上现行值、收益或到账。
+
+## 本轮新增（goal round 66）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradePaybackGuard.cs`：`FlowerUpgradePaybackGuard.Evaluate(production,costs,flowerId,currentLevel,settings?)` 纯公式守卫。先验设置 IsValid（默认沿用Default720滴/0.45售价/3天）、生产配置Available、费用配置Available且MaxLevel一致、精确当级费用与current/next生产行、正基础gld；失败分别 settings-invalid/production-config-unavailable/cost-unavailable/production-level-missing/base-gold-missing，无任何写入或状态修改。
+- 增产规则：perDropNet=cropGets×frequencys−1，必须next严格大于current，否则 `flower-upgrade-no-yield-increment`（仅提速、加seed/left等不算；本规则也不读这些字段）。卖价=decimal.Ceiling(baseGold×settings.SellPriceRate)，使用c_flower基础gld与设置中的整数金价；不把精华计入名义回本、不估算精华掉率。
+- 回本公式严格忠实旧口径：单地块日净花=86400×(cropGets×frequencys−1)/(cd×frequencys)，比较next−current；720滴口径日净花=waterDropsPerDay×(nextPerDrop−currentPerDrop)。两者增益必须>0且卖价>0，否则 `flower-upgrade-payback-unavailable`。回本期=当前需付gldCost/(日净花增量×卖价)，两种口径都必须 <= MaxPaybackDays，否则 `flower-upgrade-payback-too-slow`；通过仅 `flower-upgrade-payback-preconditions-pass`。
+- 精确性：内部使用 BigInteger 有理数交叉相乘，卖价为整数，避免浮点/循环小数在边界误放行；报告的净花增益/回本天数为decimal近似诊断，判定的等号边界仍精确。溢出/不可转换 fail-closed `flower-upgrade-payback-metric-overflow`。示例边界：720增量、售价50、MaxDays3时gldCost108000恰通过，108001双口径即拒绝；配置卖价不是固定常量而按设置计算。
+- 明确未实现/未结合：库存够不够种子与当前是否种着、解锁/可下种、完整Guard合取、名义/实际余额、白名单/冷却/轮日额度/持久账/在途锁、动作参数/发送/回执/GameHost/实机。用户可另用本轮输出作为更多前置，但当前SpendingPrecheck并未自动调用此PaybackGuard。
+- 新增4项测试：标准花两口径与诊断；精确边界108000通过/108001慢；next每滴不升与单地块增益为负，缺设置/费用/层/基础金不产出通过。Rules完整403项、Game完整63项（仅兼容重跑）共466项通过；全为合成配置，未实机。
 
 ## 已知边界
 
