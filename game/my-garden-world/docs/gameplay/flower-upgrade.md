@@ -94,7 +94,8 @@
 - round66 新增 FlowerUpgradePaybackGuard：next 每滴净花必须严格大于current；按ceil(baseGold×SellPriceRate)与两种日净花增益，用BigInteger精确有理数判定两口径回本期均<=MaxPaybackDays，诊断小数不代表判定精度。边界108000通过/108001慢；未结合库存/可下种/白名单/余额/持久账。4测试，Rules403+Game63=466通过。
 - round67 新增 FlowerUpgradePlantingGuard：1级必须背包正种子库存（已种植仍不够），更高级正库存或规范landMap已知种着该花即可；活跃行缺坏state/花ID/坏容器皆未知拒绝，缺库存不猜0、空行state0忽略。只读前置，尚未与增产/回本/SpendingPrecheck合取。10测试，Rules413+Game63=476通过。
 - round68 新增 FlowerUpgradeGuardPreconditions：组合白名单/SpendingPrecheck/种植库存/增产回本，全部实现前置通过才 Passed=true，否则保留组件原因；整报告关闭默认且不选择/发送。3测试，Rules416+Game63=479通过。验证前仍默认关闭；Passed不是发送许可。
-- 未实现：候选排序/首个通过或全部拒绝后终止的受控决策、动作参数构造与耐久pending/dispatched+在途锁、失败分类/拒绝冷却落账、回执确认、持久账、Game/Host 或实机。
+- round69 新增 FlowerUpgradeGuardSelector：仅消费前置合取报告，先校验无重复ID/假Passed/伪造通过状态，再按当前等级升序、花ID升序至多选第一个通过候选，输出全部通过/拒绝ID；全拒/未评估不选。仅只读选择，不写意图/预算/冷却、不调用派发、不防在途。3测试，Rules419+Game63=482通过。
+- 未实现：耐久pending/dispatched状态机+在途锁、失败业务拒绝分类/冷却落账、成功证据/回执确认、日/轮账持久化、动作参数构造/发送、Game/Host 或实机。
 
 ## 9. 未验证与待确认
 

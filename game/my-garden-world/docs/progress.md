@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级已实现守卫前置合取只读报告——白名单/名义与余额/部分SpendingGate/库存与已种植/单步增产与双口径回本全部通过才 Passed=true，任一失败返回对应组件原因；关闭模式或坏成本/余额报告整报告不可用。仍无持久pending/在途锁/候选报名/唯一发送，Passed仅只读前置满足，不是动作或线上许可。
+> 2026-12-27 本轮新增：花升级已满足前置的只读首候选选择——从完整守卫前置报告按当前等级升序再花ID升序，至多选第一个 Passed 并列出全部通过/拒绝花ID；无通过或报告不可用不选，异常/伪造不一致报告 fail-closed。仅选择，不调用派发、不写耐久意图/冷却/计数，不授权发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -529,6 +529,14 @@
 - 合取：先要求 SpendingPrecheck结果 SpendingPreconditionsPassOnly（已含白名单命中、精确guard模式/有效设置/非负计数、名义可负担、保留下限/轮日额度/日金上限/可选冷却）。未到该状态保留其原Reason/状态，不运行后续组件不通过。到达后对同一花/等级运行 PlantingGuard（1级种子正库存；高级正种子或规范土地明确在种）和 PaybackGuard（逐级生产与基础金配置、next每滴净增、精确双口径<=MaxPaybackDays）。两者皆Passed才 Passed=true Reason=flower-upgrade-preconditions-pass；否则按 planting先于payback 的原失败原因，两个诊断均保留供审计。
 - 明确所有测试的Passed仅意味着：调用方提供的权威快照/配置/设置/账计数通过当前实现的前置。它不验证快照新鲜度/真实服务端来源/账号绑定，不生成候选排序、不选择首个、不消耗计数/冷却，不建立耐久pending/dispatched或防重、不构造/发送 `gs.cultivate.upgrade {flowerId}`，也不确认回执。仍未接 Game/Host/实机；真实验证前保持默认关闭。
 - 新增3项测试：全通过只读报告与诊断；白名单miss/关闭模式/保留不足/余额未知均阻断且不到后续组件；spending通过后缺种子未知、次级无增产、缺坏生产配置分别由对应组件拒绝，组件诊断保留。Rules完整416项、Game完整63项（仅兼容重跑）共479项通过。
+
+## 本轮新增（goal round 69）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeGuardSelector.cs`：`FlowerUpgradeGuardSelector.Select(report?)` 仅消费 `FlowerUpgradeGuardPreconditions` 报告，返回 `FlowerUpgradeGuardSelection(Selected,Reason,Candidate?,PassedFlowerIdsInOrder,RejectedFlowerIdsInOrder)`；常量 ReadOnlySelection=true、DispatcherInvoked=false。
+- report null/未Evaluated → 不选且保留原Error（缺省 preconditions-unavailable）。已评估报告先验每个候选正ID/正等级/花ID唯一；声明 Passed=true 的候选必须同时 SpendingStatus=SpendingPreconditionsPassOnly、Planting.Passed=true、Payback.Passed=true，否则整报告 inconsistent 不选；重复/坏ID整报告 invalid 不选，不信任单独布尔。
+- 排序按当前等级升序再花ID升序（旧候选 lvl asc→flowerId asc）；全部满足的候选按这个确定顺序列出，至多 Selected=true 取第一个。若多个都满足只返回首候选并保留余下全部通过ID；若没有满足返回 Selected=false/NoCandidateReason、Candidate=null、保留已拒绝花ID。未通过候选不会因排序先而被选中；报告生成仍已评估全部候选，无早停副作用。
+- 明确边界：只是从已满足前置的候选做确定性只读选择，不构造 `gs.cultivate.upgrade` 参数/协议、不创建pending/dispatched任务、不写日/轮计数或冷却、不预留预算、不防并发/重入或在途、不发送或确认回执；无 Game/Host/实机。通过 Selected=true 仍不是写许可。
+- 新增3项测试：多通过候选等级优先/同级花ID优先且只选一个；全拒/空报告/未评估不选；重复ID、Planting或Payback假Passed、SpendingStatus非通过、非正候选ID等不一致或坏报告全不选。Rules完整419项、Game完整63项（仅兼容重跑）共482项通过。
 
 ## 已知边界
 
