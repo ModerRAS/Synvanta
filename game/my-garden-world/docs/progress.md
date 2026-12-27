@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round111）月花购买纯资格 `MonthFlowerPurchaseEligibilityRules`：独立策略默认关，显式开且新鲜快照、正花ID匹配可选期望、正且<=调用上限<=168元宝、在售明确、币种明确元宝、buyCount精确0、VIP明确生效、余额明确非负且>=价格、本周期0次、账本Clean或ConfirmedOther才内部候选；未知/余额不足/超价/已确认当前/残留/锁忙/损坏皆拒。3新Rules测试，本轮Rules完整500+Game112实际通过=612。无真实同步/报价/账本/请求/发送。
+> 2026-12-27（round112）VIP用卡实验激活时点门 `VipActivationTimingRules`：默认关，显式开且VIP事实明确未生效、正时间且未结束、距结束余量含30分钟至含4小时、假定24小时覆盖结束+30分钟可计算才necessary-gate-candidate；null/未知/已生效/窗内外/过期/溢出不可证明皆拒。3新Rules测试，本轮Rules完整503+Game112实际通过=615。仅必要纯时间门，非激活授权，无配置/桥/请求/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -180,6 +180,14 @@
 ## 本轮新增（goal round 22）
 
 - 新增 `MailInventoryScanner.Scan(sync?)`、`MailInventoryReport`、`MailScanItem`、`MailActionIdentity`。只读 `mailTot` 或 `$mailTot`（同时存在 DeepEquals，否则 conflict）；tot 数组或对象 list/mailAll/map（至少一源）；list/map/entry 类型畸形扫为 blocked，空数组是已知空列表。
+
+## 本轮新增（goal round 112）
+
+- 新增 `VipTiming/VipActivationTimingRules.cs`：`VipActivationTimingPolicy(bool Enabled=false)`、`VipActivationTimingEvidence(long NowUnixMs,long WindowEndUnixMs,VipFactState VipActive)`、`VipActivationTimingEligibility(Eligible,Reason,RemainingBeforeEndMs?)`。常量 PostSwitchCoverage=30分钟、MinBeforeEnd=30分钟、MaxBeforeEnd=4小时、假定激活时长=24小时（仅时间门假设，不是服务端保证）。
+- Evaluate顺序：policy null→missing；disabled→disabled；evidence null→missing；已生效→already-active；非精确未生效（含Unknown/非法枚举）→state-unknown；时间非正→time-invalid；结束<=现在→window-ended-or-invalid；余量不在[30分钟,4小时]→outside-window并返余量；now+24h或end+30m溢出long→coverage-unknown；假定覆盖不足→assumed-coverage-insufficient；全部过才necessary-gate-candidate。
+- 此门只对实验性激活桥给出必要时间前提：明确非生效状态、明确当前档结束、余量窗内可证明假定24小时激活覆盖换档后30分钟。不检查1008、真实档位/结束来源、时钟来源、到期/续期、区服差、实际激活时长、其他实验条件/开关接通、跨玩法机会/冷却/单轮优先或奖励；未构造或执行 `gs.bag.use`。
+- 新增3项Rules测试：默认关/null policy或evidence/已生效/Unknown或非法枚举；30分钟与4小时边界含及下方/上方余量；零负时间、已结束/反向窗口、最大值附近加法溢出无法证明覆盖。修正测试fixture后实际完整Rules503项、Game112项全部通过，共615项本轮实跑，0警告0错误。
+- 限制：纯默认关规则，不从环境/旧booleans开启、不读真实时间/windowEnd/cardMap/背包、不接线Host/Game、不写持久意图或验证到账；实验桥与真实服务端行为未验证，资格不授权用卡。
 - 动作身份：allId>0 时归一为(0,allId)，否则要求 msId>0；同身份去重保持首条。仅本地结构排除：坏 flags、isDel true、isPick true、items非非空数组、付费七字段存在非null、项非法、负数量、tmpKey含refund；无排除原因仅 inspect-only 并进 LocallyNotExcludedIdentities。无 Request 类型、无计划接口、无真实发送器；报告明确 ClaimEligibilitySupported=false。
 - 新增 `MailInventoryTests` 3 项并通过。本轮 solution 级并行运行曾不稳定，使用项目独立完整运行：Rules 189 + Game40 = 229通过，0失败。未执行真实游戏/网络/实机，未运行旧 JS 对照。
 - 明确缺口：c_mail/c_rwd 模板退款判定、default hours/eTime 临期排序、7→8封上限/冷却、经验估算与 ExperienceGuard 联合、规划/回执/持久化/GameHost 均未实现；不得把 inspect-only 当领取动作可用。
