@@ -172,3 +172,7 @@
 ### round144 增补
 
 - 纯 `WeeklyRewardActionBindingRules`：四族动作身份与证据目标字段绑定，仅Kind/目标键匹配有效，忽略阈值/进度/奖励事实与opaque账号周；只结构绑定非资格/授权。3新Rules测试；本轮重建完整实跑Rules552+Game152=704，0警告错误。尚未Game联合双文件预检/真实证据/原子预留/Host发送。
+
+### round145 增补
+
+- Game `WeeklyRewardAdmissionFilePreflight`四族Evaluate只读组合纯Eligibility→证据非null动作目标绑定→预算文件→冷却文件→AdmissionRules；绑定失配false不读文件但返Eligibility；文件Invalid不评估不覆，Missing预算Empty冷却按有效动作Empty，缺store/坏codec有错误不写；Evaluated真仅完成判断（可不可准入），无租约顺序读非原子无预留。3新Game真实FS测试；本轮Game完整155实跑通过，Rules552未改未重跑（上轮通过）总707，0警告错误。无真实账号周/配置同步到Eligibility证据/自动记录拒绝或到账/Host发送，非授权。

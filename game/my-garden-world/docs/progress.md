@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round144）周/成长动作-证据目标绑定 `WeeklyRewardActionBindingRules`：四族Matches仅当动作结构有效且Kind匹配且目标字段一致（周TaskId须正、积分箱GradeIndex>=0、等级ClassId与LevelThreshold正且两字段均匹配、节点NodeId正）；忽略阈值/当前进度/奖励事实/opaque账号周范围，只绑定不证明资格或授权。3新Rules测试；本轮Rules完整552+Game152实跑=704，零警告错误；仅纯绑定尚无双文件Game准入。
+> 2026-12-28（round145）周/成长四族只读准入预检 `WeeklyRewardAdmissionFilePreflight`：各Evaluate族先纯资格；证据非null且action不绑定其目标则false/action-evidence-mismatch（即便false也返Eligibility）；再按序读显式预算文件（Missing Empty/Invalid不评估不覆）与冷却文件（同；Missing且有效动作构Empty(action)）；调用AdmissionRules联合now/动作/预算/冷却/资格。Evaluated true仅完成判断，错误不写不占名额，双读取非原子非授权。3新Game真实临时FS测试；本轮Game完整155实跑（Rules552未改未重跑）总707，零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1167,6 +1167,16 @@
 
 - 新增 `WeeklyRewards/WeeklyRewardActionBindingRules.cs`：四个纯静态MatchesWeeklyActivity/MatchesScoreBox/MatchesSysLevel/MatchesRoadNode(action?,evidence?)返回bool。将动作身份映射到对应到达型奖励证据的目标字段；绑定不是资格或请求权限。
 - 共同条件evidence非null、action经结构身份规则有效、Kind对应族；周活动要求evidence.TaskId>0且action.WeeklyTaskId==TaskId；积分箱evidence.GradeIndex>=0且action.GradeIndex==GradeIndex（0合法）；系统等级要求evidence.ClassId/LevelThreshold均>0且action.Classify==ClassId、action.Level==LevelThreshold两字段分别匹配；节点evidence.NodeId>0且action.RoadNodeId==NodeId。
+
+## 本轮新增（goal round 145）
+
+- 新增 `Game/WeeklyRewards/WeeklyRewardAdmissionFilePreflight.cs`：`WeeklyRewardAdmissionFilePreflightResult(bool Evaluated,string? Error,Budget?,Cooldown?,Eligibility?,Admission?)`与静态EvaluateWeeklyActivity/EvaluateScoreBox/EvaluateSysLevel/EvaluateRoadNode(policy,evidence?,action?,now,budgetStore?,cooldownStore?)。只读组合四族之一纯Eligibility+ActionBinding+预算文件+冷却文件+显式now→纯AdmissionRules。无写/取锁/预留/发送。
+- 每方法先算对应Eligibility。若evidence非null，调用该族Matches验证action绑定其正目标，不匹配→false/`weekly-admission-action-evidence-mismatch`/无Budget或Cooldown/无Admission但保留Eligibility（False也可返），在文件读取前即停。evidence null无法绑定不检查，继续文件路径，Admission最终eligibility-missing/无效不候选。action仍由调用方提供，不认证opaque账号/业务周。
+- budgetStore null→false/store-missing；Read Budget Invalid→false具体codec错误/无Budget，不覆写。Missing预算=Empty，Valid用state；cooldownStore null→false/store-missing但保留已读Budget；Cooldown Read Invalid→false具体codec错误/Budget保留/Cooldown null不覆写。Cooldown Missing：action结构有效→Empty(action)，否则null；Valid保留实际CoolDown（可能身份不符让Admission拒绝）。最后调用AdmissionRules。
+- Evaluated=true仅文件可读并已完成Admission判断（Admission可false，例如cooldown身份不符/截止严格未来/clock非正/预算pend或5次/EligibilityFalse）；Evaluated=false仅无法绑定或存储不可评估，Error具体、Admission null。顺序读预算→冷却非原子无共同租约，无写/提前预留；成功Admissible只进一步候选，非授权。
+- 新增3项Game真实临时目录测试：双缺失四族各合法证据/动作+now1000→Evaluated/Admissible真、冷却Empty同动作、无目录/.lock，默认关false；持久预算Reserve(A)→Pending且冷却业务拒601000→Admission cooldown-blocked；显式成功清冷却→Admission pending-blocks；预算MarkInFlight→业务拒后Ready次数1→eligibility真→Admissible，文件未写入/预算冷却回读原值；ScoreBox用同预算但冷却周任务A→Evaluated真/cooldown-identity-mismatch/Budget retain；错任务/错Classify族证据失配false错误且Eligibility真；缺budget/缺cooldown store错误、坏version Budget Error保留原字节/不读cd，坏schema冷却保留Budget/不覆原字节；移除cd后缺证据Evaluated真但Admission eligibility-not-eligible/Empty(D)冷却，无目录意外写入。修正预算结算fixture需先InFlight、缺失证据前删坏冷却。
+- 本轮构建并实际完整跑Game155通过（新3+原152）；Rules552未改动未重跑（上轮实跑），当前集合707，0警告0错误。
+- 限制：无租约双文件快照、两文件间可被另一writer更新，不预留预算/不原子创建冷却；无实际账号/周/轮时间验证，调用方Action opaque范围未认证；无真实配置/同步/已领账本到Eligibility来源验证、真实回执/到账或经验保护证明、无自动证据分类/失败冷却写回/后置重读宝箱编排、无恢复与GameHost策略/请求发送。错误/成功都不授权，四族默认关。
 - 仅绑定目标键：周门槛/activity/claim事实不纳入、宝箱threshold/score、等级CurrentLevel/MaxLeverl、节点NodeLevel/进度均与身份绑定无关；错误进度不会使正确目标的绑定false。动作的opaque AccountScope/BusinessWeekKey不与证据比较（证据无account/week），也不认证账号或周期。证据坏其他字段不阻止绑定，但真实资格与准入仍须另判。
 - 新增3项Rules测试：四族合法目标true，改变阈值/进度/配置对绑定不影响；null/坏动作/错族/null证据/目标ID空零负/错目标false；Box0边界；系统等级分类或等级任一不匹配false（尽管绑定两值均正）；节点NodeLevel999不影响ID绑定True、坏身份跨字段false、动作Scope换账号周仍结构绑定true。修正对节点阈值绑定的测试期望。
 - 本轮重建后分别实际完整跑Rules552（549+3）与Game152，共704，0警告错误。
