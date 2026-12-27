@@ -9,6 +9,16 @@ public sealed record MainTaskAttemptEntry(long TaskId, MainTaskAttemptPhase Phas
 public sealed record MainTaskRewardAttemptLedgerState(ImmutableArray<MainTaskAttemptEntry> Entries)
 {
     public static readonly MainTaskRewardAttemptLedgerState Empty = new(ImmutableArray<MainTaskAttemptEntry>.Empty);
+
+    public bool Equals(MainTaskRewardAttemptLedgerState? other) => other is not null
+        && (Entries.IsDefault ? other.Entries.IsDefault : !other.Entries.IsDefault && Entries.SequenceEqual(other.Entries));
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        if (!Entries.IsDefault) foreach (var entry in Entries) hash.Add(entry);
+        return hash.ToHashCode();
+    }
 }
 
 public sealed record MainTaskAttemptTransition(bool Accepted, string Reason, MainTaskRewardAttemptLedgerState State);

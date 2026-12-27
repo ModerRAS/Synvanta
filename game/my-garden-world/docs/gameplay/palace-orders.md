@@ -127,3 +127,7 @@
 ### round149 增补
 
 - 纯 `MainTaskRewardAttemptCodec` v1严格2外层version+entries，每项2字段taskId/phase；序列化仅有效有序唯一最多10条至多1未决账本，保持原排序。读分empty/invalid/schema/version/state（含重复乱序/多未决/超10/非法phase/ID），超long schema。3新Rules测试；本轮重建完整实跑Rules564+Game155=719，0警告错误。仅编解码，无FileStore锁恢复/真实轮回执证据/自动资格冷却/Host发送，非授权。
+
+### round150 增补
+
+- Game `MainTaskRewardAttemptFileStore`显式路径Read三态保留具体codec/IO错误不覆坏；Write严格Codec验证后CreateNew临时文件WriteThrough/无BOM/Flush(true)+Move，可选合作.lock租约互斥（Read/Write不自动取锁/不强制）。ImmutableArray账本State补结构Equals/GetHashCode，修复同内容重读不等。2新Game真实临时FS测试；本轮重建完整实跑Rules564+Game157=721，0警告错误。无协调器/回读核对/掉电保证/真实同步领奖证据/Host发送，非授权。
