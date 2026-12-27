@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round143）周/成长纯最终准入 `WeeklyRewardAdmissionRules.Evaluate(action,budget,cooldown,now,eligibility)`：动作/冷却/预算结构须有效且冷却身份==动作、now正、冷却严格未阻（等于now解禁）、预算Ready无active且<5次、existing Eligibility非null且Eligible才admissible-further-checks-candidate。只读不预留；不证明eligibility对应此动作/真实来源、不发送。3新Rules测试；本轮重建完整Rules549+Game152实跑=701，0警告错误；尚未Game组合两文件。
+> 2026-12-28（round144）周/成长动作-证据目标绑定 `WeeklyRewardActionBindingRules`：四族Matches仅当动作结构有效且Kind匹配且目标字段一致（周TaskId须正、积分箱GradeIndex>=0、等级ClassId与LevelThreshold正且两字段均匹配、节点NodeId正）；忽略阈值/当前进度/奖励事实/opaque账号周范围，只绑定不证明资格或授权。3新Rules测试；本轮Rules完整552+Game152实跑=704，零警告错误；仅纯绑定尚无双文件Game准入。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1162,6 +1162,15 @@
 
 - 新增 `WeeklyRewards/WeeklyRewardAdmissionRules.cs`：`WeeklyRewardAdmissionDecision(bool Admissible,string Reason)`与静态Evaluate(action?,budget?,cooldown?,long nowUnixMs,eligibility?)。纯最后候选门，联合已有四族Eligibility、该动作冷却值、轮预算和可信时间；不读取文件/时钟、不写、不预留、不构造请求。
 - 检查顺序：动作结构身份有效→冷却规则有效→冷却Identity与动作记录精确相等（不同任务/类型/账号或opaque周键均mismatch）→预算规则有效→now>0→ActionCooldownRules.IsBlocked（非法已前置，until>now阻、等于now不阻）→预算必须Ready且ActiveAction null（Pending/InFlight/Unknown均阻）→已启动次数<5→eligibility非null→Eligibility.Eligible精确true。全部才Admissible further-checks-candidate，否则各专属reason。
+
+## 本轮新增（goal round 144）
+
+- 新增 `WeeklyRewards/WeeklyRewardActionBindingRules.cs`：四个纯静态MatchesWeeklyActivity/MatchesScoreBox/MatchesSysLevel/MatchesRoadNode(action?,evidence?)返回bool。将动作身份映射到对应到达型奖励证据的目标字段；绑定不是资格或请求权限。
+- 共同条件evidence非null、action经结构身份规则有效、Kind对应族；周活动要求evidence.TaskId>0且action.WeeklyTaskId==TaskId；积分箱evidence.GradeIndex>=0且action.GradeIndex==GradeIndex（0合法）；系统等级要求evidence.ClassId/LevelThreshold均>0且action.Classify==ClassId、action.Level==LevelThreshold两字段分别匹配；节点evidence.NodeId>0且action.RoadNodeId==NodeId。
+- 仅绑定目标键：周门槛/activity/claim事实不纳入、宝箱threshold/score、等级CurrentLevel/MaxLeverl、节点NodeLevel/进度均与身份绑定无关；错误进度不会使正确目标的绑定false。动作的opaque AccountScope/BusinessWeekKey不与证据比较（证据无account/week），也不认证账号或周期。证据坏其他字段不阻止绑定，但真实资格与准入仍须另判。
+- 新增3项Rules测试：四族合法目标true，改变阈值/进度/配置对绑定不影响；null/坏动作/错族/null证据/目标ID空零负/错目标false；Box0边界；系统等级分类或等级任一不匹配false（尽管绑定两值均正）；节点NodeLevel999不影响ID绑定True、坏身份跨字段false、动作Scope换账号周仍结构绑定true。修正对节点阈值绑定的测试期望。
+- 本轮重建后分别实际完整跑Rules552（549+3）与Game152，共704，0警告错误。
+- 限制：仅纯布尔绑定不返回原因/身份不构造候选；不证明Eligibility与动作一致以外的全部条件，也不认证实际账号或业务周。尚无Game把action+四族evidence+两文件预算冷却+now联合起来的预检、无读双文件/一致性审计/真实原子Reserve或发送。无真实配置同步/已领记录/奖励经验内容证据、无回执分类/Host策略，默认关非授权。
 - 它明确不证明传入Eligibility.Eligible对应同一动作身份：只把eligibility当调用方已由四族纯规则得到的结论；正确候选证据→动作字段映射需下一层Game组合/调用方保证。也不认证账号/业务周/当前轮、不证明到达型奖励真实可领或经验内容安全。
 - 新增3项Rules测试：空预算+无冷却阻断+有效Eligibility True→admissible；4次仍可、5次round-limit；Pending/InFlight/Unknown预算阻；null/坏次数/Ready带active预算invalid；冷却截止1001>now1000阻、等于/过期可、null/零until/坏身份invalid、冷却另一任务或积分箱身份mismatch、now0负非法；坏/空动作、缺失/False eligibility拒；确认输入预算/冷却不被更改（To价值快照/原null），仅产新值。修正预算fixture与冷却优先级。
 - 本轮重建并分别实际完整跑Rules549（546+3）与Game152，共701，0警告0错误。

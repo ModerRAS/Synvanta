@@ -168,3 +168,7 @@
 ### round143 增补
 
 - 纯 `WeeklyRewardAdmissionRules.Evaluate(action,budget,cooldown,now,eligibility)`：结构有效/冷却身份精确匹配真实动作、正时间、冷却未阻、预算Ready无active且<5次、Eligibility非null且true才admissible候选；不写不预留，不证明Eligibility对应此动作或真实来源。3新Rules测试；本轮重建完整实跑Rules549+Game152=701，0警告错误。未接双文件预检/真实证据/Host发送，非授权。
+
+### round144 增补
+
+- 纯 `WeeklyRewardActionBindingRules`：四族动作身份与证据目标字段绑定，仅Kind/目标键匹配有效，忽略阈值/进度/奖励事实与opaque账号周；只结构绑定非资格/授权。3新Rules测试；本轮重建完整实跑Rules552+Game152=704，0警告错误。尚未Game联合双文件预检/真实证据/原子预留/Host发送。
