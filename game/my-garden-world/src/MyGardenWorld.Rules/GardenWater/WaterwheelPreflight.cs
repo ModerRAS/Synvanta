@@ -1,0 +1,80 @@
+using System.Text.Json.Nodes;
+
+namespace MyGardenWorld.Rules.GardenWater;
+
+/// <summary>Explicit opt-in required. No forced-midnight or video-skip policy exists in this slice.</summary>
+public sealed record WaterwheelPreflightPolicy(bool Enabled = false, long WaterThreshold = 16, bool AllowOrdinaryBucketReceive = false);
+
+public sealed record WaterwheelPlannedRequest(string Interface, long BucketNo)
+{
+    public const string RecvInterface = "gs.waterwheel.recv";
+}
+
+public sealed record WaterwheelPreflightReport(
+    bool PreflightOnly,
+    bool WritesSupported,
+    string Phase,
+    string? Reason,
+    WaterwheelServerStateRead? ServerState,
+    WaterwheelQuotaProjection? Quota,
+    WaterwheelBucketGenerationState? NextLocalState,
+    long? CandidateBucketNo,
+    bool CandidateIsVideo,
+    WaterwheelPlannedRequest? PlannedRequest)
+{
+    public const string PhaseBlocked = "waterwheel-preflight-blocked";
+    public const string PhaseReady = "waterwheel-preflight-ready";
+    public bool Ready => Phase == PhaseReady && PlannedRequest is not null;
+}
+
+/// <summary>Default-disabled pure preflight for ordinary low-water buckets. Never sends or persists anything.</summary>
+public static class WaterwheelPreflightPlanner
+{
+    public static WaterwheelPreflightReport Plan(
+        JsonNode? syncValue,
+        WaterwheelBucketGenerationState? previousLocalState,
+        WaterwheelStaticConfig? config,
+        WaterAuthorityState? waterAuthority,
+        WaterwheelBucketFailureState? failureState,
+        WaterwheelPreflightPolicy? policy,
+        long nowUnixMs,
+        TimeZoneInfo timeZone)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        policy ??= new WaterwheelPreflightPolicy();
+        if (!policy.Enabled) return Blocked("waterwheel-disabled");
+        if (policy.WaterThreshold < 0) return Blocked("waterwheel-policy-threshold-invalid");
+        if (config is null || !config.Available) return Blocked("waterwheel-config-unavailable");
+        var server = WaterwheelServerStateReader.Read(syncValue);
+        if (!server.Known) return Blocked("waterwheel-server-state-unavailable", server);
+        var quota = WaterwheelQuotaPlanner.Evaluate(server, config);
+        if (!quota.Known) return Blocked("waterwheel-server-quota-unavailable", server, quota);
+        var generation = WaterwheelBucketGenerationRules.Plan(previousLocalState, quota.RemainingClaimCount, config, nowUnixMs, timeZone);
+        if (!generation.Valid || generation.State is null)
+            return Blocked(generation.Reason ?? "waterwheel-generation-invalid", server, quota);
+        var nextLocal = generation.State;
+        if (quota.RemainingClaimCount == 0 || quota.NextClaimOrdinalCandidate is null)
+            return Blocked("waterwheel-daily-claim-quota-exhausted", server, quota, nextLocal);
+        var candidate = quota.NextClaimOrdinalCandidate.Value;
+        if (nextLocal.StoredBucketCount <= 0) return Blocked("waterwheel-no-locally-estimated-bucket", server, quota, nextLocal);
+        var isVideo = quota.NextCandidateMarkedVideo;
+        if (failureState is not null && !WaterwheelBucketFailureRules.IsValidState(failureState))
+            return Blocked("waterwheel-failure-state-invalid", server, quota, nextLocal, candidate, isVideo);
+        if (WaterwheelBucketFailureRules.IsPending(failureState, candidate, nowUnixMs, timeZone))
+            return Blocked("waterwheel-receive-backoff-active", server, quota, nextLocal, candidate, isVideo);
+        if (isVideo) return Blocked("waterwheel-video-bucket-skip-not-implemented", server, quota, nextLocal, candidate, true);
+        if (!policy.AllowOrdinaryBucketReceive)
+            return Blocked("waterwheel-ordinary-receive-not-enabled", server, quota, nextLocal, candidate);
+        if (waterAuthority is not { CanConfirmReceipt: true, Count: >= 0 } authority)
+            return Blocked("waterwheel-authority-unavailable", server, quota, nextLocal, candidate);
+        if (authority.Count.Value >= policy.WaterThreshold)
+            return Blocked("waterwheel-water-sufficient", server, quota, nextLocal, candidate);
+        return new(true, false, WaterwheelPreflightReport.PhaseReady, null, server, quota, nextLocal, candidate, false,
+            new WaterwheelPlannedRequest(WaterwheelPlannedRequest.RecvInterface, candidate));
+    }
+
+    private static WaterwheelPreflightReport Blocked(string reason, WaterwheelServerStateRead? server = null,
+        WaterwheelQuotaProjection? quota = null, WaterwheelBucketGenerationState? nextLocal = null,
+        long? candidate = null, bool isVideo = false) =>
+        new(true, false, WaterwheelPreflightReport.PhaseBlocked, reason, server, quota, nextLocal, candidate, isVideo, null);
+}

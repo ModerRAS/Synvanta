@@ -72,7 +72,7 @@ public static class WaterwheelBucketFailureRules
             || nowUnixMs < state.RetryAfterUnixMs.Value;
     }
 
-    private static bool IsValidState(WaterwheelBucketFailureState state)
+    public static bool IsValidState(WaterwheelBucketFailureState state)
     {
         if (!DateOnly.TryParseExact(state.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
             || state.BucketNo <= 0 || state.FailureCount is < 1 or > MaxAttempts) return false;

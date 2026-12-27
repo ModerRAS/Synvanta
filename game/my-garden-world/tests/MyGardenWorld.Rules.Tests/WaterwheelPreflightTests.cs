@@ -1,0 +1,97 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using MyGardenWorld.Rules.GardenWater;
+
+namespace MyGardenWorld.Rules.Tests;
+
+public sealed class WaterwheelPreflightTests
+{
+    private static readonly TimeZoneInfo Utc8 = TimeZoneInfo.CreateCustomTimeZone("wheel-pre-utc8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
+    private static readonly long T0 = DateTimeOffset.Parse("2026-12-31T03:30:00Z", CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
+    private static WaterwheelStaticConfig Config() => WaterwheelConfigReader.Create([JsonNode.Parse("""{"id":-1,"$bucketCreateCd":30,"$bucketExistMax":8,"$bucketGetMax":60,"$bucketWaterNum":[[7,3,2000],[7,7,2000]]}""")!.AsObject()]);
+    private static JsonObject Sync(long count = 2, params int[] videos) => new JsonObject { ["waterwheel"] = new JsonObject { ["count"] = count, ["advList"] = new JsonArray(videos.Select(static i => (JsonNode?)JsonValue.Create(i)).ToArray()) } };
+    private static WaterwheelBucketGenerationState InitialLocal() => WaterwheelBucketGenerationRules.Plan(null, 60, Config(), T0, Utc8).State!;
+    private static WaterAuthorityState LowWater(long count = 10) => new(WaterAuthorityKind.ServerAuthoritative, count, "$usrTot.data.bag.7", 1000);
+    private static readonly WaterwheelPreflightPolicy OptIn = new(true, 16, true);
+    private static WaterwheelPreflightReport Plan(JsonNode? sync = null, WaterwheelPreflightPolicy? policy = null, WaterAuthorityState? authority = null,
+        WaterwheelBucketGenerationState? local = null, WaterwheelBucketFailureState? failure = null, long? now = null, WaterwheelStaticConfig? config = null) =>
+        WaterwheelPreflightPlanner.Plan(sync ?? Sync(), local ?? InitialLocal(), config ?? Config(), authority ?? LowWater(), failure, policy ?? OptIn, now ?? T0 + 30000, Utc8);
+
+    [Fact]
+    public void Disabled_is_first_and_produces_no_server_projection_or_request()
+    {
+        var report = Plan(policy: new WaterwheelPreflightPolicy());
+        Assert.False(report.Ready); Assert.Equal(WaterwheelPreflightReport.PhaseBlocked, report.Phase); Assert.Equal("waterwheel-disabled", report.Reason);
+        Assert.True(report.PreflightOnly); Assert.False(report.WritesSupported); Assert.Null(report.ServerState); Assert.Null(report.NextLocalState); Assert.Null(report.PlannedRequest);
+    }
+
+    [Fact]
+    public void Ready_requires_opt_in_local_estimate_low_authoritative_water_and_yields_only_one_recv_hint()
+    {
+        var report = Plan();
+        Assert.True(report.Ready); Assert.Null(report.Reason); Assert.Equal(WaterwheelPreflightReport.PhaseReady, report.Phase);
+        Assert.True(report.PreflightOnly); Assert.False(report.WritesSupported);
+        Assert.Equal(3, report.CandidateBucketNo); Assert.False(report.CandidateIsVideo);
+        Assert.Equal(new WaterwheelPlannedRequest("gs.waterwheel.recv", 3), report.PlannedRequest);
+        Assert.Equal(1, report.NextLocalState!.StoredBucketCount); Assert.Equal(T0 + 60000, report.NextLocalState.NextGenerationAtUnixMs);
+        var lowerBoundary = Plan(authority: LowWater(15));
+        Assert.True(lowerBoundary.Ready);
+        var sufficient = Plan(authority: LowWater(16));
+        Assert.Equal("waterwheel-water-sufficient", sufficient.Reason); Assert.Null(sufficient.PlannedRequest);
+    }
+
+    [Fact]
+    public void Missing_authority_or_client_computed_authority_blocks_and_threshold_is_strict_less_than()
+    {
+        var noAuthority = WaterwheelPreflightPlanner.Plan(Sync(), InitialLocal(), Config(), null, null, OptIn, T0 + 30000, Utc8);
+        Assert.Equal("waterwheel-authority-unavailable", noAuthority.Reason); Assert.Null(noAuthority.PlannedRequest);
+        var client = Plan(authority: new WaterAuthorityState(WaterAuthorityKind.ClientComputedFromServerBaseline, 1, "$usrTot", 1000));
+        Assert.Equal("waterwheel-authority-unavailable", client.Reason); Assert.False(client.Ready);
+        var disabledOrdinary = Plan(policy: new WaterwheelPreflightPolicy(true, 16, false));
+        Assert.Equal("waterwheel-ordinary-receive-not-enabled", disabledOrdinary.Reason); Assert.Null(disabledOrdinary.PlannedRequest);
+        var badThreshold = Plan(policy: new WaterwheelPreflightPolicy(true, -1, true));
+        Assert.Equal("waterwheel-policy-threshold-invalid", badThreshold.Reason); Assert.Null(badThreshold.ServerState);
+    }
+
+    [Fact]
+    public void Video_candidate_is_always_blocked_because_skip_is_not_implemented_and_never_falls_back_to_recv()
+    {
+        var report = Plan(sync: Sync(2, 3));
+        Assert.False(report.Ready); Assert.Equal("waterwheel-video-bucket-skip-not-implemented", report.Reason);
+        Assert.Equal(3, report.CandidateBucketNo); Assert.True(report.CandidateIsVideo); Assert.Null(report.PlannedRequest);
+        Assert.Equal(1, report.NextLocalState!.StoredBucketCount);
+        var nextNormal = Plan(sync: Sync(2, 7), now: T0 + 30000);
+        Assert.True(nextNormal.Ready); Assert.Equal(3, nextNormal.PlannedRequest!.BucketNo);
+    }
+
+    [Fact]
+    public void Failure_backoff_and_quota_or_local_absence_block_without_creating_a_request()
+    {
+        var pending = new WaterwheelBucketFailureState("2026-12-31", 3, 1, T0 + 60000);
+        var blocked = Plan(failure: pending, now: T0 + 30000);
+        Assert.Equal("waterwheel-receive-backoff-active", blocked.Reason); Assert.Null(blocked.PlannedRequest); Assert.Equal(1, blocked.NextLocalState!.StoredBucketCount);
+        var expired = Plan(failure: pending, now: T0 + 60000);
+        Assert.True(expired.Ready); Assert.Equal(2, expired.NextLocalState!.StoredBucketCount);
+        var exhausted = new WaterwheelBucketFailureState("2026-12-31", 3, 3, null);
+        Assert.Equal("waterwheel-receive-backoff-active", Plan(failure: exhausted, now: T0 + 90000).Reason);
+        var malformed = Plan(failure: new WaterwheelBucketFailureState("bad", 3, 1, T0 + 60000));
+        Assert.Equal("waterwheel-failure-state-invalid", malformed.Reason); Assert.Null(malformed.PlannedRequest);
+        var noLocal = Plan(local: null, now: T0);
+        Assert.Equal("waterwheel-no-locally-estimated-bucket", noLocal.Reason); Assert.Null(noLocal.PlannedRequest); Assert.Equal(0, noLocal.NextLocalState!.StoredBucketCount);
+        var quota = Plan(sync: Sync(60));
+        Assert.Equal("waterwheel-daily-claim-quota-exhausted", quota.Reason); Assert.Null(quota.PlannedRequest); Assert.Equal(0, quota.Quota!.RemainingClaimCount);
+    }
+
+    [Fact]
+    public void Invalid_config_or_unavailable_server_state_blocks_before_generation_and_never_fabricates_request()
+    {
+        var badConfig = Plan(config: WaterwheelStaticConfig.Invalid("x"));
+        Assert.Equal("waterwheel-config-unavailable", badConfig.Reason); Assert.Null(badConfig.ServerState); Assert.Null(badConfig.NextLocalState);
+        var missing = Plan(sync: new JsonObject());
+        Assert.Equal("waterwheel-server-state-unavailable", missing.Reason); Assert.Null(missing.Quota); Assert.Null(missing.NextLocalState); Assert.Null(missing.PlannedRequest);
+        var conflict = Plan(sync: JsonNode.Parse("""{"waterwheel":{"count":2,"advList":[]},"waterwheelTot":{"waterwheel":{"count":3,"advList":[]}}}"""));
+        Assert.Equal("waterwheel-server-state-unavailable", conflict.Reason); Assert.False(conflict.ServerState!.Known);
+        var badClock = Plan(now: 0);
+        Assert.Equal("waterwheel-clock-invalid", badClock.Reason); Assert.Null(badClock.NextLocalState); Assert.False(badClock.Ready);
+    }
+}

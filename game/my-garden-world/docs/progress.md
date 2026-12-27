@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水车收桶保守证据纯规则——仅当 before/after 完整水车状态 known、claim 数恰好 +1、前后水滴均为可信服务端权威且严格正向增加不超过配置最大奖励时才返回 Confirmed；仅 claim +1 而水滴未升/权威未知留待 Pending；权威增量超过配置最大上限标为异常只作旁证，即便 claim +1 也不确认；纯无状态，无动作关联/耐久尝试/发送或实机。
+> 2026-12-27 本轮新增：水车普通低水桶默认禁用纯预检——组合严格配置/完整服务端 count+advList/服务端配额/本地懒生成下一状态/退避状态/水滴权威，只有全部合格且显式启用普通收桶、可信权威水滴严格低于显式阈值才给出 `gs.waterwheel.recv` 提示（bucketNo 仅线索）；视频桶未实现合法 skip 永远阻断不回退 recv，不强制午夜清桶，无参数发送/持久意图/GameHost/实机。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -421,6 +421,14 @@
 - W-17异常：只要两权威可信且水滴差>配置最大奖励，优先 `OutOfRangeWaterDelta`、IsAbnormalWaterDelta=true，不确认，即使 claim恰+1；此超限只作旁证。没有最低奖励/精确奖励额度验证（自然恢复可叠加），没有新发送/冷却/重试。
 - 明确边界：该函数仅比较调用方提供的状态，不提供动作/请求关联、snapshot链接、权威新鲜度、持久尝试或在途锁；Confirmed只是观察证据分类，不是发送回执/持久到账/实机证明。无 Game/Host 或接口参数生成。
 - 新增5项测试：精确+1且水滴正增量/边界max确认；未增/客户端推算/失效/无基线/下降留Pend；仅水增/claim跳变/回退/不变不确认；超配置max即使+1也异常；缺配置或不可用状态Unavailable。Rules完整301项、Game完整63项（无Game源码改动，提交前重跑），共364项通过。
+
+## 本轮新增（goal round 55）
+
+- 新增 `Rules/GardenWater/WaterwheelPreflight.cs`：`WaterwheelPreflightPolicy(Enabled=false, WaterThreshold=16, AllowOrdinaryBucketReceive=false)` 默认关闭；报告固定 PreflightOnly=true/WritesSupported=false，PhaseBlocked/Ready 与稳定原因。`WaterwheelPreflightPlanner.Plan(sync, previousLocalState?, config, authority, failureState?, policy?, now, tz)` 不修改输入、不发送。
+- 组合顺序：禁用即返回且无投影；非法负阈值；严格 c_waterwheel Available；完整服务端状态 Known；配额 Known；本地生成 Plan 合法（其结果 NextLocalState 即使后续阻塞也保留供调用方显式持久化，规则本身不保存）；服务端日配额>0；本地估算桶>0；坏失败退避状态（新公开 `WaterwheelBucketFailureRules.IsValidState`）或同桶退避中阻断；视频桶永远 `waterwheel-video-bucket-skip-not-implemented`（无合法 skip/凭证实现，不回退 recv）；未显式启用普通桶阻断；水滴须可信 ServerAuthoritative 且 count>=0；仅 count < 显式阈值才可 Ready。
+- Ready 至多给 `WaterwheelPlannedRequest("gs.waterwheel.recv", BucketNo)`：BucketNo 是本次自称量 count+1 的关联线索，并非已确证协议参数；旧 recv 空参数。范围仅普通低水桶预检；未实现临近本地午夜强制清桶/免低水抑制、循环次数上限、刷新、失败/回执接入。水滴不满足/权威未知/客户端推算阻断。
+- 明确边界：本地 stored>0 是配置与时钟的确定性估算而非服务端真实桶证据；单次 PreflightOnly 输出不是写许可，不产生耐久 intent/在途锁/持久化/冷却记录或实际派发。无新增 c_gameCfg 接线到该水车 planner（调用方显式传 strict config）。无 Game/Host/实机。
+- 新增6项纯规则测试（禁用无投影；Ready/阈值严格小于/本地下一状态；缺或客户端权威/不允许普通/负阈值；视频桶阻断且未来普通桶可Ready；退避/耗尽/过期/坏退避状态/无本地桶/日配额耗尽；坏配置/缺失冲突服务端/坏时钟），Rules完整307项、Game完整63项共370项通过（Game仅兼容重跑）。
 
 ## 已知边界
 
