@@ -115,3 +115,7 @@
 ### round123 增补
 
 - 纯 `CultivationCooldownCodec`/`CultivationCooldownLedger(Start,Recv)`：v1严格三字段JSON，两条独立链冷却；empty/语法/形状/版本/语义分类拒，仅有效值可Serialize。3新Rules测试；本轮重建完整实跑Rules521+Game123=644。仅编解码，无Store/持久锁/恢复/证据分类/自动资格接线/发送。
+
+### round124 增补
+
+- Game纯存储 `CultivationCooldownFileStore`：显式路径读Missing/Valid/Invalid（codec错误保留，坏文件不覆盖），Write严格验证+CreateNew临时文件WriteThrough/Flush(true)后Move，可选合作.lock租约（Write不自动取锁/不强制互斥）。2新Game真实临时目录测试；本轮Game完整125实跑通过，Rules521未改未重跑（上轮实跑），总646。无自动协调/业务分类/资格接线/Host/发送或真实拒绝证据。

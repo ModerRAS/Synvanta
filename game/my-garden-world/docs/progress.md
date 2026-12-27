@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round123）培育双链冷却v1严格JSON `CultivationCooldownCodec`：`CultivationCooldownLedger(Start,Recv)`仅两条独立冷却值，3字段version=1/startBlockedUntilUnixMs/recvBlockedUntilUnixMs；严格拒空白/语法/形状/重复未知缺字段/错类型/超范围整数/非1版本/零负截止，Serialize只接受有效双值并确定性输出。3新Rules测试；本轮Rules完整521+Game123实际通过=644，零警告错误；仅编解码，无存储/锁/实际结果或发送。
+> 2026-12-27（round124）培育双链冷却显式文件存储 `CultivationCooldownFileStore`：显式路径，Read Missing/Valid/Invalid保具体codec/读取错误；Write先严格验证再写同目录临时文件（WriteThrough+Flush true）后Move覆盖，坏文件不自动覆盖；可选OS独占.lock合作租约TryAcquireExclusiveLease/Dispose，Write本身不取锁。2新Game真实临时目录测试；本轮Game完整125实际通过（Rules521未改未重跑），总646，零警告错误；无协调/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -997,3 +997,13 @@
 - 新增3项Rules测试：空两链精确v1文本及非空往返/三字段；null/空/坏JSON/根类型/缺多未知重复字段/错类型/浮点/布尔/version1.0或字符串→形状报错；version0/2/-1拒、version溢出与截断值溢出形状拒、start/recv零负state-invalid、max long边界、无效Serialize拒。修正溢出期望归schema。
 - 本轮重建并分别完整实际跑Rules521（518+3）与Game123，共644，0警告0错误。
 - 限制：只纯编解码/两链值对象；无文件Store/显式路径/tmp+Move/独占锁/fsync/恢复、无账本状态转移或活动归属/账号验证、无实际冷却读取或自动接入Start/Recv资格、无真实业务失败/权威成功分类证据、无Game/Host策略/请求发送。默认关，不当作授权。
+
+## 本轮新增（goal round 124）
+
+- 新增 `Game/Cultivation/CultivationCooldownFileStore.cs`：`CultivationCooldownFileStatus Missing/Valid/Invalid`、`CultivationCooldownFileRead(Status,Ledger?,Error?)`、`CultivationCooldownFileStore(string path)`、`CultivationCooldownFileLease : IDisposable`与`TryAcquireExclusiveLease(out error)`。只显式存储两链纯冷却值，不读真实时钟/判定业务结果/发送。
+- 构造拒绝空白路径，保存Path.GetFullPath；实例lock保护。Read Missing→null/无错误；Valid→严格codec账本；codec失败→Invalid/null/具体错误；IO/Unauthorized→Invalid/null/cultivation-cooldown-file-read-failed。不把Invalid当Missing/Empty，不自动清理/覆盖坏文件。
+- Write先ArgumentNull+codec严格Serialize验证（无效在创建目录/文件前抛ArgumentException）；通过则创建父目录，`FileMode.CreateNew`临时文件同目录，WriteThrough+UTF8无BOM字节+Flush(flushToDisk:true)，再Move overwrite；finally清tmp。无目录fsync/掉电恢复实测、无自动回读验证。
+- 可选TryAcquireExclusiveLease在同路径+“.lock”上FileMode.OpenOrCreate/FileShare.None/DeleteOnClose，成功返回lease，Dispose释放；同路径忙→null/lock-busy，权限→lock-unavailable。仅合作调用者，无等待/stale接管/强制拒绝Read/Write。写操作不自动获租约；没有读改写协调器。
+- 新增2项Game真实临时目录测试：Missing独立域、仅Start保存/两链读回一致、权威清Start的解耦值写回读仍保留Recv；second坏版本Invalid具体错误不覆盖，非法Write在不存在时零目录/已有坏内容时原字节不变，空白路径拒；持lock时同/新实例busy、释放可取、Write在持锁期间依然能替换且有效，无.tmp/.lock残留。
+- 本轮构建并实际完整跑Game125通过（新2+原123）。Rules521未改动未重跑（上轮实跑），当前集合646；0警告0错误。
+- 限制：仅单文件冷却值存储；无双链独立锁/账本原子更新/掉电恢复/真实IO失败或并发压测；未接入CultivationCooldownRules业务拒/成功自动应用、实际业务错误提取或资格/冷却自动接线，无账号回归/证据、无GameHost策略/请求发送。文件里已有未来冷却仅是调用方保存的值，不代表真实业务拒绝。
