@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round154）宫殿库存预留纯投影 `PalaceOrderInventoryReservationRules`：TryReserve仅正订单/正需求/正库存版本且库存非负足够生成PalaceInventoryReservation；IsIntact要求同订单/同需求数/同库存版本且库存>=预留；AvailableForOtherUse无预留返库存，有预留须有效同版本且库存>=预留才返库存-预留，否则null未知；不执行扣库存/原子预留/提交。3新Rules测试；本轮Rules完整573+Game160实跑=733，零警告错误；仅投影非真实预留。
+> 2026-12-28（round155）宫殿每日订单确定性选取 `PalaceOrderSelectionRules`：纯读只从调用方明确候选全量表验证SourceKey非空/OrderId与需求正、无重复ID（不同来源冲突也阻）、各项三态Fields/Done/Daily无Unknown且Fields必须Yes；任一坏/未知整表Unknown不跳过，仅完成=No且daily可做=Yes中固定取最小OrderId并返回完整候选（含SourceKey）；无合格None。不混库存不提交。3新Rules测试；本轮Rules完整576+Game160实跑=736，零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1217,6 +1217,16 @@
 
 - 新增 `PalaceOrders/PalaceOrderInventoryReservationRules.cs`：`PalaceInventoryReservation(OrderId,Quantity,InventoryVersion)`；TryReserve/TryRecord projection、IsValid、IsIntact、AvailableForOtherUse。纯预留投影，让其他消费以AvailableForOtherUse为库存计算界；不真正扣库存/锁定/提交。
 - TryReserve(orderId,requiredQuantity,inventoryQuantity,inventoryVersion)：订单ID、需求、版本必须>0，库存数量>=0且>=需求，返回record；否则null。边界等于可预留；inventory0/负面/未知/不足拒；只记快照所需量，不改变任何实际库存或预留集合。
+
+## 本轮新增（goal round 155）
+
+- 新增 `PalaceOrders/PalaceOrderSelectionRules.cs`：`PalaceOrderSelectionCandidate(OrderId,SourceKey?,RequiredQuantity,FieldsComplete,Completed,DailyCompletable)`使用PalaceOrderFact三态；`PalaceOrderSelectionStatus Selected/NoneEligible/Unknown`、Decision(Status,Reason,Selected?)、静态SelectForDailyCompletion(candidates?)。纯读选择器，不读取真实源、不预留/提交，与旧(first unfinished else first)行为不继承。
+- 固定新选择规则：首先验证整个明确候选列表：null列表→candidates-missing/Unknown；任一条目null、OrderId<=0、RequiredQuantity<=0、SourceKey null/空白或源值不透明无效→candidate-invalid/Unknown；任何重复OrderId（即使来源不同或一条本会被忽略）→duplicate-order-id/Unknown不任取；FieldsComplete必须精确Yes（Unknown/No拒）；Completed与DailyCompletable不得Unknown/非法枚举；未知/坏条目哪怕另有合法候选也整表Unknown不跳过，避免混合/误选。
+- 全表已知且无冲突时过滤Completed==No且DailyCompletable==Yes，以OrderId升序（升序唯一ID无并列）固定选择最小正ID；返回原候选含SourceKey/需求/事实值，供上层保留身份/来源。无满足→NoneEligible no-daily-candidate/null。Completed=Yes或DailyCompletable=No的合法条目可忽略；它们Fields未知/坏ID仍整表Unknown。SourceKey仅为调用方不透明命名空间不认证真实同步路径或唯一来源。
+- 输出仅选择线索，不验证与实际服务多来源唯一性/配置映射/真实daily上限，不重排/修改输入，不与库存预留/提交资格合并；被选候选仍需所有其他纯资格与到账真实证据。没有自动完成/进入刷新/选中风险解除。
+- 新增3项Rules测试：多候选乱序选择最小801而非最前802/忽略非daily803与完成800；SourceKey保留、770多源最小100、全部不daily/完成→None、空安全None非Selected；null列表/null条目/Fields No或Unknown/Daily Unknown/Completed Unknown/非法枚举→Unknown null且坏条目阻其他合法候选，逐理由断言；不同源或相同重复ID甚至被忽略条目重复→Unknown duplicate，null/空白Source/零负ID或需求整表Unknown且不选合法2，最大long正需求候选可选。
+- 本轮重建后分别实际完整跑Rules576（573+3）与Game160，共736，0警告0错误。
+- 限制：仅纯选择规则不等于实际多源同步解析/唯一性/ref稳定；SourceKey与三态事实调用方给，无需真实可做次数/刷新计数证据。无库存原子预留/提交状态机/持久账本、缺货回归再到账证据、经验奖励保护、失败冷却或GameHost策略/请求发送。选最小ID为非旧数组优先的新固定契约，未经实机批准不据此开写。默认关，Selected不是授权。
 - IsValid：reservation非null且OrderId/Quantity/InventoryVersion均>0。IsIntact(reservation?,orderId,requiredQuantity,inventoryQuantity,inventoryVersion)：有效reservation、目标参数合法，reservation.OrderId==目标订单、Quantity==目标需求、InventoryVersion==当前明确版本，且inventoryQuantity>=reserved.Quantity；任一不匹配/库存变化/未知返回false说明预留不适用于此提交快照。
 - AvailableForOtherUse(inventoryQuantity,inventoryVersion,reservation?)→long?：库存非负、版本>0否则null；无预留返回原库存；有预留须IsValid且reservation.InventoryVersion==版本且库存>=reservation.Quantity，返inventory-reserved；旧版本/短缺小于预留/坏reservation返null不猜可自由量。只纯投影可自由使用界，不扣其他消费、不释放/自动滚动预留；无真实原子结算。
 - 新增3项Rules测试：TryReserve相等/大库存/极值，订单/需求/版本零负/极小负、库存负/min/少于需求/零均null；Available=库存-预留边界0，无预留原库存，跨版本/负库存/坏版本/小于预留null，空OrderId/Quantity/Version的坏reservation不计算；IsValid/IsIntact同订单需求版本与库存>=预留；错订单/需求/旧版本/库存不足/空/目标ID零需求零库存负版本零false；确认输入record不被修改（纯投影，非真实写）。

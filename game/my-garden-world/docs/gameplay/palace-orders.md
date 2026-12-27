@@ -147,3 +147,7 @@
 ### round154 增补
 
 - 纯 `PalaceOrderInventoryReservationRules`/PalaceInventoryReservation：TryReserve有效正订单需求版本且非负库存足够记快照量；IsIntact同订单/需求/版本且库存覆盖；AvailableForOtherUse无预留返库存，有预留仅有效同版本且库存足够返库存-预留否则未知null。3新Rules测试；本轮重建完整实跑Rules573+Game160=733，0警告错误。仅库存扣除界纯投影，无真实预留写/跨消费原子结算/版本重验释放/提交授权/Host发送。
+
+### round155 增补
+
+- 纯 `PalaceOrderSelectionRules`：验证整份明确候选（非空源键不透明、唯一正OrderId、正需求、Fields/Done/Daily无Unknown且完整），任一坏/未知/重复整表Unknown不跳过；固定从明确未完成且Daily=Yes中取最小OrderId，保留SourceKey供来源标识；无候选None。3新Rules测试；本轮重建完整实跑Rules576+Game160=736，0警告错误。仅确定性选取线索，不读真实同步/不认证来源/不预留提交/Host发送，非授权。
