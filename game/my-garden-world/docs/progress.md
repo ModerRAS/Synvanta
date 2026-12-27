@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round109）VIP用卡纯资格 `VipUseCardEligibilityRules`：输入调用方facts(本地分钟、背包1008数量、权威是否已生效VIP、本轮请求次数、pending或冷却bool、跨功能机会成本是否明确清关)，先过窗口/默认关，再要求本轮0、数量明确>0、权威明确无生效VIP、无pending冷却、跨功能机会明确清关，全满足仅给内部候选。任何未知/坏状态/active/数量0/pending/opportunity未清均拒；无读取/推断/写账/发送。3新Rules测试，本轮Rules完整494+Game完整112实际通过=606。
+> 2026-12-27（round110）VIP每日礼包纯资格 `VipDailyGiftEligibilityRules`：默认关独立策略；开启后须权威VipFactState=Yes、领取历史明确NeverClaimed或ClaimedOnDate且有真实非未来/非今日本地DateOnly、无pending/冷却才内部候选；状态Unknown/No/invalid、历史Unknown、今日已领、坏日期/未给日期、历史矛盾、pending皆fail-closed。不读时钟/时区/同步，不按本地24小时推断。3新Rules测试，本轮Rules完整497+Game完整112实际通过=609。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -862,6 +862,15 @@
 - 新增3项Rules测试：默认策略disabled、窗外、坏窗口、evidence null、请求次数1/-1拒；库存null/0、已生效/未知或非法VipFact、pending-block拒；机会成本Unknown/No/未知枚举即使其它全过也拒。仅明确事实组合才候选。本轮规则约定机会成本布尔由调用方负责真实判断，不在本模块或跨功能账本内验证。
 - 本轮完整Rules494项通过（491+3），重新构建并实际运行Game112项通过，共606项本轮实际通过。
 - 限制：仅纯facts资格；未实现背包/服务端cardMap真实解析、其他VIP/花奖励在途检查、跨功能机会成本计算、持久pending/冷却/回执分类/恢复/每日礼包/月花购买、Game/Host/体征验/传输。Eligible与窗内不是想到、已用卡或可领礼包的证据，仍默认关闭且不构造请求/不发送。
+
+## 本轮新增（goal round 110）
+
+- 新增 `VipTiming/VipDailyGiftEligibilityRules.cs`：`VipGiftClaimHistory Unknown0/NeverClaimed1/ClaimedOnDate2`、`VipDailyGiftPolicy(bool Enabled=false)`、`VipDailyGiftEvidence(DateOnly LocalToday,VipFactState AuthoritativeVipActive,VipGiftClaimHistory ClaimHistory,DateOnly? ReceivedLocalDate,bool PendingOrCooldownBlocks)`、`VipDailyGiftEligibility(Eligible,Reason)`。纯判定不读系统时间/时区/同步，DayOnly由调用方按明确本地日给，不验证来源。
+- Evaluate先policy null或未开→vip-gift-disabled（最早无论证据）；evidence null→missing；AuthoritativeVipActive必须精确Yes，否则No→not-active/Unknown或非法枚举→active-state-unknown；历史Unknown拒；ClaimedOnDate要求日期有值/不晚于LocalToday/不等于今日，null→receive-date-unknown、未来→invalid、今日→already-claimed-today，早于今日任意日可候选；NeverClaimed必须ReceivedLocalDate null，否则invalid；其它枚举invalid；最后PendingOrCooldownBlocks true→pending-or-cooldown，全过Eligible true further-checks-candidate。 
+- 不使用本地保存的24小时有效期来推断服务端生效；不以回包/本地余额推断，不调用赠礼接口/留账本。
+- 新增3项Rules测试：默认策略关/ null disabled；开启后证据缺/权威No与Unknown或非法枚举拒；NeverClaimed无日期与上一日claimed均候选；今日/未来/缺日期/Unknown历史/NeverClaimed带日期/非法历史拒；pending/冷却阻即使有效，且极大DateOnly仅显式日期比较候选不读实际时钟。
+- 本轮完整Rules497项通过（494+3），重新构建并实际运行Game112项通过，共609项本轮实际通过。
+- 限制：仅调用方facts纯检查；未解析服务端cardMap/receiveTime/本地日时区/历史账本，不验证“未领”或权威生效来源；无持久pending/冷却、回执/结果分类/重试、用卡跨轮优先/每日礼包只可gift-only设置/机会成本/月花、Game/Host/真实请求或发送。Eligible只是内部进一步检查候选，不是可以领礼包或到账证明；功能默认关闭。
 
 ## 已知边界
 
