@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round243）故事参数JSON嵌套深度上界公开常量化：Codec新增public const MaxDocumentedArgumentJsonDepth=4并用于JsonDocumentOptions.MaxDepth（原字面量4），与公开4096字符上限并列可引用；既有边界行为不变。既有边界Fact补常量==4及三层数组解析后batch-invalid、四层解析invalid断言。整游戏解决方案no-restore/no-incremental Release重建Rules/Game/Host/Cli零警告错误，完整dotnet test --no-build汇总946通过/0失败/0跳过。仍本地惰性解析上界，无真实协议/授权/发送/到账。
+> 2026-12-28（round244）故事JSON深度边界经协调器传播回归：生产不改，扩展超长传播Fact，在真实InFlight上5参数ReviewDocumentedArgumentJson输入batchId三层嵌套数组→Rejected/batch-invalid/null参数/实际账本；四层数组→Rejected/invalid/null参数/实际账本；此前超4096→too-long、截到4096合法→Ready matched和bytes不变保持。整游戏解决方案Release构建+全测试汇总946通过/0失败/0跳过。仍本地惰性结构/只读复核，无Host/RPC/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2131,3 +2131,10 @@
 - 既有边界Fact补断言常量==4；直接TryParse三层嵌套数组batchId→解析在界内再由类型检查batch-invalid，四层→解析超深invalid，与Round241实跑一致。Game计数仍277。
 - 本轮实际执行完整游戏解决方案`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore --no-incremental -v:q -nodeReuse:false /m:1`：成功0警告0错误（Rules/Game/Host/Cli）；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：Game.Tests/Rules.Tests两程序集均通过，汇总总计946/失败0/成功946/已跳过0。范围仍仅游戏级解决方案，不含通用引擎全仓，不表示真实Host接入。
 - 限制：公开常量只是本地惰性解析器嵌套防御上界，不是真实服务端协议/认证，不授权/签名/发送或到账；目标仍active。
+
+## 本轮新增（goal round 244）
+
+- 生产代码未改；扩展既有toLong传播的协调器级Fact（Game总数仍277），真实Admit→受保护InFlight后5参数ReviewDocumentedArgumentJson(inflight, 深层JSON, On, Green, 原Period)：batchId三层嵌套数组[[[1]]]→解析深度内但类型不对，Rejected/`cyclic-story-argument-json-batch-invalid`/null Argument/实际InFlight Ledger；四层嵌套[[[[1]]]]→JsonDocument.Parse上界，Rejected/`cyclic-story-argument-json-invalid`/null Argument/实际InFlight Ledger。
+- 原有超4096→too-long/截到4096合法→Ready matched及全程账本bytes不变的断言保持；说明Codec的MaxDepth=4与长度4096保护通过上层复核正确传播，且拒绝不写。仍仅本地惰性JSON/只读复核，无网络/文件写入。
+- 本轮实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore`成功；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`两测试程序集均通过，汇总946/失败0/成功946/跳过0。
+- 限制：仅本地Codec/协调器只读校验传播，不声明真实服务端协议/认证/库存或授权，不签名不入队不发送，无Host/RPC/回执/到账。

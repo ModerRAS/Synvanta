@@ -459,3 +459,8 @@
 
 - 故事参数Codec公开MaxDocumentedArgumentJsonDepth=4并作为JsonDocumentOptions.MaxDepth的唯一常量来源（与4096字符上限并列）。既有边界测试补常量==4及三层数组类型拒绝batch-invalid/四层解析拒绝invalid，行为不变。
 - 本轮对完整游戏解决方案实际no-incremental Release重建Rules/Game/Host/Cli零警告错误，随后dotnet test --no-build汇总946通过/0失败/0跳过。仍本地惰性解析上界，非真实协议/授权/发送到账，无Host/RPC接入证据。
+
+## 当前实现进度（round244）
+
+- 无生产变更；扩展协调器级JSON复核Fact在真实本地InFlight上验证深度边界传播：三层嵌套数组batchId→batch-invalid/null参数/附实际账本，四层→invalid/null参数/附实际账本；既有too-long/4096 valid和bytes不变保持。
+- 本轮完整游戏解决方案Release构建成功、全测试汇总946通过/0失败/0跳过。仍本地只读惰性结构校验，不证明真实协议/授权，无Host/RPC/发送/到账。
