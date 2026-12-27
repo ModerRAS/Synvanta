@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round83）花升级守卫运行证据补齐：新增 `FlowerUpgradeGuardRunCounter`（内存线程安全当轮计数，仅显式 TryRecordAttempt 达上限拒绝，ResetForNewRun 显式重置且调用方保证无在途）与 `FlowerUpgradeGuardRunEvidenceSource`（组合当轮计数和 round81 真实冷却文件 reader 实现运行证据接口）。2项合成/并发测试验证32并发cap3恰3、重置、真实冷却文件读回；完整Game91通过，Rules未改沿用445。无自动记录/重置/持久计数、未接策略/执行器/发送。
+> 2026-12-27（round84）分享奖励开启安全默认纯规则：新增 Rules/ShareRewards/ShareRewardPolicy.cs 中 ShareRewardSettings（4/6/7 三项默认全 false、按已知枚举独立显式开启，未知枚举 false、无 legacy）及 LevelUpShareObservationRules（仅可信等级观测：首次建立基线、同级/回退/坏值不产生候选、严格升高仅当前级一次并推进基线；不遍历历史等级）。3项Rules测试+完整Rules448与Game91双套通过，合计539。仅纯规则，无分享/视频发送、凭证或绕过、无耐久意图/账本/冷却/日额执行/Game/Host接线。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -650,6 +650,14 @@
 - 新增 `FlowerUpgradeGuardRunEvidenceSource : IFlowerUpgradeGuardRunEvidenceSource`：构造要求各自非空，ReadUpgradesThisRun读内存counter，ReadCooldown委托给注入 `IFlowerUpgradeGuardCooldownReader`（可接真实显式文件存储AsReader；缺失为空、无效抛异常）。只组合读取，不记录/清除冷却、不重置计数。
 - 新增2项测试：单线程cap0/-1拒绝、达2后拒第三、显式Reset再记录；32 Task同起跑争cap3，恰3接受且Value=3。组合源对接真实临时冷却文件：缺文件返回空冷却，真实显式记录拒绝后读到同一正截止值，无文件/参数null抛ArgumentNullException。完整Game91项通过（89+2），Rules未改沿用上轮445项完整通过记录，共536项已有通过证据。
 - 限制：运行计数仍在内存且完全手动，不自动在耐久预留/派发时加一，不自动在重启/取消/结果分类时重置；误用可在预留前虚耗预算或新轮计数未清零（后者被引擎一致性检查拦）或跨轮提前重置。无策略提案/动作调度/执行器/真实回包分类/Host运行循环接线或实机，不能据此类宣称已完整执行MaxPerRun或防重发。
+
+## 本轮新增（goal round 84）
+
+- 新开规则域 `MyGardenWorld.Rules.ShareRewards`，先只实现安全默认与可信等级观测纯规则，不实现任何 `gs.usr.share` 请求或绕过广告/分享凭证。
+- `ShareRewardSettings`（LevelUpEnabled/FlowerArtFirstEnabled/CultivationEnabled 默认皆 false，AllDisabled 同；IsEnabled 仅对应已知枚举，未知/0 false）。无旧默认 true、无字符串宽松解析；独立显式 true 仅表示对应线可进入后续评估，不是发送授权。
+- `LevelUpShareObservationRules.Observe(previousBaselineLevel?, observedLevel?)` 纯返回报告：首次有效正等级仅建立基线不报候选；相等无候选基线不变；严格更高产生唯一 CandidateLevel=observed 并推进 NextBaseline 到 observed（跳级只当前级不枚举中间级）；回退不产生候选且不降基线；null/非正观测或非正既有基线 fail closed无候选。无持久化、去重账本、每日3次/响应校验/待发送意图或动作。
+- 新增 `ShareRewardPolicyTests` 3项：默认三线全关及独立已知线开启/未知枚举关；首观测基线/同级/单级升/重复/跳级只当前；回退保持基线、坏观测与坏基线无候选。Rules完整448项通过（445+3）；重新构建并跑Game完整91项通过；共539项本轮实际通过。
+- 限制：仅计划文档中设置与等级观测一小部分；花艺首次/培育候选、配置读取、日上限/轮上限/冷却持久、服务端已领判断、pending意图、未知阻塞、结果分类、平台合法分享流程、Game/Host/发送器/实机皆未实现。明确不自动调用或模拟广告/分享，旧直接分享风险线没有新动作。
 
 ## 已知边界
 
