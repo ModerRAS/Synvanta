@@ -49,5 +49,29 @@ public static class CyclicNoteRewardClaimEvidenceRules
         return new(decision.Confirmed, decision.Reason);
     }
 
+    /// <summary>
+    /// Pure archival-recovery binding. Requires a structurally valid bundle for the actual same Confirmed entry
+    /// and verifies that the unchanged InFlight evidence thresholds would be met, using an in-memory projection only.
+    /// The actual ledger is never rewound, written, re-settled or validated for external authority.
+    /// </summary>
+    public static CyclicNoteRewardEvidenceAssessment EvaluateConfirmed(
+        CyclicNoteAttemptLedger? ledger,
+        CyclicNoteRewardClaimEvidence? evidence)
+    {
+        if (!CyclicNoteAttemptRules.IsValid(ledger)) return No("cyclic-note-evidence-attempt-state-invalid");
+        if (!CyclicNoteRewardClaimEvidenceCodec.IsStructurallyValid(evidence)) return No("cyclic-note-evidence-bundle-invalid");
+        var index = -1;
+        for (var i = 0; i < ledger!.Entries.Length; i++)
+            if (ledger.Entries[i].AttemptId == evidence!.AttemptId) { index = i; break; }
+        if (index < 0) return No("cyclic-note-evidence-attempt-not-found");
+        var entry = ledger.Entries[index];
+        if (!Equals(entry.Key, evidence!.Key)) return No("cyclic-note-evidence-key-mismatch");
+        if (entry.Phase != CyclicNoteAttemptPhase.Confirmed) return No("cyclic-note-evidence-attempt-not-confirmed");
+        var projected = ledger with { Entries = ledger.Entries.SetItem(index, entry with { Phase = CyclicNoteAttemptPhase.InFlight }) };
+        var decision = CyclicNoteRewardConfirmationRules.Evaluate(projected, entry.AttemptId,
+            evidence.Before, evidence.After, evidence.EvidenceIndependentOfClaim, evidence.AttributionExclusiveToThisAttempt);
+        return new(decision.Confirmed, decision.Reason);
+    }
+
     private static CyclicNoteRewardEvidenceAssessment No(string reason) => new(false, reason);
 }

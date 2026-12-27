@@ -25,7 +25,7 @@ public sealed class CyclicNoteRewardClaimEvidenceRulesTests
         var inFlight = InFlight(); var entries = inFlight.Entries; var evidence = Evidence();
         var positive = Check(inFlight, evidence); Assert.True(positive.Confirmed); Assert.Equal("cyclic-note-confirmation-evidence-observed", positive.Reason); Assert.Equal(entries, inFlight.Entries); Assert.Equal(CyclicNoteAttemptPhase.InFlight, Assert.Single(inFlight.Entries).Phase);
         var unknown = Unknown(); var unknownPositive = Check(unknown, evidence); Assert.True(unknownPositive.Confirmed); Assert.Equal("cyclic-note-confirmation-evidence-observed", unknownPositive.Reason); Assert.Equal(CyclicNoteAttemptPhase.Unknown, Assert.Single(unknown.Entries).Phase);
-        var methods = typeof(CyclicNoteRewardClaimEvidenceRules).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly); var names = methods.Select(m => m.Name).Order().ToArray(); Assert.Equal(2, names.Length); Assert.Equal("Evaluate", names[0]); Assert.Equal("EvaluateUnknown", names[1]);
+        var methods = typeof(CyclicNoteRewardClaimEvidenceRules).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly); var names = methods.Select(m => m.Name).Order().ToArray(); Assert.Equal(3, names.Length); Assert.Equal("Evaluate", names[0]); Assert.Equal("EvaluateConfirmed", names[1]); Assert.Equal("EvaluateUnknown", names[2]);
     }
 
     [Fact]

@@ -280,3 +280,8 @@
 
 - 协调器新增`ResolveUnknownFromEvidenceAndArchive(evidence,evidenceStore)`：仅真实Unknown整包绑定解决并写回读Confirmed后再写规范化旁车并Read核实，成功Archived。非Applied映射原状态且不触归档；真实旁车只读导致已解决但未归档单列ConfirmedArchiveFailed，升级后直接补归档即可，不回滚不重试；重复/终态调用Rejected且不重建旁车。仍为两阶段非原子、不验证来源权威。
 - 3新Game真实目录测试：Unknown正证Archived且删除旁车后重调不重建；null store/无效证据/错键/flags/InFlight/外租约均拒或不建归档；attempts只读无归档、旁车只读真实Confirmed+旧包保留且恢复直接写入成功。最终Release重建完整Rules667重跑+Game247=914，零警告错误。仍仅本地证据与归档，不到账、不授权，无Host/RPC。
+
+## 当前实现进度（round207）
+
+- 纯证据规则新增`EvaluateConfirmed`：仅结构有效、AttemptId/完整Key匹配真实Confirmed条目，通过仅在内存将该条投影为InFlight再复用原正证门槛（真实账本绝不回退）。协调器新增`ArchiveConfirmedEvidence(evidence,evidenceStore)`只读实际已Confirmed账本，核对后仅写旁车并读回规范值；成功Archived，其他阶段/错证拒绝不建归档，旁车失败ConfirmedArchiveFailed且不回滚已确认账本。只修归档，不重新确认、不恢复历史。
+- 2新Rules+3新Game真实目录测试：Confirmed正证/各阶段与门槛；真实部分失败后恢复权限调用修复成功且账本bytes不变；未确认/无效/错键/缺id/外租约/坏账不建归档；旁车只读真实失败保旧包，恢复重试更新副本。本轮完整Rules669+Game250=919，零警告错误。仍本地非原子审计副本，不验证真实来源/不授权，无Host/RPC。
