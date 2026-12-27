@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round95）花艺首次分享只读预检接入持久尝试账本：新增 `ShareRewardFlowerArtPrecheck.Evaluate(settings?, madeArtIds?, serverReceivedArtIds?, attemptsThisRun, ledger, nowUnixMs, timeZone)`，显式开启后只读协调器账本，验kind/day/run一致/Pending或Unknown，消耗目标从持久账本来，made/received仍调用方给未经核实集合，返回最低合法候选或原因；不改文件/不自动滚动。3真实临时文件测试覆盖缺失空账、待处理阻断、BusinessRejected/Confirmed消耗保留、同run限、新实例新run、跨日stale与显式滚动、错kind/坏账本/坏调用方集合；Game完整106本轮通过（103+3），Rules未改沿用上轮461，共567证据。无平台凭证/发送。
+> 2026-12-27（round96）等级分享只读预检接入持久尝试账本：新增 `ShareRewardLevelUpPrecheck.Evaluate(settings?, previousBaselineLevel?, observedLevel?, ledger, nowUnixMs, tz)`，显式开启后验时钟与账本kind/day，将持久Consumed作为已尝试等级、AttemptsToday、Pending/Unknown交给既有纯观测与资格规则；基线/观测仍由调用方提供且不持久。3真实临时文件测试覆盖缺失空账/基线与坏等级、Pending阻断、Confirmed消耗目标与新run、同run第3次日限3、Unknown拒绝日滚、显式RollToDay保留Consumed与旧日stale、错kind/坏账本；Game完整109本轮通过（106+3），Rules未改沿用上轮461，共570证据。无自动基线存储/回执/SDK/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -747,6 +747,15 @@
 - 新增3项真实临时目录Game测试：关闭/null优先不读不建、缺失账本空候选4、null received/made重复/invalid run负/now0/run>today拒；Reserve→pending对任何run阻断，InFlight→BusinessRejected后consumed账簿保留，同run=1触发art-run-limit，新协调器新run=0返次低9；Confirmed后新实例新run返9，次日未滚动stale且文件字节不变，显式RollToDay后新run返9旧now stale，Cultivation错kind ledger-invalid，坏账本unavailable。
 - 本轮完整Game106项通过（103+3）；Rules未改沿用上轮完整461项，共567项已有通过证据。测试仅本机合成输入与真实临时文件。
 - 限制：单文件只读预检不是耐久防重发完整链路；made/received是调用方证据未由真实同步验证，raw makeList/sRecvList未解析，无配置奖励/服务端字段级判定；不自动预留/结果消费/日切、无业务成败分类/回执验证/跨文件事务、无策略/执行器/Host/SDK合法凭证或分享发送。预检Eligible不是平台允许、奖励可领或发送授权，仍禁直接分享、模拟广告或绕过。
+
+## 本轮新增（goal round 96）
+
+- 新增 Game `ShareRewardLevelUpPrecheck`（只读静态组合）：settings null或未开LevelUp最早返回share-level-disabled，不读文件；now<=0/转换失败share-level-clock-invalid；显式now/时区无默认。ledger.Read Invalid/unavailable→share-level-ledger-unavailable；state有值须IsValid且Kind=LevelUp否则ledger-invalid；DayKey不等于显式时区当前日→ledger-stale。
+- 读取持久state后把AttemptsToday、ConsumedTargetIds（作为已尝试等级）、PendingTargetId/Phase映射None/Pending/Unknown传给既有`LevelUpShareEligibilityRules`（cooldownBlocked固定false，该线计划冷却未实现）。previousBaselineLevel/observedLevel由调用方输入，不是权威同步读取，未持久保存基线；纯观测首次只建基线不产候选，现只用账本的尝试计数/集合保证同日不重发已消耗等级及日上限3。无attemptsThisRun参数/每轮上限包装。
+- 预检全程只读：不Reserve/Settle/Roll/Write，不写基线、不创建账本、不读配置或平台。返回Eligible仅候选当前Level或原Blocked原因。
+- 新增3项真实临时目录Game测试：关闭/null最早短路不读不建、缺失账本按空候选6/首次只建基线/同级不变/观测非正拒/零时钟拒；Reserve6后Pending阻断，Confirmed后新协调器读持久Consumed拒already-attempted，确认7后观测6→8可Eligible8，再确认8后AttemptsToday=3/Consumed[6,7,8]，观测8→9 daily-limit且6仍already-attempted；Unknown持久pending阻断且RollToDay拒，次日本地日stale；另一Confirmed账本显式RollToDay次日清日计数但Consumed保留，观测5→6仍attempted而基线6→7 Eligible；FlowerArtFirst错kind invalid、坏JSON unavailable。
+- 完整Game109项本轮通过（106+3）；Rules未改沿用上轮461项，共570项已有通过证据。测试仅本机临时文件与调用方合成等级输入。
+- 限制：仅只读单账本组合，不保存观测基线/等级历史，不证明真实等级上升或从同步提取；无自动预留/成功/拒绝结果消费、回执验证/业务分类、每日时区日期由调用方now显式传、日切需手动RollToDay、无轮次计数包装/配置解析。无策略/命令执行/Host/SDK合法分享凭证/发送；Eligible不是平台允许或到账，继续禁止直接分享、广告模拟或绕过。
 
 ## 已知边界
 
