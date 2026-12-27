@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round156）特殊订单域启动：非视频交花纯资格 `SpecialOrderSubmissionEligibilityRules`默认关，仅丝绸7/建材8；显式开需已确认新鲜同步、订单字段完整精确Yes、CanFinish精确Yes、IsVideo精确No、正需求/非负库存且足够、无缺货冻结、共享订单板预算明确允许、会话/经验保护允许、无pending才内部候选。Video未知/Yes绝不算交花，不处理视频奖励/SDK。3新Rules测试；本轮Rules完整579+Game160实跑=739，零警告错误；仅纯门无实际预留/证据/发送。
+> 2026-12-28（round157）特殊订单缺货冻结纯规则：显式正身份/完成次数/时间/需求花ids指纹+缺货花+错误时观察库存的记录；仅同一指纹且当前库存仍不高于错误值维持冻结，未知/非法保守冻结，库存严格回升或指纹任何分量/需求集合变化即释放。3新Rules测试；本轮重建实际完整Rules582+Game160=742，零警告错误；仅纯内存规则无持久化/回包解析/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1223,14 +1223,7 @@
 - 新增 `PalaceOrders/PalaceOrderSelectionRules.cs`：`PalaceOrderSelectionCandidate(OrderId,SourceKey?,RequiredQuantity,FieldsComplete,Completed,DailyCompletable)`使用PalaceOrderFact三态；`PalaceOrderSelectionStatus Selected/NoneEligible/Unknown`、Decision(Status,Reason,Selected?)、静态SelectForDailyCompletion(candidates?)。纯读选择器，不读取真实源、不预留/提交，与旧(first unfinished else first)行为不继承。
 - 固定新选择规则：首先验证整个明确候选列表：null列表→candidates-missing/Unknown；任一条目null、OrderId<=0、RequiredQuantity<=0、SourceKey null/空白或源值不透明无效→candidate-invalid/Unknown；任何重复OrderId（即使来源不同或一条本会被忽略）→duplicate-order-id/Unknown不任取；FieldsComplete必须精确Yes（Unknown/No拒）；Completed与DailyCompletable不得Unknown/非法枚举；未知/坏条目哪怕另有合法候选也整表Unknown不跳过，避免混合/误选。
 
-## 本轮新增（goal round 156）
 
-- 新域开始 `Rules/SpecialOrders/SpecialOrderSubmissionEligibilityRules.cs`：`SpecialOrderKind Satin=7/Decorate=8`；`SpecialOrderSubmissionPolicy(bool Enabled=false)`；`SpecialOrderSubmissionEvidence(Kind,ConfirmedFreshSync,FieldsComplete,CanFinish,IsVideo,RequiredQuantity?,AvailableInventory?,StockRejectionFreezeActive,SharedOrderBoardBudgetAllows,SessionAndExperienceGuardAllows,PendingBlocks)`复用PalaceOrderFact三态；`SpecialOrderSubmissionDecision(Eligible,Reason)`。仅非视频交花资格，不实现视频奖励领取/分享/SDK。
-- Evaluate：policy null/missing；!Enabled先disabled；evidence null/missing；Kind只有Satin或Decorate；ConfirmedFreshSync必须true；FieldsComplete精确Yes；CanFinish精确Yes（未知/No阻）；IsVideo必须精确No（Yes/未知/非法枚举不当作交花，绝不路由到视频）；RequiredQuantity正；AvailableInventory非null非负；Inventory>=需求含相等；StockRejectionFreezeActive true阻；SharedOrderBoardBudgetAllows false阻；SessionAndExperienceGuardAllows false阻；PendingBlocks true阻；全过candidate。
-- 阻塞布尔/新鲜度/共享板预算均调用方显式事实：本层不计算49/99停止点余量、真实共享订单板计数、库存冻结指纹/回升、视频候选3/5、冷却5分钟或经验估算，不解析服务端回包/缺货码，不验证经验实际收益。Video=Yes时即CanFinish真也不生成交花资格；没有任何视频奖励计划或gs.usr.share路径。
-- 新增3项Rules测试：默认关闭/策略缺失/证据缺失、Kind非法、同步未确认、Fields/CanFinish各Unknown/No/非法枚举、合法两族仅候选；IsVideo Yes/Unknown/非法全阻；CanFinish优先先拒（与Video同时坏时原因）；库存等/多通过、少于需求、坏数量null零负、库存null负；库存冻结/共享预算false/会话与经验guard false/pending分别专属阻；max long相等通过。
-- 本轮重建后分别实际完整跑Rules579（576+3）与Game160，共739，0警告错误。合并build-test一次卡住无testhost已取消并用分开build/test实际完成。
-- 限制：仅纯特殊交花候选；无真实订单字段/同步/库存/共享板计数/保护来源、无共享库存原子预留扣减/待处理耐久/缺货冻结账本/视频冷却失败状态的实现、无到账或经验证据、无冷却账本/恢复、无GameHost策略或gs.orderFlower.finishSatinOrder/finishDecorateOrder发送。默认关非授权，不接视频或串普通居民订单。
 - 全表已知且无冲突时过滤Completed==No且DailyCompletable==Yes，以OrderId升序（升序唯一ID无并列）固定选择最小正ID；返回原候选含SourceKey/需求/事实值，供上层保留身份/来源。无满足→NoneEligible no-daily-candidate/null。Completed=Yes或DailyCompletable=No的合法条目可忽略；它们Fields未知/坏ID仍整表Unknown。SourceKey仅为调用方不透明命名空间不认证真实同步路径或唯一来源。
 - 输出仅选择线索，不验证与实际服务多来源唯一性/配置映射/真实daily上限，不重排/修改输入，不与库存预留/提交资格合并；被选候选仍需所有其他纯资格与到账真实证据。没有自动完成/进入刷新/选中风险解除。
 - 新增3项Rules测试：多候选乱序选择最小801而非最前802/忽略非daily803与完成800；SourceKey保留、770多源最小100、全部不daily/完成→None、空安全None非Selected；null列表/null条目/Fields No或Unknown/Daily Unknown/Completed Unknown/非法枚举→Unknown null且坏条目阻其他合法候选，逐理由断言；不同源或相同重复ID甚至被忽略条目重复→Unknown duplicate，null/空白Source/零负ID或需求整表Unknown且不选合法2，最大long正需求候选可选。
@@ -1310,3 +1303,21 @@
 - 新增3项Game真实临时目录测试：跨新实例Reserve周任务→Pending阻Reserve其它箱与Roll→MarkInFlight→Confirmed预算次数保留1/active null/Ready回读→显式Roll清空并读回→新轮Reserve零基积分箱，无.lock/.tmp；业务拒消耗1且Ready可Roll、未结算Mark/Settle拒不改字节，第二轮Reserve→Unknown保留2次active阻Reserve/Mark/Settle/Roll保持文件，独立新文件空Roll Applied不建预算；非法action/null与Settle在Ready非法outcome先not-inflight、坏版本Unavailable原字节，busy无预算，释放可Reserve，null store构造抛。清理错误测试helper/断言、修正结果顺序与目录预期。
 - 本轮构建并实际完整跑Game147通过（新3+原144）；Rules543未改动未重跑（上轮实跑），当前集合690，0警告0错误。
 - 限制：只本地单文件预算协调，不含账号/轮身份额外校验（codec仅结构）、无轮时钟自动滚动/真实周一零点审计、无多文件或冷却原子事务；没有每动作冷却自动查询/应用、四族资格候选自动编排、W-06重读后算箱顺序、真实回包/到账证据或分类、经验保护核验，无GameHost策略/请求构造/发送。Roll/Confirmed/BusinessRejected均是显式调用声明，不是真实服务端事实或授权。
+
+## 本轮新增（goal round 156）
+
+- 新域开始 `Rules/SpecialOrders/SpecialOrderSubmissionEligibilityRules.cs`：`SpecialOrderKind Satin=7/Decorate=8`；`SpecialOrderSubmissionPolicy(bool Enabled=false)`；`SpecialOrderSubmissionEvidence(Kind,ConfirmedFreshSync,FieldsComplete,CanFinish,IsVideo,RequiredQuantity?,AvailableInventory?,StockRejectionFreezeActive,SharedOrderBoardBudgetAllows,SessionAndExperienceGuardAllows,PendingBlocks)`复用PalaceOrderFact三态；`SpecialOrderSubmissionDecision(Eligible,Reason)`。仅非视频交花资格，不实现视频奖励领取/分享/SDK。
+- Evaluate：policy null/missing；!Enabled先disabled；evidence null/missing；Kind只有Satin或Decorate；ConfirmedFreshSync必须true；FieldsComplete精确Yes；CanFinish精确Yes（未知/No阻）；IsVideo必须精确No（Yes/未知/非法枚举不当作交花，绝不路由到视频）；RequiredQuantity正；AvailableInventory非null非负；Inventory>=需求含相等；StockRejectionFreezeActive true阻；SharedOrderBoardBudgetAllows false阻；SessionAndExperienceGuardAllows false阻；PendingBlocks true阻；全过candidate。
+- 阻塞布尔/新鲜度/共享板预算均调用方显式事实：本层不计算49/99停止点余量、真实共享订单板计数、库存冻结指纹/回升、视频候选3/5、冷却5分钟或经验估算，不解析服务端回包/缺货码，不验证经验实际收益。Video=Yes时即CanFinish真也不生成交花资格；没有任何视频奖励计划或gs.usr.share路径。
+- 新增3项Rules测试：默认关闭/策略缺失/证据缺失、Kind非法、同步未确认、Fields/CanFinish各Unknown/No/非法枚举、合法两族仅候选；IsVideo Yes/Unknown/非法全阻；CanFinish优先先拒（与Video同时坏时原因）；库存等/多通过、少于需求、坏数量null零负、库存null负；库存冻结/共享预算false/会话与经验guard false/pending分别专属阻；max long相等通过。
+- 本轮重建后分别实际完整跑Rules579（576+3）与Game160，共739，0警告错误。合并build-test一次卡住无testhost已取消并用分开build/test实际完成。
+- 限制：仅纯特殊交花候选；无真实订单字段/同步/库存/共享板计数/保护来源、无共享库存原子预留扣减/待处理耐久/缺货冻结账本/视频冷却失败状态的实现、无到账或经验证据、无冷却账本/恢复、无GameHost策略或gs.orderFlower.finishSatinOrder/finishDecorateOrder发送。默认关非授权，不接视频或串普通居民订单。
+
+## 本轮新增（goal round 157）
+
+- 新 `Rules/SpecialOrders/SpecialOrderStockFreezeRules.cs`：`SpecialOrderFingerprint(NpcId,DialogId,FinishCount,CTimeUtcMs,RequiredFlowerIds)`、`SpecialOrderStockFreeze(Fingerprint,MissingFlowerId,ObservedInventoryAtError)`、`SpecialOrderStockFreezeDecision(FreezeActive,Reason)`。只表示显式传入的库存拒绝事实，不读取服务回包/错误码，不自行分类库存不足。
+- `TryCreateFingerprint`要求npcId/dialogId>0、finishCount>=0、cTimeUtcMs>0、花朵ID全正，去重升序复制为ImmutableArray；`IsValidFingerprint`拒绝default/空、非严格递增/重复正ID。`TryRecordShortage`仅接受合法指纹、属于需求集合的缺失花ID且错误库存>=0，观察库存可0。`Matches`按全部身份/时间/完成次数及需求ID序列比较（不依赖含ImmutableArray记录的引用Equals）。
+- `EvaluateFreeze`：无记录→不冻结no-freeze-recorded；记录或当前观察非法→保守冻结；当前指纹无法核验或任一分量/数量集合变化→不沿用旧冻结；同指纹当前缺失花库存未知/负→保守冻结；<=错误时库存（含相等、0、long零边界）→维持冻结；仅严格更高库存→释放。快照仅是显式观察，未知不谎称回升，列表任意变化不沿用旧冻结。
+- 新增3项Rules Facts覆盖构造校验/去重排序/非法越界；记录归属/非负与损坏记录拒绝；各指纹分量分别改变、旧库存相等/更低/仅高1回升/未知负值、非法记录/未知当前；long.MaxValue边界。
+- 本轮构建并实际完整跑Rules582（579+3）和Game160，总计742，0警告0错误。
+- 限制：纯内存函数值，无冷却存储/版本迁移/缺货冻结耐久账本/恢复、无真实库存快照与原子预留或后续扣减、无服务响应/缺货码分类、无视频冷却、无共享板或经验证据；尚未组合进交花资格或Host，仍无发送/授权/到账。
