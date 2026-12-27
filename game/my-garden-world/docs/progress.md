@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round159）特殊订单交花纯预检组合：`SpecialOrderHandinPrecheckRules`按资格→显式缺货冻结评估→按Kind（Satin仅看Satin预算/Decorate仅看Decorate）共享板预算组合；任一阻即拒并保留首个理由。即使证据自称无冻结或预算允许，仍独立受冻结指纹/库存与重算预算约束；视频预算满不阻交花，但坏板事实全阻。3新Rules测试；本轮重建完整实跑Rules588+Game160=748。纯候选未预留/未持久化/未发送。
+> 2026-12-28（round160）特殊订单视频失败冷却纯投影：仅按旧键shareId:boxId（有box）否则shareId:kind: Satin7/Decorate8，显式失败记录至now+300000ms，仅until>now阻断同键；到点不阻、仅显式确认成功清指定键，其它share/槽位独立；缺状态/坏时间/损坏账本保守阻断。仅纯值非视频动作，3新Rules测试；本轮重建完整实跑Rules591+Game160=751。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1341,3 +1341,14 @@
 - 新3项Rules测试：两Kind全绿仅候选；默认关/null策略/证据/Video Yes+Unknown/CanFinish Unknown/库存不足/冻结true/预算false/guardfalse/pending 的原顺序理由；证据无冻结仍被当前同指纹等于/低于/未知库存阻断、仅高库存或指纹改可过；kind各自达到限额/target/stop；视频cap满不阻Satin；null板/bad视频配置阻断。
 - 本轮重建并实际完整跑Rules588（585+3）与Game160，总计748，0警告0错误。
 - 限制：纯函数组合一次快照，无真实订单同步/stock truth/字段完整性来源/权威时钟，无耐久缺货冻结、待处理意图、库存原子预留或服务回执到账，无共享板计数推进或并发闸门；未接入Game/Host/Cli/传输，不能生成实际请求或发送gs.orderFlower.finishSatinOrder/finishDecorateOrder，更没有任何视频奖励/分享/SDK。候选仍非授权。
+
+## 本轮新增（goal round 160）
+
+- 新 `Rules/SpecialOrders/SpecialOrderVideoFailureCooldownRules.cs`：`SpecialOrderVideoCooldownScope Kind=1/Box=2`；原始类型记录键`SpecialOrderVideoCooldownKey(ShareId,Scope,ScopeId)`；决策`CoolingDown,UntilMs?,Reason`；更新`Applied,Failures?,Reason`；`FailureCooldownMs=300000`。纯阻断/失败投影，不是视频奖励领取或任何发送实现。
+- `TryCreateKey(shareId,kind,boxId?)`：只接受正shareId、已定义Satin7/Decorate8；有boxId用Box+正boxId，否则Kind+(long)kind，复现旧`video:shareId:boxId ?? kind`范围。同share/box跨kind旧键本来相同故也同键；不同share、box与kind均在不同 canonical Scope/ScopeId。`IsValid`拒绝未知scope/id等损坏键。
+- `Evaluate(failures,key,nowMs)`：坏键→保守阻；now<0→保守阻；null账本→保守阻state-missing；任一条目坏键/until<300000→state-invalid全阻保守；无该键→不阻no-entry；until>now→阻active并回原until；until<=now→不阻expired（截止时刻等于即不阻、条目不自动删）。仅查canonical键，其它键不会误阻。
+- `RecordExplicitFailure(failures,key,failedAt)`：仅调用方显式传入的失败事实，不解析服务错误/不判断广告或分享；缺失可空账本按Empty起，坏键/时间<0/now超出long.Max-300000溢出/已有损坏账本拒更新并返回原值；SetItem生成新不可变字典，原账本不变，until=failedAt+300000，同键重复显式失败覆盖更晚until。
+- `ClearAfterExplicitConfirmedSuccess(failures,key)`：仅显式确认成功线索清一个canonical键，保留其他键且不修改原字典；无账本/坏状态/坏键不伪装清除。没有确认成功采集、回包解析或自动清除。
+- 新增3项Rules Facts：canonical键、同box跨kind同键与不同share/kind隔离、非法kind/share/box；1000失败至301000，1000/300999仍阻、301000/301001放行，其他键不受阻，box独立，刷新失败覆盖，不可变；null/未知key/负now/坏键坏until ledger保守；record非法/overflow邻界/最大值直到边界、清一个键保留其余、坏状态不清。
+- 本轮重建后实际完整跑Rules591（588+3）与Game160，总计751，0警告0错误。
+- 限制：只纯内存不可变投影，无FileStore/版本编解码/迁移/掉电恢复/时钟来源/原子写；未组合进任何视频流程，且本项目无合规广告/分享凭证，仍不实现视频奖励、`gs.usr.share`或SDK，不把该冷却线索当作视频可执行授权；对非视频交花无影响，无Host/发送/到账。
