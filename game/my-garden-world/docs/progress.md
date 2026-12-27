@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round145）周/成长四族只读准入预检 `WeeklyRewardAdmissionFilePreflight`：各Evaluate族先纯资格；证据非null且action不绑定其目标则false/action-evidence-mismatch（即便false也返Eligibility）；再按序读显式预算文件（Missing Empty/Invalid不评估不覆）与冷却文件（同；Missing且有效动作构Empty(action)）；调用AdmissionRules联合now/动作/预算/冷却/资格。Evaluated true仅完成判断，错误不写不占名额，双读取非原子非授权。3新Game真实临时FS测试；本轮Game完整155实跑（Rules552未改未重跑）总707，零警告错误。
+> 2026-12-28（round146）宫殿订单域启动：纯主任务奖励资格 `MainTaskRewardEligibilityRules` 默认关且须显式验证类型1009或3006，拒绝旧升级类型2/未支持/未显式验证类型；需正任务ID、配置与账本明确已知、明确未领、无pending、非负当前进度>=正目标才内部候选。策略即使关也会拒非法验证类型，开启无验证类型拒。3新Rules测试；本轮Rules完整555+Game155实跑=710，零警告错误；仅纯资格，无宫殿订单/主线状态解析/持久/请求发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1172,6 +1172,16 @@
 
 - 新增 `Game/WeeklyRewards/WeeklyRewardAdmissionFilePreflight.cs`：`WeeklyRewardAdmissionFilePreflightResult(bool Evaluated,string? Error,Budget?,Cooldown?,Eligibility?,Admission?)`与静态EvaluateWeeklyActivity/EvaluateScoreBox/EvaluateSysLevel/EvaluateRoadNode(policy,evidence?,action?,now,budgetStore?,cooldownStore?)。只读组合四族之一纯Eligibility+ActionBinding+预算文件+冷却文件+显式now→纯AdmissionRules。无写/取锁/预留/发送。
 - 每方法先算对应Eligibility。若evidence非null，调用该族Matches验证action绑定其正目标，不匹配→false/`weekly-admission-action-evidence-mismatch`/无Budget或Cooldown/无Admission但保留Eligibility（False也可返），在文件读取前即停。evidence null无法绑定不检查，继续文件路径，Admission最终eligibility-missing/无效不候选。action仍由调用方提供，不认证opaque账号/业务周。
+
+## 本轮新增（goal round 146）
+
+- 新域开始 `Rules/PalaceOrders/MainTaskRewardEligibilityRules.cs`：`MainTaskRewardFact Unknown/No/Yes`；`MainTaskRewardPolicy(bool Enabled=false,long? ExplicitVerifiedTypeId=null)`；`MainTaskRewardEvidence(TaskId?,TypeId?,CurrentProgress?,TargetValue?,ConfigKnown,LedgerKnown,AlreadyClaimed,PendingBlocks)`；`MainTaskRewardDecision(Eligible,Reason)`。仅纯主任务领取资格，宫殿订单enter/finish/refresh与奖励接口均未实现/不发送。
+- 常量ResidentOrderType1009、ResidentOrderVariantType3006、LegacyUpgradeType2；IsSupportedResidentType仅1009或3006，显式拒绝升级类型2及未知类型。新实现没有继承旧推断式尝试；只有调用方显式验证的单一居民订单主线类型可开，旧升级主线不在自动领取范围。
+- Evaluate顺序：policy null→policy-missing；ExplicitVerifiedTypeId非null但不是1009/3006→policy-invalid（即使disabled也先拒坏策略）；Enabled为true但ExplicitVerifiedTypeId null→policy-invalid；!Enabled→reward-disabled；evidence null→missing；TaskId正；evidence.TypeId只支持1009/3006否则type-not-supported；与policy显式验证type不等→type-not-explicitly-verified；ConfigKnown与LedgerKnown精确Yes；AlreadyClaimed精确No；PendingBlocks false；TargetValue>0；CurrentProgress非null非负；CurrentProgress>=TargetValue才further-checks-candidate。
+- 未知/否定/非法枚举任一阻；无进度推断、无经验奖励内容检查、没有主任务/居民订单状态结构解析。Ids上限仅long范围，进度比较不加法无溢出；max long边界事实上可过纯比较但不代表真实任务进度合法。
+- 新增3项Rules测试：默认关/空策略/常量与支持类型/启用缺验证类型与非法类型坏策略（关闭也拒）；1009/3006各自候选、错配阻、等于门槛/远大于/低于门槛/极值比较；空坏ID、不支持或未验证Type、配置账本Unknown/No/非法枚举、claimed未知/已领/非法、pending、目标null零负、进度null负、最大long任务ID候选。
+- 本轮重建后分别实际完整跑Rules555（552+3）与Game155，共710，0警告0错误。
+- 限制：仅居民主线奖励纯候选；未实现main任务配置/同步投影、任务类型1009/3006真实来源验证、账本/冷却/耐久pending、经验估算/奖励到账证据、领取优先或居民订单gate联动。无宫殿订单选择/预留/enter/refresh/finish，无Game/Host策略或任何gs.taskMain.recv/gs.orderPalace.*发送；默认关非授权。
 - budgetStore null→false/store-missing；Read Budget Invalid→false具体codec错误/无Budget，不覆写。Missing预算=Empty，Valid用state；cooldownStore null→false/store-missing但保留已读Budget；Cooldown Read Invalid→false具体codec错误/Budget保留/Cooldown null不覆写。Cooldown Missing：action结构有效→Empty(action)，否则null；Valid保留实际CoolDown（可能身份不符让Admission拒绝）。最后调用AdmissionRules。
 - Evaluated=true仅文件可读并已完成Admission判断（Admission可false，例如cooldown身份不符/截止严格未来/clock非正/预算pend或5次/EligibilityFalse）；Evaluated=false仅无法绑定或存储不可评估，Error具体、Admission null。顺序读预算→冷却非原子无共同租约，无写/提前预留；成功Admissible只进一步候选，非授权。
 - 新增3项Game真实临时目录测试：双缺失四族各合法证据/动作+now1000→Evaluated/Admissible真、冷却Empty同动作、无目录/.lock，默认关false；持久预算Reserve(A)→Pending且冷却业务拒601000→Admission cooldown-blocked；显式成功清冷却→Admission pending-blocks；预算MarkInFlight→业务拒后Ready次数1→eligibility真→Admissible，文件未写入/预算冷却回读原值；ScoreBox用同预算但冷却周任务A→Evaluated真/cooldown-identity-mismatch/Budget retain；错任务/错Classify族证据失配false错误且Eligibility真；缺budget/缺cooldown store错误、坏version Budget Error保留原字节/不读cd，坏schema冷却保留Budget/不覆原字节；移除cd后缺证据Evaluated真但Admission eligibility-not-eligible/Empty(D)冷却，无目录意外写入。修正预算结算fixture需先InFlight、缺失证据前删坏冷却。
