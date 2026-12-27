@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round86）分享奖励纯资格扩展：新增 `FlowerArtFirstShareEligibilityRules` 与 `CultivationShareEligibilityRules`，只在调用方提供已知集合/已解码行上做保守合取，返回稳定最低合法目标或阻断原因；花艺单轮1/日5，培育只 status=2 且 isRecvShareRwd=0、单轮1/日3/30分钟失败冷却常量。3新Rules测试，本轮完整Rules453与Game91双套通过=544。不解析真实同步、不写/推断账本、不调用SDK/分享/广告，不构造任何请求。
+> 2026-12-27（round87）分享奖励新增纯尝试账本原语 `ShareRewardAttemptRules`：不可变状态记录kind/day/今日次数/终身已消耗target/pending相位；显式Reserve在派发前同时消耗目标资格与每日预算，Pending→InFlight→Confirmed/BusinessRejected/Unknown；已知终态清pending但历史target不返还，Unknown保持阻塞；显式RollToDay只允许无pending且前移日，清零今日次数而保留已消耗目标。3新Rules测试，本轮完整Rules456+Game91双套通过=547。仅内存原语，无序列化/文件/时钟/自动状态转移/策略/发送/SDK凭证。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -672,6 +672,14 @@
 - 新增纯 `CultivationShareEligibilityRules.Evaluate(settings?, cultivatedFlowers?, locallyAttemptedFlowerIds?, pendingState, attemptsThisRun, attemptsToday, failureCooldownBlocked)`：精确 Cultivation 线开关；负次数/未知pending枚举拒绝，Pending/Unknown/调用方冷却bool阻断；null观察或尝试集合拒绝，尝试重复/非正、观察空/非正花ID/重复花ID invalid；超单轮1/日3阻断；仅 status精确2、isRecvShareRwd精确0、未本地尝试的最小flowerId为候选；公开 `FailureCooldownMilliseconds=30*60*1000` 常量，未实现时间窗/跨日/冷却记账。
 - 新增3项Rules测试：花艺稳定最小未领候选、必需集合空/未知/invalid、单轮与日限、pending、负计数；培育 exact status/isRecv字段筛选、最低候选且已尝试排除、冷却/轮/日/pending、null与坏行；重复/零ID与冷却常量。本轮完整Rules453项通过（450+3），并重新构建跑Game91项通过，共544项本轮实际通过。
 - 限制：两个资格函数只在已解析的内存输入上运行；尚未实现真实同步字段提取、c3配置、服务端已领/状态/类型严格解析、耐久账本或每目标去重、attempts自动增加、pending写入/恢复、失败分类或冷却计时、平台合法分享凭证/流程、Game/Host/发送器/实机。禁止直接分享、模拟广告或绕过；有候选不构成发送授权。
+
+## 本轮新增（goal round 87）
+
+- 新增纯 `ShareRewardAttemptRules`（Rules/ShareRewards）：`ShareRewardAttemptLedger(Kind,DayKey,AttemptsToday,ConsumedTargetIds,PendingTargetId?,PendingPhase)` 与 Transition报告；`CreateEmpty`仅初始建账，kind必须已知（LevelUp日上限3、FlowerArtFirst5、Cultivation3），day严格yyyy-MM-dd。IsValid检查kind/day/count/cap/正唯一Consumed/pending指向已消耗，pending为null时规范相位Pending；IsBlocked仅有效且未决。
+- `Reserve(state?, kind, day, targetId)` 要求有效账本、kind/day相同、target正且未在终身Consumed、无pending、未到日上限，接受时把target加入Consumed并增AttemptsToday且置Pending；同目标重复或满额/错日/kinds拒绝，状态不会改变；预留即消耗，不等待实际派发/成功。`MarkInFlight`仅Pending一次；`Settle`仅InFlight，outcome只能Confirmed/BusinessRejected/Unknown。Confirmed/BusinessRejected清Pending（规范相位Pending）但保留已消耗target与今日次数；Unknown保留pending相位Unknown，后续Reserve/MarkInFlight/Settle均阻。未验证任何成功/拒绝证据。
+- `RollToDay(state?, newDayKey)` 仅有效状态、有效严格递增日、无pending才接受：仅将DayKey前移并将AttemptsToday置0，ConsumedTargetIds终身在内存表示保留；旧/同日回滚及Pending/Unknown rollover拒绝。CreateEmpty不能用于伪装跨日而丢掉历史，无自动时钟日切/持久恢复。
+- 新增3项Rules测试：预留即计次、pending阻再次/满cap拒/kind错；仅InFlight可结算、非法outcome拒、BusinessRejected后同target仍used而其它target可用、Unknown阻塞并拒rollover；显式rollover保留目标但清零日计数、新日新target可用、回退/同日拒，坏state/count/重复ID/坏日期/未知kind fail closed。完整 Rules456本轮通过（453+3），重新构建跑Game91通过，共547项本轮实际通过。
+- 限制：纯内存不可变状态，无编解码/文件/SQLite/时钟/原子落盘/进程重启恢复或原语自动调用/自动消耗次数；由调用方信任传入终态，不能区分静默忽略/业务拒绝/回包未知；与之前资格/观测纯规则尚未连接、无pending跨日人工恢复入口、无配置/服务端权威读取、Game/Host/策略/发送器。禁止直接分享、模拟广告或无凭证调用；本账本原语存在不表示任何分享线可运行或可自动防重发。
 
 ## 已知边界
 
