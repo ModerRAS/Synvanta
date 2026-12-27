@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round186）轮回便签尝试账本严格v1 JSON：version+entries，每条attemptId/batchId/periodKey不透明保真/taskId/phase；确定性输出与空/Unicode转义/long边界往返；解析后整账本Rules验证，重复/未知/缺失/错类型/溢出/版本/空白period/坏状态全拒不部分返回。4新Rules测试；本轮重建完整实跑Rules635+Game199=834零警告错误。仅codec无FileStore/协调器/RPC/奖励或授权。
+> 2026-12-28（round187）轮回便签尝试账本显式FileStore：Missing/Valid/Invalid，数据路径目录Invalid read-failed；Write经Codec验证、无BOM UTF8临时WriteThrough/flushToDisk/原子Move覆盖清tmp；可选非等待合作.lock不自动用于读写；不自动推进/改周期/清终态/改坏文件。3新Game真实临时目录测试；本轮完整实跑Rules635重跑+Game202=837零警告错误。仅存储无协调器/回执/RPC/奖励或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1624,3 +1624,15 @@
 - 新增4项Rules Facts：空精确JSON；已确认id1+待处理id5不同batch/period/task的正规精确JSON/Equal/哈希Equal，long.MaxValue AttemptId/BatchId/TaskId和带空格period往返、JsonDocument结构；Unicode含emoji换行tab周期Opaque往返/DAY-1大小写保留/前后空格保留、空/空格/tab/NBSP period经state-invalid；null空白/坏JSON/根/重未知缺错字段/类型、版本0/2/-1/越int；状态坏id0/batch0/task0/phase0或6/重复尝试/确认+同id/两Pending/重复目标/倒序、overflow int/long→schema，Serialize null/default/非法id/phase/key均ArgumentException。
 - 本轮重建后分别实际完整跑Rules635（631+4）与Game199（重跑），总计834，0警告0错误。
 - 限制：仅纯编解码，无FileStore/租约/回写读/恢复/迁移/协调器/Host。周期仍调用方Opaque字符串，不能证明服务端周期或防回拨；测试仅JSON转义往返非权威周期。未与便签候选/自然进度/奖励到账/权威recvMap组合，不调用enter/recvTaskRwd/付费刷新/分享/SDK，不是领取或动作授权。
+
+## 本轮新增（goal round 187）
+
+- 新 `Game/CyclicStory/CyclicNoteAttemptFileStore.cs`：`CyclicNoteAttemptFileStatus Missing=0/Valid=1/Invalid=2`；`CyclicNoteAttemptFileRead(Status,Ledger?,Error)`；显式路径存储独立便签奖励尝试账本（Rules不可变有序类型）。只读写状态，不自动标记InFlight、不清Unknown/终态、不改周期、不调用enter或recvTaskRwd。
+- 构造拒绝null/空白/whitespace路径并抛ArgumentException，Path.GetFullPath与FullPath；Read先Directory.Exists(_path)→Invalid/read-failed不误报缺失；不存在→Missing/null/null不建数据文件；有效UTF8经CyclicNoteAttemptCodec.TryDeserialize→Valid+ledger或Invalid/null+codec原因（fallback file-invalid）；IOException/Unauthorized→Invalid/read-failed。Read不改坏文件、不自动推进/清历史/换周期。
+- Write null→ArgumentNullException；先Codec.Serialize验证完整账本，非法/default/重复目标/坏key等抛ArgumentException且不建目录；验证后lock内建父目录、唯一隐藏tmp CreateNew/Share.None/WriteThrough无BOM UTF8规范JSON、Flush(flushToDisk:true)、File.Move(temp,path,overwrite:true)原子替换，finally清自己的tmp；写IO/权限异常外抛不冒充已持久化。周期标签按Codec JSON转义保真，不做大小写或空白归一化。
+- 可选TryAcquireExclusiveLease(out error)开数据路径+`.lock`的OpenOrCreate/ReadWrite/Share.None/DeleteOnClose合作流；持有→null/`cyclic-note-attempt-file-lock-busy`；IO权限→unavailable；IDisposable释放幂等不等待不强制。Read/Write不自动取得租约，持有租约仍可写（纯合作可选）；非账号/服务端权威周期与并发保护。
+- 新增3项Game真实临时目录测试：缺失不建文件→Empty精确JSON新实例Valid空→Rules.Reserve id1 batch99 day-1 task11 Pending写→新实例Valid结构Equal/单Pending；同目标再Reserve被拒无副作用原内存pending未变；显式MarkInFlight→Confirmed后 Reserve id4 batch100 day-2 task22 Pending写→新实例Two entries[1 Confirmed,4 Pending]正确；未决存在新id5 task33阻unresolved；不自动推进，无tmp/lock。
+- 非线性输入：构造空白抛ArgumentException、Write null ArgumentNullException、default/bad id0/period空白/重复目标ArgumentException且不建目录；坏schema JSON读取Invalid schema-invalid/null原字节不变且非法Write不覆盖；坏语法not-json→json-invalid保持；写合法Pending恢复Valid；数据目录目标Invalid read-failed；无tmp残留。
+- 租约测试：同store/另一store实例再次获取busy/null；持有租约期间Write和Read正常值Equal；Dispose两次幂等lock消失；释放后可重取再释放lock消失。
+- 本轮重建后分别实际完整跑Rules635（无规则改动、重跑）与Game202（199+3），总计837，0警告0错误。
+- 限制：仅显式单文件存储/进程内门/可选合作租约，无协调器/回读确认/强制锁/目录fsync掉电恢复实测/迁移/临时文件恢复；无真实recvMap/自然推进/最高奖励/付费刷新/回执到账/真实周期防回拨/Host/RPC。Valid仅结构合法，不是奖励领取或动作授权。

@@ -180,3 +180,8 @@
 
 - 新增 `CyclicNoteAttemptCodec` 严格v1 JSON：精确version与entries，每条attemptId/batchId/periodKey/taskId/phase；周期字符串不透明大小写/空白/Unicode保真，按AttemptId升序。
 - 解码拒空/坏JSON/schema/不支持版本/溢出/坏状态（含空白周期、重复目标、乱序或重复ID、两未决），失败不部分返回。4新Rules测试；本轮重建完整实跑Rules635+Game199=834，零警告错误。仅编解码无文件存储/协调器/恢复/回执/权威周期或奖励，不调用enter/recvTaskRwd/自然推进/RPC/Host；非授权。
+
+## 当前实现进度（round187）
+
+- 新增 `CyclicNoteAttemptFileStore` 显式路径存储便签奖励尝试账本：Missing/Valid/Invalid读取、目录数据路径Invalid；Write经Codec严格验证、无BOM UTF8临时文件WriteThrough/flushToDisk/原子Move覆盖并清tmp，周期字符串保真；可选非等待合作.lock不自动用于读写。
+- 不自动推进状态/清终态/改周期/改坏文件。3新Game真实临时目录测试；本轮重建完整实跑Rules635+Game202=837，零警告错误。仅存储无协调器/回读确认/恢复/迁移/真实recvMap/自然推进/奖励回执/RPC/Host，不是领取授权。
