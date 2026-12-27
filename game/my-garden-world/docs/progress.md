@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round195）轮回便签派发前新鲜资格复核：纯规则从实际账本仅投影剔除自身Pending，再对默认关候选与准入重算，要求当前批次、原不透明周期且该目标仍可领；不要求仍排首位。协调器仅门通过才把真实Pending置InFlight写盘回读，拒保持Pending不写。没有任何发送；门拒后Pending仍阻后续且无取消API。3新Rules+3新Game真实目录测试；最终完整Rules648+Game220=868零警告。仅本地状态转换，不是已派发或授权。
+> 2026-12-28（round196）轮回便签领取请求准备视图：纯规则新增`CyclicNoteRewardClaimPreparationRules`，仅对实际InFlight条目复用共享新鲜资格复核（自身仅在内存剔除，保留其他冲突），通过后仅从真实Key生成惰性关联字段AttemptId/BatchId/TaskId/PeriodKey；协调器`PrepareRewardClaimRequest`同租约只读返回Prepared/Rejected/Unavailable，不写账本不发送。3新Rules+3新Game真实目录测试；完整实跑Rules651+Game223=874零警告。仅本地关联材料，非线协议编码、已发送或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1726,3 +1726,14 @@
 - 测试三真实Pending文件ReadOnly→受保护转换正向→PersistenceFailed persist-failed/null，原文件保持Pending原字节，store.Read Valid等于原Pending，只attempts.json无tmp/lock，没有伪InFlight；恢复Normal重试→Applied cyclic-note-attempt-inflight且唯一InFlight。另写broken.json坏schema后正向→Unavailable schema-invalid/null坏原文不改无lock/tmp。PersistenceUnverified继承共享流程未确定性注入。
 - 最终实际Release重建完整Rules648与Game220全部通过，共868项，零警告零错误。一次合并构建测试命令曾卡住已终止；分开构建及完整测试均实际通过。
 - 限制：`Ready`和`Applied InFlight`仅是本地状态转换，不代表已发送RPC、已进入服务端在途、任务完成或奖励到账/可领；本层不调用任何Host/网络。尚无真实权威新鲜快照/周期验证或真实发送器，也不自动派发。若复核拒绝，真实Pending按设计保持且仍阻后续候选；没有取消/放弃Pending、回滚InFlight或强制清账API。无自然推进/enter/付费刷新/最高奖励/RPC/授权。
+
+## 本轮新增（goal round 196）
+
+- 重构纯粹共享：`CyclicNoteRewardDispatchRules`新增internal static `EvaluateStoredEligibility(ledger,index,entry,policy,model,periodKey)`容纳既有默认关候选/准入与自身Batch/Ordinal周期/目标可领复核；原公开Evaluate仍先验证账本/存在/Pending后调用它，语义未变，原3测试仍通过。新`Rules/CyclicStory/CyclicNoteRewardClaimPreparationRules.cs`仅在同程序集复用它，不自行发送或改状态。
+- 新纯数据类型：`CyclicNoteRewardClaimRequest(long AttemptId,long BatchId,long TaskId,string PeriodKey)`是从真实条目Key派生的惰性本地关联字段；`CyclicNoteRewardClaimPreparation(bool Ready,string Reason,CyclicNoteRewardClaimRequest? Request)`。无JSON/UTF-8线格式、接口名、签名、会话或I/O；PeriodKey与AttemptId为本地关联而非已核实的线上字段。成功`cyclic-note-claim-request-ready`、原因`Ready=true`且Request非null。
+- `CyclicNoteRewardClaimPreparationRules.Evaluate(ledger,attemptId,policy,model,periodKey)`顺序：账本无效→`cyclic-note-claim-request-attempt-state-invalid`；不存在id（含0）→`cyclic-note-claim-request-attempt-not-found`；真实阶段非InFlight（Pending、Unknown、Confirmed、BusinessRejected及已解决Unknown）→`cyclic-note-claim-request-attempt-not-inflight`。仅真实InFlight进入共享资格复核：默认关/缺失策略模型等用原原因；在内存投影剔除自身后不保留自身Unresolved误阻，其他终态冲突仍阻；当前BatchId、原不透明PeriodKey Ordinal及原Key.TaskId仍可领（不要求首位）均满足才返回。原账本不写不改阶段不自动Mark。
+- Game新增`CyclicNoteRewardClaimPreparationResult.cs`：枚举Prepared/Rejected/Unavailable；不可变结果(Status,Reason,CyclicNoteRewardClaimRequest? Request,CyclicNoteAttemptLedger? Ledger)。协调器新增只读`PrepareRewardClaimRequest(attemptId,policy,model,periodKey)`：同合作租约TryAcquire→ReadState实际账本→纯准备规则；租约/读取不可用返回Unavailable/null Request/null Ledger；纯拒返回Rejected原因/null Request/实际current Ledger；通过返回Prepared/准备规则request/实际current Ledger（仍InFlight）。从不调用Persist、Reserve、MarkInFlight、Settle或Resolve，不发送不承诺。
+- 新`CyclicNoteRewardClaimPreparationRulesTests`3项（Rules→651）：①真实InFlight7对新鲜Eligible正证Ready并精确要求AttemptId7/Batch99/Task11/Period原串，原账本仍InFlight；候选重排[33,11]仍得同一request；反射仅声明静态公开方法Evaluate，Request仅四属性。②null/结构非法→state-invalid，空/不存在id99→not-found，Pending及Settled Confirmed/BusinessRejected/Unknown、ResolveUnknown成Confirmed→not-inflight且InFlight原样。③默认关、null策略/模型、Phase1、RecvMap不可读、Tab周期、Batch100或other-day、After已领或未完成、真实Confirmed task22+InFlight task11时Green碰撞拒而排除非候选22的模型Ready皆验证；所有负例保原账本，冲突账本仍两原始条目。
+- 新`CyclicNoteRewardClaimPreparationTests`3项真实临时目录Game测试（Game→223）：①经真实AdmitAndReserveFirst+受保护门得InFlight7后Prepare→Prepared精确request与当前InFlight，重复调用与新store协调器Prepare同值，原bytes和InFlight状态不变，只attempts.json无lock/tmp。②真实InFlight原文快照后逐项传默认关、null策略/模型、Phase1、RecvMap不可读、Tab周期、Batch100、other-day、After已领及不存在id8均Rejected对应原因/Request null/Ledger实际InFlight且原文保持；真实外租约占用→Unavailable lock-busy/null Request/null Ledger原bytes不变，释放仍InFlight。missing.json→Rejected claim-request-attempt-not-found/request null/Empty ledger不建文件；另一pending.json真实Pending→Rejected claim-request-attempt-not-inflight/Request null/原Pending及原文，只attempts.json与pending.json无lock。③真实InFlight文件ReadOnly仍能Prepare成功返回精确request且原文/Ledger不变；同只读文件ConfirmInFlightFromEvidence实际写失败PersistenceFailed persist-failed/null保持InFlight（准备视图不等于持久化），恢复后证据确认成功变Confirmed，再Prepare→Rejected not-inflight/request null/终态ledger。坏schema文件→Unavailable schema-invalid/request null/ledger null坏原文不变、无lock/tmp。
+- 最终本轮Release重建完整Rules651（648+3新增）与Game223（220+3新增），全部实跑通过，共874项零警告零错误。
+- 限制：`Prepared`只是短暂合作租约内观察到的只读描述，锁在方法返回前释放；它不是一次性令牌、已持久化出站命令或发送许可，且同一InFlight可取多次相同描述。尚未实现真实发送/预先持久化外部派发、唯一发送保证、收据或Host强制；无签名/会话/RPC/线协议编解码/实机。调用方仍须提供真实的模型与声明，低级MarkInFlight未受强制。无真实奖励到账、可领取、自然推进、付费刷新或授权。

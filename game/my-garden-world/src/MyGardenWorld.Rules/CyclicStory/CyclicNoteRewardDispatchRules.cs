@@ -26,6 +26,13 @@ public static class CyclicNoteRewardDispatchRules
         if (index < 0) return No("cyclic-note-dispatch-attempt-not-found");
         var entry = ledger.Entries[index];
         if (entry.Phase != CyclicNoteAttemptPhase.Pending) return No("cyclic-note-dispatch-attempt-not-pending");
+        return EvaluateStoredEligibility(ledger, index, entry, policy, model, periodKey);
+    }
+
+    internal static CyclicNoteRewardDispatchDecision EvaluateStoredEligibility(
+        CyclicNoteAttemptLedger ledger, int index, CyclicNoteAttemptEntry entry, CyclicNoteRewardPolicy? policy,
+        CyclicNoteRewardReadModel? model, string? periodKey)
+    {
         var withoutPending = ledger with { Entries = ledger.Entries.RemoveAt(index) };
         var admission = CyclicNoteRewardAdmissionRules.Evaluate(policy, model, withoutPending, periodKey);
         if (!admission.Eligible) return new(false, admission.Reason);

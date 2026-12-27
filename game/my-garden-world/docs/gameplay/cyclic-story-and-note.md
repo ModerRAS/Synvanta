@@ -225,3 +225,8 @@
 
 - 新增纯`CyclicNoteRewardDispatchRules.Evaluate`派发前资格复核：实际账本须有效且有指定Pending；仅为复核在内存剔除自身Pending后重跑默认关候选和纯准入，保留其他终端冲突，再要求当前Batch、原精确不透明周期及原目标仍为可领候选（不要求仍排首位）。Ready仅允许本地转换，原账本不变。
 - 协调器新增`MarkInFlightIfStillEligible`：同一合作租约读实际账本→纯门禁；拒则Rejected原原因保留真实Pending不写，过才MarkInFlight→共享Persist结构回读→Applied `cyclic-note-attempt-inflight`；坏/占用不可用，IO失败保持原Pending。原低级MarkInFlight仍在，本入口不发送、不自动调用。3新Rules+3新Game真实临时目录测试覆盖重排、错批周期、陈旧目标、其他终端冲突、外部租约、ReadOnly失败及恢复后成功，并验证门后仍可证据确认。最终完整实跑Rules648+Game220=868，零警告错误。没有真实Host/发送；门拒Pending仍阻断且无取消API，不是奖励或授权。
+
+## 当前实现进度（round196）
+
+- 新增纯`CyclicNoteRewardClaimPreparationRules.Evaluate`，复用派发资格复核但仅接受真实InFlight；通过后从实际条目Key返回惰性`CyclicNoteRewardClaimRequest(AttemptId,BatchId,TaskId,PeriodKey)`，不是JSON线协议、发送命令或授权令牌。协调器新增只读`PrepareRewardClaimRequest`，同一合作租约读实际账本返回Prepared/Rejected/Unavailable（相应Request与当前Ledger）；不写盘不改状态不发送。
+- 3新Rules+3新Game真实临时目录测试：正证精确字段且重复调用/新实例无副作用、默认关/陈旧目标/错批周期/null/坏账/外租约/Pending/终态全不生请求、ReadOnly仍可准备但真实确认写失败保持InFlight且恢复后才Confirmed。最终重建完整实跑Rules651+Game223=874零警告错误。仍只是短暂只读准备视图，可重复取得，不是一次性发送证明；无真实Host/RPC/签名/回执或奖励到账。

@@ -146,6 +146,31 @@ public sealed class CyclicNoteAttemptCoordinator
         return Persist(current, change);
     }
 
+    /// <summary>
+    /// Read-only cooperative-lease view that materializes inert request fields only for an actual InFlight entry
+    /// whose fresh policy/model/admission eligibility, batch, original opaque period and target still hold. It never
+    /// writes the ledger, changes phase, sends anything or claims that a request was accepted or rewarded.
+    /// </summary>
+    public CyclicNoteRewardClaimPreparationResult PrepareRewardClaimRequest(
+        long attemptId,
+        CyclicNoteRewardPolicy? policy,
+        CyclicNoteRewardReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicNoteRewardClaimPreparationStatus.Unavailable,
+            leaseError ?? "cyclic-note-attempt-file-lock-unavailable", null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicNoteRewardClaimPreparationStatus.Unavailable,
+            read.Error!, null, null);
+        var current = read.Ledger;
+        var preparation = CyclicNoteRewardClaimPreparationRules.Evaluate(current, attemptId, policy, model, periodKey);
+        if (!preparation.Ready) return new(CyclicNoteRewardClaimPreparationStatus.Rejected,
+            preparation.Reason, null, current);
+        return new(CyclicNoteRewardClaimPreparationStatus.Prepared,
+            preparation.Reason, preparation.Request, current);
+    }
+
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
         Execute(state => CyclicNoteAttemptRules.Reserve(state, attemptId, key));
 
