@@ -159,3 +159,8 @@
 - 新增 `SpecialOrderHandinAttemptCodec` 严格v1 JSON：精确version与entries，每条8数值字段及有序需求花ID数组，无空白确定性序列化；空账本、混合阶段/Pending上限及long边界往返。
 - 解码逐层区分空JSON/语法/schema/版本与状态无效；重复/未知/缺失/非整数/越界、非法Kind/Phase/指纹、重复键、未排序尝试ID或多未决一律拒绝且不返回部分账本。
 - 3新Rules测试；本轮重建完整实跑Rules600+Game166=766，零警告错误。仅纯编解码，无持久化/锁/恢复/真实证据/对账或发送；不是交花或视频授权，不实现视频奖励/分享/SDK。
+
+## 当前实现进度（round166）
+
+- 新增 `SpecialOrderHandinAttemptFileStore` 显式路径存储交花尝试账本：Missing/Valid/Invalid读取，目录目标Invalid；Write验证后同目录临时文件fsync与原子覆盖，不自动推进/对账/删终态/改坏文件；可选非等待合作.lock租约不自动参与读写。
+- 3新Game真实临时目录测试；本轮完整实跑Rules600+Game169=769，零警告错误。仅存储尚无自动推进协调器、回读确认、掉电恢复/迁移、真实证据、库存预留、Host或发送；不是交花或视频授权。

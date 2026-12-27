@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round165）非视频交花尝试账本严格v1 JSON：仅version+entries，条目精确attemptId/kind/npcId/dialogId/finishCount/cTimeUtcMs/requiredFlowerIds数组/phase；无空白确定性输出、有序数组/边界往返，解析后整账本Rules验证；重复字段/未知/错类型/越界/版本/坏指纹/重复键/多未决全拒不部分返回。3新Rules测试；本轮重建完整实跑Rules600+Game166=766零警告错误。仅编解码无落盘/发送。
+> 2026-12-28（round166）非视频交花尝试账本显式路径FileStore：缺失/有效/无效读出，目录目标Invalid read-failed；Write先Codec验证、同目录临时无BOM UTF8/flushToDisk/原子Move覆盖并清temporary；可选非等待合作独占.lock租约，不自动参与读写；不自动推进/对账/删条目/改坏文件。3新Game真实临时目录测试；本轮完整实跑Rules600+Game169=769，零警告错误。仍纯存储无协调器/真实证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1401,3 +1401,13 @@
 - 新增3项Rules Facts：空往返；含Confirmed与唯一Pending的两条混合Kind、finish=0、身份/时间/需求ID long.Max边界，精确JSON断言、结构值Equal/同哈希、重复需求值与重建独立数组序列核对；null空白/坏语法/根/重复/未知/缺字段/字符串/小数/null数组元素/错类型等完整分类不返回部分；版本0/2/-1/越int；非法AttemptId0/乱序/重复id同键/坏Kind/Phase0或6/坏npc/空未排序重复IDs/多未决均state-invalid；超long数值schema-invalid；Serialize null/default/非法状态ArgumentException。
 - 本轮重建后分别实际完整跑Rules600（597+3）与Game166（重跑），总计766，0警告0错误。
 - 限制：严格编解码只保证已给定合法内存账本结构，不观察真实结果；无FileStore/临时写/锁/回读/掉电或恢复、无自动推进/对账/未知解决证据；未接入资格或Host、无库存预留或发送、无视频/分享/SDK路径，候选或可编码状态均非授权。
+
+## 本轮新增（goal round 166）
+
+- 新 `Game/SpecialOrders/SpecialOrderHandinAttemptFileStore.cs`：`SpecialOrderHandinAttemptFileStatus Missing=0/Valid=1/Invalid=2`；`SpecialOrderHandinAttemptFileRead(Status,Ledger?,Error)`；账本为Rules不可变有序尝试状态。仅显式路径存储，不拥有网络/同步来源或自动状态推进。
+- 构造拒绝null/空白/whitespace并抛ArgumentException，Path.GetFullPath和FullPath；Read先Directory.Exists(_path)判Invalid `special-handin-attempt-file-read-failed`，不把目录目标误报Missing；仅无文件Missing/null/null且不创文件；有效文件UTF8读取经Codec.TryDeserialize，Valid返回结构值账本/error null，解码失败Invalid/null/codec原始错误（fallback），IOException/Unauthorized→Invalid/null/read-failed。Read只读，不自动推进、不对账Unknown、不删已终态、不改坏文件。
+- Write先ArgumentNullException null、Codec.Serialize验证完整合法账本（default/非法条目抛ArgumentException）后才建目录；lock内同父目录唯一隐藏tmp CreateNew/Share.None/WriteThrough，无BOM UTF8写规范JSON，Flush(flushToDisk:true)，File.Move(temp,path,overwrite:true)替换，finally清自己的tmp；写IO/权限异常外抛不宣称持久化。合法重写才覆盖原状态，不自动获取租约。
+- 可选`TryAcquireExclusiveLease(out error)`建立.lock同路径OpenOrCreate/ReadWrite/Share.None/DeleteOnClose合作流；被占→null/`special-handin-attempt-file-lock-busy`；IO权限→unavailable；IDisposable幂等释放不等待/不强制；Read/Write不自动持租约，测试确认持有期间仍可写。
+- 新增3项Game真实系统临时目录测试：缺失不创文件→Write Empty精确JSON、新实例Valid空账本；Reserve后写Pending→新实例值Equal/真实Pending，仍不能同键再预留；写经InFlight→Confirmed加第二Pending（id4 Decorate）→读回两条有序阶段且原pending对象未变/未决阻断；无tmp/lock残。构造空白/Write null/default/bad绑定state异常且不建目录；坏JSON文件Read Invalid schema并保持内容，非法Write不覆盖，之后合法Write恢复；数据路径目录Invalid read-failed。租约同/跨实例互斥、持有仍可Write、Dispose可重取、lock清除。
+- 本轮分别实际完整跑Rules600（无规则改动重跑）和Game169（166+3真实临时目录），总计769，0警告0错误。
+- 限制：仅单文件显式存储/进程内门保护，可选租约不自动读写保护；fsync/rename尽力，无目录fsync、掉电恢复、版本迁移、多键事务或协调器/回读确认；无自动推进/Unverified/Unknown对账、真实回执/库存预留/授权来源/时钟；未接Host或发送，仍不实现视频/广告/分享/SDK。存储成功仅说明写入了结构合法状态，不代表发送或到账。
