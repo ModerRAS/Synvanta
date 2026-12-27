@@ -355,3 +355,8 @@
 
 - 新增纯本地`CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson`：严格解析仅两字段的惰性参数JSON对象，batchId必须正整数、orderIdx非负整数，属性可重排；空白/语法错/非对象/缺字段/额外字段/重复字段/错类型/越界分别返回false、null参数和稳定原因，不读写文件不发送不授权。
 - 1项Game真实测试覆盖合法重排roundtrip及10种坏输入；实现初测发现字符串数值需先查JsonValueKind后已修正重跑。最终完整Rules669+Game266=935，零警告错误。仍仅本地惰性codec，非真实服务端接受证明；无Host/RPC/签名/发送/到账。
+
+## 当前实现进度（round222）
+
+- 无生产代码变更；新增1项JSON解析边界回归：最低有效batchId1/orderIdx0（含空白与属性重排）和long.MaxValue两字段可本地解析；负batchId、order超Int64、小数、尾随垃圾、尾逗号均false/null参数/稳定原因。
+- 本轮Release重建Game零警告；完整Rules669+Game267=936通过。只是本地惰性结构边界，不证明真实协议接受或授权，无Host/RPC/发送/到账。

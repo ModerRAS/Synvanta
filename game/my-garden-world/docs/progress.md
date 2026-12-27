@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round221）故事惰性参数严格JSON解析器：新增CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson，只接受对象中唯一数值batchId>0/orderIdx>=0两字段，允许属性重排，拒绝空白/坏JSON/数组/缺字段/额外字段/重复字段/非数值/越界并给稳定原因；纯解析不授权不发送不触文件。新Game真实测试混合roundtrip与10坏输入；完整Rules669+Game266=935零警告。仍本地惰性codec，无Host/RPC/签名/发送/到账。
+> 2026-12-28（round222）故事奖励参数JSON解析边界回归：生产代码不改，新增真实Fact验证宽松JSON空白/键重排下最低有效batch1/order0及long.MaxValue两字段可解析，负batch、order溢出Int64、小数、尾随垃圾、尾逗号分别拒绝且稳定原因。完整Rules669+Game267=936零警告。仍仅本地惰性结构解析，不证明服务器协议/授权，无Host/RPC/发送/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1977,3 +1977,11 @@
 - 测试在CyclicStoryGuardedInFlightTests新增1 Fact（Game265→266）：合法重排属性`{"orderIdx":1,"batchId":99}`→record(99,1)/error null且序列化回规范`{"batchId":99,"orderIdx":1}`；10种坏输入null/空白/坏JSON/数组/缺order/额外字段/重复batchId/order字符串/batch0/order-1均false/null argument/精确原因。实现首轮对字符串order用TryGetInt64抛InvalidOperationException被测试捕获，已加JsonValueKind.Number检查并重跑全部通过。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game266=935通过，无失败跳过。
 - 限制：仅局部惰性参数结构解析，不证明真实服务器字段/范围/额外签名字段或实际协议接受；输出只可用于本地校验/后续待审设计，当前没有调用方会据此发送；无Host/RPC或到账。
+
+## 本轮新增（goal round 222）
+
+- 生产规则/解析代码未变；为`CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson`新增1项Game Fact（Game266→267）边界回归：
+- 接受带外围空白及属性间空白的`{ "batchId" : 1 , "orderIdx" : 0 }`→(1,0)/error null；接受两字段均为Int64.MaxValue→(long.MaxValue,long.MaxValue)/error null（仅结构范围，不表示真实BatchId或订单号可能达到该值）。
+- 拒绝batchId=-1→batch-invalid；orderIdx=9223372036854775808超Int64→order-invalid；1.0小数batch→batch-invalid；0.5小数order→order-invalid；合法对象后trailing垃圾→invalid；对象尾逗号→invalid；全部false/argument null/精确原因。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game267=936通过，无失败跳过。
+- 限制：只验证本地惰性JSON形状与Int64整数边界，不声明服务器会接受最大值/空白/排列，不读写游戏或文件、不签名不发送不授权，无Host/RPC或到账。

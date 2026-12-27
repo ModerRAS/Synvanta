@@ -179,4 +179,18 @@ public sealed class CyclicStoryGuardedInFlightTests
         };
         foreach (var c in invalid) { Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(c.Json, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal(c.Reason, reason); }
     }
+
+    [Fact]
+    public void Documented_argument_json_parser_accepts_integer_boundaries_and_rejects_negative_overflow_fraction_or_trailing_content()
+    {
+        Assert.True(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson("  { \"batchId\" : 1 , \"orderIdx\" : 0 }  ", out var low, out var lowError)); Assert.Equal(new CyclicStoryRewardClaimArgument(1, 0), low); Assert.Null(lowError);
+        Assert.True(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson("{\"batchId\":9223372036854775807,\"orderIdx\":9223372036854775807}", out var high, out var highError)); Assert.Equal(new CyclicStoryRewardClaimArgument(long.MaxValue, long.MaxValue), high); Assert.Null(highError);
+        var invalid = new (string Json, string Reason)[]
+        {
+            ("{\"batchId\":-1,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":1,\"orderIdx\":9223372036854775808}", "cyclic-story-argument-json-order-invalid"),
+            ("{\"batchId\":1.0,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":1,\"orderIdx\":0.5}", "cyclic-story-argument-json-order-invalid"),
+            ("{\"batchId\":1,\"orderIdx\":0} trailing", "cyclic-story-argument-json-invalid"), ("{\"batchId\":1,\"orderIdx\":0,}", "cyclic-story-argument-json-invalid"),
+        };
+        foreach (var c in invalid) { Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(c.Json, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal(c.Reason, reason); }
+    }
 }
