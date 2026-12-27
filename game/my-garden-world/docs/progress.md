@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round127）培育尝试纯内存状态 `CultivationAttemptRules`：每链独立Kind/Idle/Pending/InFlight/Confirmed/BusinessRejected/Unknown，计数State。Reserve消费本轮/今日并置pending，仅InFlight可结算；Confirmed/BusinessRejected清pending留本轮占额，Unknown保值阻一切推进；显式RollRound仅终态后清本轮保留今日，RollDay仅Idle清日。开种硬限每日3，接取不擅自设每日限。3新Rules测试；本轮Rules完整524+Game131实跑=655，零警告错误；无持久/证据/发送。
+> 2026-12-27（round128）培育尝试v1严格JSON `CultivationAttemptCodec`：State仅6精确字段version=1/kind整数0或1/attemptsToday整数/attemptsThisRound整数/pendingFlowerId null或long整数/phase整数0..5；Serialize仅IsValid态。区分空白/语法/形状（含重复未知缺失、类型、枚举范围、超int）/非1版本/语义（调用AttemptRules.IsValid）。3新Rules测试；本轮Rules完整527+Game131实跑=658，零警告错误；仅编解码，无文件锁/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1037,3 +1037,11 @@
 - 新增3项Rules测试：开种三轮模拟每天/轮消费及终态阻止重复→RollRound→第三天后daily-limit→RollDay可重新开种；业务拒留本轮占额且不可RollDay可RollRound，Unknown五项操作全阻并保值；接取连续五周期无杜撰每日限、无效目标/重复Mark/非在途Settle/非法outcome、十类非法状态结构与次数边界。修正测试参数/枚举定义后完整通过。
 - 本轮重建并分别实际完整跑Rules524（521+3）与Game131，共655，0警告0错误。
 - 限制：纯状态非持久/无codec文件Store锁/崩溃恢复；无真实时间源/账号/活动/周期边界，未自动接Start/Recv资格或冷却、无证据分类、无真实回执到账/发奖核验。开种待处理/确认未绑定订单或材料、接取未证明服务观察Ready；未实现Game/Host策略/请求构造/发送。Reserve/Confirmed仅本地，不是真实游戏授权。
+
+## 本轮新增（goal round 128）
+
+- 新增 `Cultivation/CultivationAttemptCodec.cs`：`Serialize(CultivationAttemptState?)→string`、`TryDeserialize(string?,out CultivationAttemptState? state,out string? error)`。v1确定性JSON仅6字段：version=1、kind整数、attemptsToday整数、attemptsThisRound整数、pendingFlowerId null/long整数、phase整数；只证JSON形状和AttemptRules.IsValid不变量，不证实际账号/周期/回执/到账。
+- Serialize先IsValid；null/非法Kind/计数/phase/pending形→ArgumentException，不输出看似有效状态。TryDeserialize空白→cultivation-attempt-json-empty；JsonDocument语法错→-json-invalid；根非对象、缺/多/未知/重复字段、任何非整数（字符串/小数/布尔）、超出int32的version/kind/attempts/round/phase、pendingFlowerId非null/long整数、kind非0或1、phase非0..5→-schema-invalid；整数version非1→-version-unsupported；形状通过再CultivationAttemptRules.IsValid，负次数、本轮1超过今日、开种今日>3、Idle有本轮次数/有pending、非Idle本轮非1、未决phase无正pending、终态有pending等→-state-invalid。失败state null不抛。
+- 新增3项Rules测试：两链全部六种相位及确认/拒/未知/显式RollRound往返、6字段计数/kind/phase和精确空/Recv InFlight JSON；空白/坏语法/根类型/缺多未知重复/错类型（字符串小数布尔）/越界枚举→schema分类；version0/2/-1版本拒，version溢出/浮点/整数值超int→schema拒，语义无效各种次数/pending/phase，Start今日3边界、Recv大合法today边界、超大pending整数拒、Serialize无效抛；修正测试表达式类型错误。
+- 本轮重建并分别实际完整跑Rules527（524+3）与Game131，共658，0警告0错误。
+- 限制：纯编解码，无显式路径文件Store/tmp+Move/独占锁/fsync/恢复/迁移；无尝试协调器/自动证据→结果映射/自动RollRound或RollDay、无账号与活动命名空间/时间源/订单材料同步读取；未把该状态接入Start/Recv资格或冷却。无GameHost策略/请求发送/到账确认，所有状态仍本地/默认关闭。

@@ -131,3 +131,7 @@
 ### round127 增补
 
 - 纯内存 `CultivationAttemptRules`：链独立状态含本轮/今日次数、pending目标/phase；Reserve消费一次，仅InFlight可结算，Confirmed/BusinessRejected留占额，Unknown残留阻止所有操作；显式RollRound仅无未决终端后清本轮保今日，RollDay仅Idle清日。开种每日3，接取不擅自设每日限。3新Rules测试；本轮重建完整实跑Rules524+Game131=655通过，零警告错误。仅本地状态，无持久/真实时钟翻转/证据/自动资格接线/Host发送，非授权。
+
+### round128 增补
+
+- 纯 `CultivationAttemptCodec` v1严格6字段JSON（version/kind/attemptsToday/attemptsThisRound/pendingFlowerId/phase），两链六相位往返；分json-empty/invalid、schema（含未知重复、类型、范围）、version-unsupported、state-invalid语义错误，Serialize仅有效态。3新Rules测试；本轮重建完整实跑Rules527+Game131=658，0警告错误。仅编解码，无文件Store/锁恢复/真实时间或证据/自动资格接线/Host发送，非授权。
