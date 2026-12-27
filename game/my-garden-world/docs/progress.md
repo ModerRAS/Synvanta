@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round175）顾客拒单只读冷却文件预检：默认关/未确认先于IO拒；启用后只读协调器Inspect真实快照覆盖调用方Cooldowns，纯准入仍须安全/guard/无pending/声明可写；坏/忙不可用，候选还须现有数据文件非ReadOnly（发现并加固只读绕过）；不写冷却/不拒单/不发送。3新Game真实临时目录测试；本轮完整实跑Rules609+Game187=796零警告错误。仅本地只读视图，非授权。
+> 2026-12-28（round176）开新域轮回故事纯候选：CyclicStoryOrderCandidateRules默认关独立OnlyHighestExp；显式模型需活动4003/进行phase2/可信时/会话及资源guard/合法batchId/经验额度已知未竭/订单全合法。普通按输入序最多min(3,额度)，仅高经验须ready且不冷却、余时0、经验已知，按经验降序orderIdx升序取1。4新Rules测试；本轮重建完整实跑Rules613+Game187=800零警告错误。无便签/账本/enter/提交/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1507,3 +1507,13 @@
 - 无效/不可用：enabled后npc0/now0→arguments-invalid（实际已读empty），guard false/safetyUnknown/pending true/writable false→对应Reasons且无data文件；真实有效NPC5已冷却、外部租约占住→CooldownStateUnavailable lock-busy/null原文件不变；合法文件设ReadOnly后writable true→Rejected file-readonly实际Snapshot保留值且原字节不变，writable false→ledger-not-writable；恢复可写再覆写坏JSON，enabled→Unavailable schema-invalid/null不覆盖；默认关即使坏文件仍Rejected disabled。
 - 本轮分别实际完整跑Rules609（无规则改动重跑）与Game187（184+3），总计796，0警告0错误。
 - 限制：纯本地只读候选检查+负向只读属性线索，无真实拒单分类器/不可逆确认采集/策略配置来源/会话与保护权威/账本可写性实测，无原子读判与后续写入，无自动拒单/冷却记录/成功回执/Host发送；Candidate不是动作授权，Blocked/CooldownStateUnavailable均只是只读视图。
+
+## 本轮新增（goal round 176）
+
+- 开始新域 `Rules/CyclicStory/CyclicStoryOrderCandidateRules.cs`（只做轮回故事纯读模型选候选；轮回便签尚无代码）。`CyclicStoryFact Unknown0/No1/Yes2`；`CyclicStoryOrderPolicy(SubmitEnabled=false,OnlyHighestExperience=false)`两者独立且高经验模式不能越权开启；常量ActivityType4003/ActivePhase2/MaxCandidatesPerCycle3。仅返回候选非授权。
+- 纯输入`CyclicStoryOrderReadModel(ActivityExists,ActivityType,Phase,BatchId?,ServerTimeTrusted,SessionAndGuardAllows,MaterialAndResourceGuardAllows,ExpOrderNum?,ExpOrderMax?,ImmutableArray<CyclicStoryOrderSnapshot> Orders)`；订单显式`(OrderIdx,Ready,CoolingDown,RemainingCooldownMs?,EstimatedExperience?,AlreadyAttemptedThisCycle)`。不解析同步/不读资源实际库存、不推断经验到账、不观察冷却；所有事实调用方提供。
+- 默认关及门顺序：policy null→missing；!SubmitEnabled→submit-disabled（OnlyHighest true也不能开）；model null→missing；!ActivityExists→activity-missing；type!=4003→activity-type-invalid；phase!=2→phase-not-active；!ServerTimeTrusted→time-untrusted；!SessionAndGuardAllows→session-or-guard-blocks；!MaterialAndResourceGuardAllows→resource-guard-blocks；BatchId null/<=0→batch-invalid；ExpOrderNum/ExpOrderMax null/负或used>max→experience-quota-unknown；两值有效且相减=0→experience-quota-exhausted。仅正剩余继续。
+- 订单模型 fail-closed：Orders default/条目null/OrderIdx<0/重复OrderIdx/Fact非法枚举/RemainingCooldownMs负/EstimatedExperience负均整表拒绝`order-model-invalid`零候选；Orders空是合法模型但无候选。普通模式只取Ready==Yes且AlreadyAttemptedThisCycle=false，按输入顺序Take(min(3,remQuota))，不因冷却/经验未知而自行推断额外过滤；保留EstimatedExperience可空。仅高经验模式只取Ready Yes、未attempted、CoolingDown精确No、RemainingCooldownMs精确0、EstimatedExperience非null非负，经验降序再OrderIdx升序取1；无合格→no-highest-experience-eligible-order。普通空→no-eligible-order；成功仅Candidates线索不写入不扣资源。
+- 新增4项Rules Facts：默认双false与高模式不启用、null策略/模型、活动假/类型4002等/各非2 phase/不可信时间/会话guard/资源guard/batch null0负、Batch max边界；额度used/max null负/used>max/equal耗尽，rem1/2/3上限收紧与>3仍3、原顺序、不ready/attempted/冷却/经验null过滤、空无候选；高模式过滤冷却Unknown/剩余正或null/attempted/不ready/经验null，经验同值OrderIdx升序（9优先30），全0经验合法允许选小idx，remQuota1不影响最高值选择，经验负整表invalid；重复/负idx/坏Fact枚举/负余时/负预计经验/default数组/null条目；正常green单候选。
+- 本轮重建后分别实际完整跑Rules613（609+4）与Game187（重跑），总计800，0警告0错误。测试初版fixtures两处预期错误已按规则更正：剩余额度循环需同时设已用=0；高经验模式额度1仍先选经验最高50而非idx2。
+- 限制：仅轮回故事候选选择纯模型，无真实活动/batch解析、资源库存/冷却/经验权威来源；AlreadyAttemptedThisCycle仅是调用方布尔，无耐久尝试账本/同键幂等/回执/Unknown/恢复。无轮回便签任何实现（自然推进/纯领/recvMap/槽位验证/enter风险都未触碰），无活动enter或recvOrderRwd/recvTaskRwd/分享/广告/SDK/网络/Host。候选不是动作授权，活动仍默认关且无发送器。
