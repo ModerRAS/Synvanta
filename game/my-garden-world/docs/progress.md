@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round194）轮回便签Unknown显式证据解决：纯规则新增`EvaluateUnknown`，仅真实Unknown使用同一独立可信前后态门槛；协调器新增`ResolveUnknownFromEvidence`同租约读实际账本，只有全证才ResolveUnknown为Confirmed并写盘回读，成功`unknown-resolved-confirmed`；未证保留Unknown且非业务拒绝，其他阶段不变。原InFlight确认入口仍不处理Unknown。2新Rules+3新Game真实目录测试；最终完整Rules645+Game217=862零警告。仅本地显式解决，非到账或授权。
+> 2026-12-28（round195）轮回便签派发前新鲜资格复核：纯规则从实际账本仅投影剔除自身Pending，再对默认关候选与准入重算，要求当前批次、原不透明周期且该目标仍可领；不要求仍排首位。协调器仅门通过才把真实Pending置InFlight写盘回读，拒保持Pending不写。没有任何发送；门拒后Pending仍阻后续且无取消API。3新Rules+3新Game真实目录测试；最终完整Rules648+Game220=868零警告。仅本地状态转换，不是已派发或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1713,3 +1713,16 @@
 - 测试三：真实Unknown文件ReadOnly→ResolveUnknownFromEvidence正向得PersistenceFailed persist-failed/null，原文不变、store.Read Valid等于Unknown、只attempts.json无tmp/lock，不伪报解决；恢复Normal重试同参数→Applied unknown-resolved-confirmed且唯一Confirmed。另broken.json坏schema+正向→Unavailable schema-invalid/null、坏原文不变、无lock/tmp。PersistenceUnverified沿用共享流程、未确定性故障注入。
 - 本轮实际Release重建完整Rules645（643+2新增）与Game217（214+3新增），共862项全部通过，零警告零错误。
 - 限制：仍为纯规则与本地协调器的显式证据解决，EvaluateUnknown仅扩大合法入口到真实Unknown，所有独立证据声明、前后可信态、无自然/其他写、排他归因仍由调用方如实提供，未经真实独立只读采集管线或服务端回执验证。未确认不推断业务拒绝，不自动将Unknown解为BusinessRejected或重发；仅正向证据可主动解为Confirmed。Applied只核实本地Confirmed结构与原文，仍不等于实际奖励到账、任务真实完成、可重试或授权；无权威周期、真实recvMap、Host/RPC/实机。
+
+## 本轮新增（goal round 195）
+
+- 新`Rules/CyclicStory/CyclicNoteRewardDispatchRules.cs`：不可变`CyclicNoteRewardDispatchDecision(bool Ready, string Reason)`及纯静态`Evaluate(ledger,attemptId,policy,model,periodKey)`。先CyclicNoteAttemptRules.IsValid否则`cyclic-note-dispatch-attempt-state-invalid`；按实际AttemptId定位，缺失（含id0）→`cyclic-note-dispatch-attempt-not-found`；真实条目非Pending（InFlight或任何终态、已解决Unknown）→`cyclic-note-dispatch-attempt-not-pending`。不修改实际ledger，无发送/自然/enter/RPC调用。
+- 复核核心：仅在内存中派生`withoutPending = ledger with { Entries = ledger.Entries.RemoveAt(index) }`，再对其调用CyclicNoteRewardAdmissionRules.Evaluate(policy,model,withoutPending,periodKey)。剔除只为避免把已存在的自身Pending误当其他未决阻断；默认关、缺失/null策略或模型、非活动/不可读时间等候选失败、空白周期、其他已记录终端目标碰撞或任何其他未决等沿用纯准入原原因并Ready=false。派生账本不落盘、不清理真实Unknown/终态，其他条目完全保留。
+- 准入Eligible后仍须同时满足：model非空BatchId.Value等于该Pending.Key.BatchId、periodKey按StringComparison.Ordinal等于该Pending.Key.PeriodKey（不透明精确保留空白/大小写）→否则`cyclic-note-dispatch-target-mismatch`；该Pending.Key.TaskId出现在准入原序Candidates中→否则`cyclic-note-dispatch-target-not-claimable`。目标可领即可，不要求仍是首候选；如槽序[33,11,22]时候选[33,11]仍可Ready原目标11。全部通过才Ready=true、原因`cyclic-note-dispatch-still-eligible`。纯规则不检查调用方声明真实性、不请求服务端。
+- `Game/CyclicStory/CyclicNoteAttemptCoordinator.cs`新增`MarkInFlightIfStillEligible(attemptId,policy,model,periodKey)`：同一合作租约TryAcquire→ReadState实际账本→CyclicNoteRewardDispatchRules.Evaluate；Ready=false返回Rejected原原因+实际未变当前账本，不写。Ready=true才用既有CyclicNoteAttemptRules.MarkInFlight(current,attemptId)并经共享Persist；成功Applied原因`cyclic-note-attempt-inflight`、结构回读等值后Ledger为InFlight。损坏/结构非法或占用在读写前返回Unavailable/null，IO失败PersistenceFailed/null保持原Pending。原无门禁MarkInFlight及既有证据确认API保持，本方法只提供可选受保护转换，不会自动发送或在发送后自动调用；Host尚未强制仅用此入口。
+- 新`CyclicNoteRewardDispatchRulesTests`3项（Rules645→648）：①真实Pending7(task11)对新鲜Eligible模型Ready、原Pending未改；候选重排[33,11]仍Ready，默认关策略→cyclic-note-reward-disabled。②null/结构非法账本→state-invalid，空账本/不存在id→not-found，InFlight、Settle为Confirmed/BusinessRejected/Unknown及ResolveUnknown后均→dispatch-attempt-not-pending，原Pending保持Pending。③默认关/null策略、null模型、phase1、recvMap不可读、空白Tab周期等门拒原纯原因；BatchId100或other-day→target-mismatch；After已领或目标未完成→target-not-claimable；另以真Confirmed task22+新Pending id7 task11结构，Green候选含22被整批target-already-recorded拒，而剔除22的非候选模型仍Ready；原实际与派生输入条目值均未修改。
+- 新`CyclicNoteGuardedDispatchTests`3项真实临时目录Game测试（217→220）。测试一举真实AdmitAndReserveFirst id7 On Before Period Pending→MarkInFlightIfStillEligible On Before Period→Applied、原因精确为`cyclic-note-attempt-inflight`且唯一id7/原Key/InFlight写入，新store协调器Inspect为InFlight；再次同参数→Rejected dispatch-attempt-not-pending同InFlight原文不变；之后真实ConfirmInFlightFromEvidence正向→Applied confirmed，证明未发送的本地链能接到证据确认；只attempts.json无lock/tmp。
+- 测试二对真实Pending7原文先快照，逐项调用受保护转换：new(false)→reward-disabled；null策略→reward-policy-missing；null模型→reward-model-missing；Phase1→phase-not-active；RecvMapReadable false→recv-map-unreadable；Tab周期→admission-period-invalid；BatchId100或other-day→dispatch-target-mismatch；After已领或After(done:No)未完成→dispatch-target-not-claimable；不存在id8→dispatch-attempt-not-found；均Rejected、Ledger等于实际Pending且原文/Inspect保持Pending。外部真实持有租约→Unavailable lock-busy/null原文不变，释放仍Pending。另missing.json正向→Rejected dispatch-attempt-not-found、Ledger Empty且不创建；只attempts.json无lock。
+- 测试三真实Pending文件ReadOnly→受保护转换正向→PersistenceFailed persist-failed/null，原文件保持Pending原字节，store.Read Valid等于原Pending，只attempts.json无tmp/lock，没有伪InFlight；恢复Normal重试→Applied cyclic-note-attempt-inflight且唯一InFlight。另写broken.json坏schema后正向→Unavailable schema-invalid/null坏原文不改无lock/tmp。PersistenceUnverified继承共享流程未确定性注入。
+- 最终实际Release重建完整Rules648与Game220全部通过，共868项，零警告零错误。一次合并构建测试命令曾卡住已终止；分开构建及完整测试均实际通过。
+- 限制：`Ready`和`Applied InFlight`仅是本地状态转换，不代表已发送RPC、已进入服务端在途、任务完成或奖励到账/可领；本层不调用任何Host/网络。尚无真实权威新鲜快照/周期验证或真实发送器，也不自动派发。若复核拒绝，真实Pending按设计保持且仍阻后续候选；没有取消/放弃Pending、回滚InFlight或强制清账API。无自然推进/enter/付费刷新/最高奖励/RPC/授权。

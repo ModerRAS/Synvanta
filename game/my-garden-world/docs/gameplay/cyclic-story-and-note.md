@@ -220,3 +220,8 @@
 
 - 纯确认规则新增`EvaluateUnknown`，仅真实Unknown共用相同独立只读证据、排他归因、可信前后态及已完成/已领变化门槛；原`Evaluate`仍只处理InFlight。协调器新增`ResolveUnknownFromEvidence`，同一合作租约读实际账本，只有正向证据才ResolveUnknown为Confirmed并结构回读成功`cyclic-note-attempt-unknown-resolved-confirmed`；负证据保留Unknown，不推断业务拒绝、不重发、不动其他阶段。
 - 2新Rules+3新Game真实临时目录测试覆盖Unknown正证、错误入口不越界、坏/缺证/占用/只读失败保持原Unknown、恢复后重试确认及确认后旧模型碰撞纠正后候选33。最终重建完整实跑Rules645+Game217=862，零警告错误。仍仅本地显式确认，无真实独立只读采集/权威回执/到账证明，非重试许可或授权。
+
+## 当前实现进度（round195）
+
+- 新增纯`CyclicNoteRewardDispatchRules.Evaluate`派发前资格复核：实际账本须有效且有指定Pending；仅为复核在内存剔除自身Pending后重跑默认关候选和纯准入，保留其他终端冲突，再要求当前Batch、原精确不透明周期及原目标仍为可领候选（不要求仍排首位）。Ready仅允许本地转换，原账本不变。
+- 协调器新增`MarkInFlightIfStillEligible`：同一合作租约读实际账本→纯门禁；拒则Rejected原原因保留真实Pending不写，过才MarkInFlight→共享Persist结构回读→Applied `cyclic-note-attempt-inflight`；坏/占用不可用，IO失败保持原Pending。原低级MarkInFlight仍在，本入口不发送、不自动调用。3新Rules+3新Game真实临时目录测试覆盖重排、错批周期、陈旧目标、其他终端冲突、外部租约、ReadOnly失败及恢复后成功，并验证门后仍可证据确认。最终完整实跑Rules648+Game220=868，零警告错误。没有真实Host/发送；门拒Pending仍阻断且无取消API，不是奖励或授权。
