@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round103）花园土地增严格同步输入读取 `GardenLandSyncInputReader.Read(JsonNode?)`：只认`$usrLandTot.usrLand.landMap`对象，正规范十进制landId、数值行、state缺失/null→null、已有须非负整数（字符串/小数/负数/布尔/非对象整表失败）；仅state2的`nextTime`字符串用Invariant按UTC偏移解析毫秒，缺失/非字符串/坏/超范围→null由分类作生长中。不补行/别名/不清洗。3新Rules测试，本轮Rules完整480+Game完整109实际通过=589。仍无服务器时间权威/经验/真实动作。
+> 2026-12-27（round104）土地收获候选纯规则接入经验守卫判断：新增 `GardenLandHarvestGuardedSelectionRules.Select(summary?, maxHarvestCount, evaluateGuard?)`，先经1..16显式上限/成熟排序筛选，再逐块调用调用方给的经验决策；仅Verdict精确Allowed继续，第一个Blocked/其它值立即停止不再评估后续地，保留之前已允许候选并记录StoppedAt/GuardReason；null guard/抛异常/返回null整体Accepted=false无候选，坏上限/无效汇总也不评估。3新Rules测试，本轮Rules完整483+Game完整109实际通过=592。仅纯回调合取，不估经验/不取真实证据/不执行收获。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -813,6 +813,15 @@
 - 新增3项Rules测试：嵌套大JSON含3/2到点与+08偏移/ms边界、state2坏或缺失/数字nextTime、state0/缺失/1/字符串state阻断场景、未知正state照生长；多种root/alias/null/array及坏键/行类型/负/小数/字符串/数组state全失败空行；空map已知空、ISO时间恰等于now成熟而now-1毫秒不熟且毫秒精度保持。最终代码重新构建并完整通过Rules。
 - 本轮完整Rules480项通过（477+3），重建并跑Game109项通过，共589项本轮实际通过。
 - 限制：只解析已经物化JsonNode，没有原始UTF8/重复属性检测或完整同步schema/新鲜度；`TryParse`的Invariant宽松ISO类语义/UTC假设仅近似，未确认与旧JS/服务器时间/时区完全一致，也非可信时间权威。没有实际玩家账号/同步读取、推荐/经验/水滴/库存接线，无收获/浇水/播种命令、重试/冷却/意图/回执/策略/Host/发送或实机；读取或分类/选择成功均不是动作授权。
+
+## 本轮新增（goal round 104）
+
+- 新增 `GardenLandHarvestGuardedSelectionRules.Select(summary?, maxHarvestCount, Func<long,ExperienceGuardDecision?>? evaluateGuard)` 与结果 `GardenLandHarvestGuardedSelection(Accepted,Reason,LandIds,StoppedAtLandId?,GuardReason?)`。仅纯内存组合Round102候选与既有ExperienceGuardDecision verdict；本方法不调用ExperienceGuardRules估算、不取得账号/等级/土地经验证据，也不执行收获。
+- 先调用纯SelectHarvest：无效summary/上限0负>16返回false对应原因且不调用guard；无成熟时返回true no-mature空不调用guard；evaluateGuard null false experience-guard-unavailable；每个有序候选至多调用一次。异常捕获为false experience-guard-exception空候选/停在该id无GuardReason；返回null false experience-guard-unavailable空候选/停在该id，均不保留部分。
+- 只有 `decision.Verdict == ExperienceGuardVerdict.Allowed` 才加入候选并继续；任何Blocked或未知枚举值都作为停止点：Accepted=true/reason guarded-stopped，LandIds仅为此前Allowed候选，StoppedAtLandId为当前，GuardReason=decision.Reason或兜底；不会调用更后的地块。全部Allows返回true guarded candidates及全部选定IDs，Stopped null。Accepted表示评估完成而非授权，返回Reason/Stopped供调用方停止本轮后续收获；错误路径无候选。
+- 新增3项Rules测试：上限2/16按排序成熟[2,3,5]且仅检查limit内、无成熟不调guard；第二候选Blocked只保留第一并停止在3，后续5不调用，第一Blocked空，未知Verdict停止；null evaluator返回null/抛异常整体失败空候选，坏上限不调用guard。测试用显式ExperienceGuardDecision对象，非实际经验估算或真实动作。
+- 本轮完整Rules483项通过（480+3），重新构建并实际跑Game109项通过，共592项本轮实际通过。
+- 限制：guard只是调用方提供的每块回调，没有真实账号经验/等级/收益估算、服务器快照或土地evidence接线，也没有完整harvest预算执行、单块失败跳过/重试/错误分类/回执/确认/意图耐久/冷却或Host策略发送。回调返回Allowed不证明真实经验安全；Stopped与候选都不是动作授权，不能视为收获或防重发已上线。
 
 ## 已知边界
 

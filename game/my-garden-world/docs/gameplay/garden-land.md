@@ -139,3 +139,4 @@
 - 未实现：raw同步字段/ISO时间解析、权威推荐/新鲜度、收获预算/经验守卫/服务端结果、浇水/播种/补空/分组/窗口/水滴库存、冷却/重试/账本/意图/回执/Game/Host/发送器/实机。仅有只读分类起点，不表示任何土地动作可执行或授权。
 - round102 增补：纯 `GardenLandSelectionRules`：收获需调用方显式上限1..16且有效成熟汇总才取前N候选（无成熟为accepted空，坏上限/汇总拒）；浇水仅State精确1的原始行，排除未来/时间未知/熟/空。2新测试；本轮Rules完整477+Game109实际通过=586。16为初始纯上限非实机定稿，不执行经验守卫/水滴余额/请求/冷却/重试/账本/Host/发送，不是动作授权。
 - round103 增补：`GardenLandSyncInputReader.Read(JsonNode?)` 严格只读canonical `$usrLandTot.usrLand.landMap`，数值状态/正规范landId/state缺失null作空，坏行整失败；仅state2的字符串nextTime按Invariant/UTC假设尝试ISO类解析，未解析/非字符串不推断到期。3新Rules测试；本轮完整Rules480+Game109实际通过=589。仅已物化JsonNode、非原始JSON重复键检查、ISO近似语义和时钟可信未实机确认；不授权动作，经验/水滴/请求/持久/Host发送仍全缺。
+- round104 增补：纯 `GardenLandHarvestGuardedSelectionRules` 在有序有限候选上逐块消费调用方给的ExperienceGuardDecision：仅精确Allowed继续，首次Blocked/未知值立刻停后续并保留之前允许候选及Stopped/GuardReason；guard缺失/返回null/异常或坏上限/汇总整体失败空候选。3新Rules测试；本轮完整Rules483+Game109实际通过=592。未估经验/取真实evidence/执行收获或预算；Accepted/候选不是授权，无Host发送。
