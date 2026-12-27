@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：成就游戏适配器与宿主组合（默认禁用的显式策略、全快照投影、单任务动作与同组 +1 因果确认）；真实 Synvanta 引擎 + SQLite 临时库测试证明单次确认、重启不重发、在途未确认跨重启仍阻断。尚未接入真实传输/实机，两类玩法目前不能在同一宿主共存。
+> 2026-12-27 本轮新增：第三项玩法「花艺图鉴收藏」的纯 C# 规则——严格解析 `c_flowerCollect` 三线档位、只信两条 `rwdMap` 根并校验三条线账本、只读可达扫描、默认禁用的单 `type` 领取规划与 `recvIds` 新增证据。与旧 JS 对 17 份历史静态配置的 159 档位 × 3 线键值哈希 17/17 一致。尚无收藏游戏适配器/宿主、耐久账本、sender 或实机验证。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -24,13 +24,15 @@
 | 成就只读配置与扫描（纯规则） | `src/MyGardenWorld.Rules/Achievements/AchievementScan.cs`、`docs/gameplay/achievements.md` | 新增 17 项测试；游戏方案 167 项通过（规则 145 + 适配/宿主/CLI 22）。另与旧 JS 对 17 份历史静态配置逐项一致（17/17 可得，任务/分组/值相同；临时工具已删除）。严格校验 `$classifications` 嵌套分组、ID 链连续性、值域；扫描报告只读，缺 progress/recvMap 分类键直接 unknown，排除组只进 excluded | 只做只读扫描报告；成就领取规划、白名单策略、耐久账本、游戏接口适配、引擎端口与任何实机验证未做 |
 | 成就受控单次领取规划与回执证据（纯规则） | `src/MyGardenWorld.Rules/Achievements/AchievementClaim.cs` | 新增 7 项测试；游戏方案 174 项通过（规则 152 + 适配/宿主/CLI 22）。覆盖默认禁用、显式白名单交叉校验、排除组阻断、多候选升序只选最小一个、组 recvMap 非零纵深拦截、扫描未知阻断；回执证据要求同组 recvMap 恰为 before+1，拒绝/缺失/不变/+2/小数/负数等均不确认 | 仍只是纯决策与证据函数；无耐久意图账本、无发送器/游戏适配器、无崩溃恢复或实机验证 |
 | 成就游戏适配器与宿主组合 | `src/MyGardenWorld.Game/Achievements/`、`src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs` | 新增 3 项适配器测试 + 3 项真实引擎 SQLite 临时库测试（合计 6 项）。严格全快照 `progress`/`recvMap` 解析、唯一动作 `mygarden.achievements.recv`、参数只含 `taskId`（未来线缆只编码 `{id}`）、expected effect 记录同组 before=0、前置条件按当前投影重算、只有同 ActionId 的完整快照同组恰为 1 才确认。真实引擎测试覆盖显式策略确认一次后重启不重发、策略禁用零派发、Accepted 但无关联证据的在途动作重启仍不重发；未联网 | 仍由测试世界注入观察源/执行器，没有发送器、真实同步/登录或实机验证；无独立成就账本，复用引擎动作记录与单槽持久化；同一宿主尚不能同时注册签到与成就切片 |
+| 花艺图鉴收藏达档规则（纯规则，第三项玩法） | `src/MyGardenWorld.Rules/Collection/` | 新增 9 项测试；游戏方案全量 189 项通过（规则 161 + 适配/宿主/CLI 28）。严格解析 `c_flowerCollect`：仅跳过 `id=-1` 元数据行，`type/id/lvl/exp` 严格数值，支持表解码器产生的 long/int/double 等价整数 backing；每组按 lvl 再 id 排序，其他 type 只报告。另用临时 C# 探针与旧 JS 只读对 17 份历史配置：17/17 可得，三线各 53 行、52 个 `exp>0`，合计 2,703 个 `(type,id,lvl,exp)` 键 SHA-256 全部一致；临时工具与输出已删除。 | 仅纯规则；无游戏适配器/引擎接入、耐久意图与发送器；无真实配置来源装载/签名/联网/实机。 |
 | 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：174 项通过（规则 152 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
 1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、WebSocket 文本封装、异步请求会话、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是真实连接重连/登录握手、同步状态接入、可交互控制台/凭据管理及授权后的实机只读基线（联网与写入须另行明确批准）。
 2. 成就：纯规则配置/扫描、显式策略单次领取规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是单一组合宿主（与签到共用同步投影和动作路由）、仅 `{id}` 的发送器、真实同步观察接入、独立证据账本/更多崩溃矩阵及授权后的实机验证（默认关闭，未实机验证）。
-3. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
+3. 收藏：纯规则配置/账本扫描、默认关闭的单 `type` 规划与 `recvIds` 新增证据已通过；下一步是收藏游戏适配器（仅 `{type}` 动作、经验/recvIds 全快照投影、决策时重算、同线新增关联确认）、引擎接入与失败/未知阻断测试（默认关闭，未实机验证）。
+4. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
 
@@ -100,7 +102,16 @@
 - 新增 `AchievementGameAdapterTests`（归一化往返与畸形输入、动作参数/效果 catalog 形状、同组 +1 且关联才确认、无关快照不确认）和 `AchievementHostIntegrationTests`（真实引擎 + SQLite 临时库：显式策略确认一次且重启不重发；默认禁用零派发；Accepted 但无证据的在途动作重启后仍只派发一次）。
 - 完整游戏方案 180 项通过（规则 152 + 适配/宿主/CLI 28）。真实运行命令仍只访问本机临时 SQLite 与内存测试世界，没有 Socket/登录/真实服务请求。已知限制：签到与成就注册都提供单一 `IGameStateSchema`/`IStrategy` 等，不能在同一容器里同时声明；需要后续统一投影和组合策略。
 
+## 本轮新增（goal round 13）
+
+- 新增 `MyGardenWorld.Rules/Collection/CollectionConfig.cs`：`CollectionStaticConfigReader.Load/Create` 解析解码后的 `c_flowerCollect`。真实旧配置表含 `{id:-1}` 元数据行、支持线 11/12/13 各 53 行（lvl 0..52，lvl0 的 exp=0 只展示）、以及只报告的 14/15/16 其它线行；严格校验不会把 malformed 行静默当默认值。发现并覆盖资料表解码器数值可能以 long/int/double-backed `JsonValue` 出现，统一按安全整数/有限实数读取。
+- 新增 `CollectionLedgerReader`：只从 `collectRwdTot.rwdMap` 或 `$collectRwdTot.rwdMap` 读取；两者同时存在必须深相等，裸 `rwdMap` 不信任。三线都要求严格 entry：有限非负 `exp` 与唯一正整数 `recvIds`；任一缺失/非法/冲突使全轮账本 unknown，候选清空。
+- 新增 `CollectionScanPlanner`：只读报告 `collectionOnlyScan`，不包含 requester/写端口；每线按配置 lvl/id 顺序列出已领与“exp>0、门槛≤账本经验、未领”的全部可达档。只有 type 11/12/13 的配置/账本参与动作；其他 type 仅出现在 `OtherTypes`。
+- 新增 `CollectionClaimPlanner`：`CollectionClaimPolicy.Enabled` 默认 false（null/Disabled/未启用均零请求）；启用且扫描已知时按 11→12→13 只选一个 type，规划至多 1 个请求，候选档位只作证据，不进入请求。`SummarizeResponse` 的错误信息→Rejected；只有同线 `recvIds` 保留所有 before 且新增至少一个预期候选档才算 Confirmed，经验单独变化/不变/只加无关档位/缺前值均不确认。
+- 新增 `CollectionRulesTests` 9 项并通过；完整游戏方案 189 项通过（规则 161 + 适配/宿主/CLI 28）。仅运行本机测试与只读静态配置对照；没有运行真实游戏、没有网络请求。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
 - 没有长期运行的进程、没有运行中服务；所有测试都是本地短进程单元测试。
+- 收藏目前只有纯 `Rules` 层；尚无 `Game` 适配器、`Host` 注册、耐久意图门、发送器或崩溃恢复测试，也尚未接入真实同步经验/recvIds 回包。

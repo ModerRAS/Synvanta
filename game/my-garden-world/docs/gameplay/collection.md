@@ -1,6 +1,6 @@
 # 花艺图鉴收藏：玩法要求与限制
 
-> 状态：Draft（重写需求，未实现）。依据：旧仓库（只读）`work/collection-config.mjs`、`work/collection-state.mjs`、`work/collection-scan.mjs`、`work/collection-status.mjs`、`work/collection-line.mjs` 及 `work/collection-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
+> 状态：部分实现（纯规则 `c_flowerCollect` 解析、可信账本读取、只读扫描、默认关闭单 `type` 规划与 `recvIds` 新增证据已落地；游戏适配器、耐久意图/发送器、引擎接入与实机验证未实现）。依据：旧仓库（只读）`work/collection-config.mjs`、`work/collection-state.mjs`、`work/collection-scan.mjs`、`work/collection-status.mjs`、`work/collection-line.mjs` 及 `work/collection-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
 
 ## 1. 玩法是什么
 
@@ -45,7 +45,7 @@
 |---|---|---|---|
 | 领取收藏奖励 | `gs.collectRwd.recv` | `{ type: 11 | 12 | 13 }`（来自 `IArg_recv`） | 以账本 `recvIds` 新增与服务端状态为准；不因 `ok` 直接记成功 |
 
-**同步结构**：`collectRwdTot.rwdMap[type]`（或 `$collectRwdTot.rwdMap[type]`）为 `ICollectRwd`，旧代码消费其 `recvIds`（已领档位 id 列表）与经验字段；三条线的当前经验来自各自玩法同步（花农/收藏/花艺创作），具体字段名由 `work/collection-state.mjs` 读取，本文未逐字段列出【待核实】。
+**同步结构**：`collectRwdTot.rwdMap[type]`（或 `$collectRwdTot.rwdMap[type]`）为 `ICollectRwd`。只读核对 `collection-state.mjs`/`collection-status.mjs`：旧判定直接读取同一条账本 entry 的 `exp`（有限非负数字，当前该线经验）与 `recvIds`（已领档位 id 列表）；旧 JS 对非数字 id 是过滤，新规则改为任何非法/重复项使整轮账本 unknown 的 fail-closed。裸 `rwdMap` 旧文件曾列入 fallback，但本需求 K-02 明确不信任；新规则在两条受信根同时存在时必须深相等，否则账本 unknown。
 
 **配置结构**：`c_flowerCollect` 行解码后含 `{ id, type, lvl, exp, items, name }`（`work/collection-config.mjs` 的归一化结果）：`type` ∈ {11,12,13}，每线 53 行 `lvl 0..52`；`exp` 为该档累计经验门槛；`items` 为 `[itemId, count]` 列表；`name` 可为空。道具名表（旧代码注释）：`1 元宝, 2 经验, 7 水滴, 11 金币, 957 随机培育材料, 1001 加速卡, 1002 花坊币`，称号 7002.. 段。静态配置路径由 `getDefaultStaticConfigPath()` 决定；旧配置版本为 541.0.24（二手基线）。
 
@@ -70,6 +70,8 @@
 
 ## 7. 在 Synvanta 里的纯 C# 落点（计划）
 
+> 实现进度（2026-12-27）：`MyGardenWorld.Rules/Collection/` 已落地 `CollectionStaticConfigReader`、`CollectionLedgerReader`、`CollectionScanPlanner`、`CollectionClaimPlanner`（后者含显式 `CollectionClaimPolicy` 与 `SummarizeResponse`）。共 9 项规则测试通过；与旧 JS 对 17 份历史静态配置读取的 159 个支持线档位（`type/id/lvl/exp`）逐值 SHA-256 一致，临时对照工具已删除。真实 `c_flowerCollect` 含 `{id:-1}` 元数据行及 14/15/16 其它线，新解析器仅跳过元数据行并把其它线列在 `OtherTypes`，绝不产生动作。当前没有任何收藏游戏端口、engines 宿主注册、耐久账本或发送能力。
+
 - 领域纯函数：`FlowerCollectCatalog`（解析 `c_flowerCollect` 得到三线档位表）、`CollectRewardState`（经验、`recvIds`、可达未领档、可领取类型）、`CollectRewardGuard`（可信账本根、已到达、未领、类型白名单）。
 - 协议：`gs.collectRwd.recv` 请求 `{type}` 与回包；只读解析 `collectRwdTot.rwdMap` / `$collectRwdTot.rwdMap`。
 - 动作：`ClaimCollectRewardsAction`（按类型逐线、每轮有上限、单次发送、账本确认）。
@@ -92,8 +94,8 @@
 
 ## 9. 未验证与待确认
 
-- **当前经验字段与账本 `ICollectRwd` 的完整字段**：旧代码消费 `recvIds`，三条线的经验读取字段本文未逐行核对【待核实】。
-- **`work/collection-line.mjs` 的开关、默认值与每轮额度**：未逐行复核；第 3、5 节的额度建议是**新实现计划值**，不是旧源码常量【待核实】。
+- **当前经验字段与账本 `ICollectRwd` 的完整字段**：已只读确认旧 `getCollectionLedger` 直接消费 `rwdMap[type].exp` 与 `recvIds`，新纯规则同样只使用这两字段；其余 `uid/lvl/uTime/cTime/artCreateRwdList` 等继续不参与决策，服务端实际完整回包形状仍待实机确认。
+- **`work/collection-line.mjs` 的开关、默认值与每轮额度**：已只读确认旧状态默认 `claimCollectionTierReward !== false` 风格只是注释线索；新规则显式设为默认禁用，且每次规划至多 1 个 `type` 请求（`MaxRequestsPerPlanningCall=1`），这是新实现的安全上限而非旧源码常量。旧线上默认/额度与失败冷却服务端行为仍待实机确认。
 - **一次 `recv {type}` 服务端结算几档**：本文按"请求只带 type、服务端自行决定结算可达档位"表述，属根据参数形态的推断，【待实机确认】。
 - **奖励道具与称号表、三线 53 行、元宝合计 7110**：来自旧代码注释引用的旧配置/旧规范（二手），线上版本 541.0.24 配置是否一致【待实机确认】。
 - **是否存在每日领取次数上限/冷却**：旧 `collection-config.mjs`/`collection-state.mjs` 未见相关常量，不代表服务端没有【待实机确认】；新实现需实机验证后设定。
