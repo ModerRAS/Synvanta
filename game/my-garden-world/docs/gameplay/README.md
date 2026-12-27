@@ -29,7 +29,7 @@
 | [daily-task.md](daily-task.md) | 每日任务领取与宝箱。只准 `gs.taskDly.recv`、`recvBox`；不自动 `enter`；须 complete、canReceive、未领且账本已知；旧普通轮默认每轮 12 个及失败后继续不继承为默认。 |
 | [weekly-and-growth-rewards.md](weekly-and-growth-rewards.md) | 周活跃、成长积分宝箱、等级奖励、成长节点四族到达型奖励。四类写开关全部默认关；先周活跃刷新再算宝箱，合计后受单轮上限约束；等级/进度未知不发；不按理论值遍历历史。 |
 | [achievements.md](achievements.md) | 成就只读扫描与受控领取门。写动作默认关、一次只允许一个白名单内达标未领的成就；旧 12 个批准 ID 固定白名单，排除购买/视频/元宝组；只认同组计数恰好加 1 的确认。 |
-| [collection.md](collection.md) | 花艺图鉴收藏三线达档领取（`gs.collectRwd.recv {type}`，type=11/12/13）。只信 `collectRwdTot.rwdMap` 账本与对应根；缺根/未知不发；纯规则配置/扫描/规划/回证已落地，游戏适配器与实机未做；新默认关。 |
+| [collection.md](collection.md) | 花艺图鉴收藏三线达档领取（`gs.collectRwd.recv {type}`，type=11/12/13）。只信 `collectRwdTot.rwdMap` 账本与对应根；缺根/未知不发；纯规则/游戏适配器/宿主 SQLite 临时库闭环已落地，真实传输与实机未做；新默认关。 |
 
 ### 2.3 视频、分享、活动与故事
 

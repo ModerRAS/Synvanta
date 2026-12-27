@@ -1,6 +1,6 @@
 # 花艺图鉴收藏：玩法要求与限制
 
-> 状态：部分实现（纯规则 `c_flowerCollect` 解析、可信账本读取、只读扫描、默认关闭单 `type` 规划与 `recvIds` 新增证据已落地；游戏适配器、耐久意图/发送器、引擎接入与实机验证未实现）。依据：旧仓库（只读）`work/collection-config.mjs`、`work/collection-state.mjs`、`work/collection-scan.mjs`、`work/collection-status.mjs`、`work/collection-line.mjs` 及 `work/collection-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
+> 状态：部分实现（纯规则与 Synvanta 游戏适配器/宿主 SQLite 临时库闭环已落地；真实发送器、真实同步/回包、统一组合宿主、独立耐久账本与实机验证未实现）。依据：旧仓库（只读）`work/collection-config.mjs`、`work/collection-state.mjs`、`work/collection-scan.mjs`、`work/collection-status.mjs`、`work/collection-line.mjs` 及 `work/collection-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
 
 ## 1. 玩法是什么
 
@@ -70,7 +70,7 @@
 
 ## 7. 在 Synvanta 里的纯 C# 落点（计划）
 
-> 实现进度（2026-12-27）：`MyGardenWorld.Rules/Collection/` 已落地 `CollectionStaticConfigReader`、`CollectionLedgerReader`、`CollectionScanPlanner`、`CollectionClaimPlanner`（后者含显式 `CollectionClaimPolicy` 与 `SummarizeResponse`）。共 9 项规则测试通过；与旧 JS 对 17 份历史静态配置读取的 159 个支持线档位（`type/id/lvl/exp`）逐值 SHA-256 一致，临时对照工具已删除。真实 `c_flowerCollect` 含 `{id:-1}` 元数据行及 14/15/16 其它线，新解析器仅跳过元数据行并把其它线列在 `OtherTypes`，绝不产生动作。当前没有任何收藏游戏端口、engines 宿主注册、耐久账本或发送能力。
+> 实现进度（2026-12-27）：`MyGardenWorld.Rules/Collection/` 已落地 `CollectionStaticConfigReader`、`CollectionLedgerReader`、`CollectionScanPlanner`、`CollectionClaimPlanner`（含显式策略与 `SummarizeResponse`）；`MyGardenWorld.Game/Collection/` 与宿主已落地严格三线全快照 schema/归一化、仅 `{type}` 的动作参数与候选档位 expected-effect 证据、决策时重算前置条件、默认禁用策略、仅同 ActionId 快照同线新增候选且旧 recvIds 保留的因果 verifier。真实 Synvanta 引擎 + SQLite 临时库测试覆盖启用后确认一次且重启不重发、默认禁用零派发、Accepted 但无关联证据的在途动作跨重启仍阻断。与旧 JS 对 17 份历史静态配置读取的 159 个支持线档位逐值 SHA-256 一致（临时工具已删除）。真实 `c_flowerCollect` 含 `{id:-1}` 元数据行及 14/15/16 其它线，新解析器仅跳过元数据行并把其它线列在 `OtherTypes`，绝不产生动作。耐久意图复用通用引擎 ActionRecord/单槽，不是收藏专属账本；没有真实发送器/同步/回包提取、没有实机验证，三个玩法切片尚不能共宿同一宿主。
 
 - 领域纯函数：`FlowerCollectCatalog`（解析 `c_flowerCollect` 得到三线档位表）、`CollectRewardState`（经验、`recvIds`、可达未领档、可领取类型）、`CollectRewardGuard`（可信账本根、已到达、未领、类型白名单）。
 - 协议：`gs.collectRwd.recv` 请求 `{type}` 与回包；只读解析 `collectRwdTot.rwdMap` / `$collectRwdTot.rwdMap`。

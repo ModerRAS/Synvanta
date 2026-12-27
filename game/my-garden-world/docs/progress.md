@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：第三项玩法「花艺图鉴收藏」的纯 C# 规则——严格解析 `c_flowerCollect` 三线档位、只信两条 `rwdMap` 根并校验三条线账本、只读可达扫描、默认禁用的单 `type` 领取规划与 `recvIds` 新增证据。与旧 JS 对 17 份历史静态配置的 159 档位 × 3 线键值哈希 17/17 一致。尚无收藏游戏适配器/宿主、耐久账本、sender 或实机验证。
+> 2026-12-27 本轮新增：收藏玩法游戏适配器与宿主组合——严格三线全快照投影、仅 `{type}` 单动作、候选档位作为耐久 expected effect 只供因果确认；真实 Synvanta 引擎 + SQLite 临时库测试证明启用后确认一次且重启不重发、禁用零派发、Accepted 但无关联证据的在途动作跨重启仍阻断。仍由内存测试世界注入，未接真实传输/实机，三个单玩法宿主尚不能共宿。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -25,13 +25,14 @@
 | 成就受控单次领取规划与回执证据（纯规则） | `src/MyGardenWorld.Rules/Achievements/AchievementClaim.cs` | 新增 7 项测试；游戏方案 174 项通过（规则 152 + 适配/宿主/CLI 22）。覆盖默认禁用、显式白名单交叉校验、排除组阻断、多候选升序只选最小一个、组 recvMap 非零纵深拦截、扫描未知阻断；回执证据要求同组 recvMap 恰为 before+1，拒绝/缺失/不变/+2/小数/负数等均不确认 | 仍只是纯决策与证据函数；无耐久意图账本、无发送器/游戏适配器、无崩溃恢复或实机验证 |
 | 成就游戏适配器与宿主组合 | `src/MyGardenWorld.Game/Achievements/`、`src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs` | 新增 3 项适配器测试 + 3 项真实引擎 SQLite 临时库测试（合计 6 项）。严格全快照 `progress`/`recvMap` 解析、唯一动作 `mygarden.achievements.recv`、参数只含 `taskId`（未来线缆只编码 `{id}`）、expected effect 记录同组 before=0、前置条件按当前投影重算、只有同 ActionId 的完整快照同组恰为 1 才确认。真实引擎测试覆盖显式策略确认一次后重启不重发、策略禁用零派发、Accepted 但无关联证据的在途动作重启仍不重发；未联网 | 仍由测试世界注入观察源/执行器，没有发送器、真实同步/登录或实机验证；无独立成就账本，复用引擎动作记录与单槽持久化；同一宿主尚不能同时注册签到与成就切片 |
 | 花艺图鉴收藏达档规则（纯规则，第三项玩法） | `src/MyGardenWorld.Rules/Collection/` | 新增 9 项测试；游戏方案全量 189 项通过（规则 161 + 适配/宿主/CLI 28）。严格解析 `c_flowerCollect`：仅跳过 `id=-1` 元数据行，`type/id/lvl/exp` 严格数值，支持表解码器产生的 long/int/double 等价整数 backing；每组按 lvl 再 id 排序，其他 type 只报告。另用临时 C# 探针与旧 JS 只读对 17 份历史配置：17/17 可得，三线各 53 行、52 个 `exp>0`，合计 2,703 个 `(type,id,lvl,exp)` 键 SHA-256 全部一致；临时工具与输出已删除。 | 仅纯规则；无游戏适配器/引擎接入、耐久意图与发送器；无真实配置来源装载/签名/联网/实机。 |
+| 收藏游戏适配器与宿主组合（第三项玩法） | `src/MyGardenWorld.Game/Collection/`、`src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs` | 新增 3 项适配器测试 + 3 项真实引擎 SQLite 临时库测试（合计 6 项）；完整游戏方案 195 项通过（规则 161 + 适配/宿主/CLI 34）。严格三线 `line11/12/13` 全快照 schema（exp 必须 DecimalValue 在范围内、recvIds 严格递增正整数，不接受 delta）、仅全三线合法账本才归一化；动作只含 `type`，expected effect 记录 `type` 与候选档位证据；前置条件重算纯规划；verifier 仅同 ActionId 完整快照同线保留旧 recvIds 并新增至少一个候选档位才 Confirmed。真实 SQLite 引擎测试覆盖确认一次重启不重发、策略禁用零派发、Accepted 但无关联证据的在途动作跨重启不重发 | 仍由测试世界注入观察源/执行器，无真实同步/回包/发送器/登录；无独立收藏账本，复用引擎 ActionRecord/单槽；真实 `{type}` 线缆编码与回包 error 提取未接；同一宿主不能同时注册三个玩法 |
 | 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：174 项通过（规则 152 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
 1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、WebSocket 文本封装、异步请求会话、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是真实连接重连/登录握手、同步状态接入、可交互控制台/凭据管理及授权后的实机只读基线（联网与写入须另行明确批准）。
 2. 成就：纯规则配置/扫描、显式策略单次领取规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是单一组合宿主（与签到共用同步投影和动作路由）、仅 `{id}` 的发送器、真实同步观察接入、独立证据账本/更多崩溃矩阵及授权后的实机验证（默认关闭，未实机验证）。
-3. 收藏：纯规则配置/账本扫描、默认关闭的单 `type` 规划与 `recvIds` 新增证据已通过；下一步是收藏游戏适配器（仅 `{type}` 动作、经验/recvIds 全快照投影、决策时重算、同线新增关联确认）、引擎接入与失败/未知阻断测试（默认关闭，未实机验证）。
+3. 收藏：纯规则配置/账本扫描/规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是只编码 `{type}` 的发送器、真实同步/回包接入、完整失败/超时/重启矩阵、统一组合宿主与授权后的实机验证（默认关闭，未实机验证）。
 4. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
@@ -110,8 +111,15 @@
 - 新增 `CollectionClaimPlanner`：`CollectionClaimPolicy.Enabled` 默认 false（null/Disabled/未启用均零请求）；启用且扫描已知时按 11→12→13 只选一个 type，规划至多 1 个请求，候选档位只作证据，不进入请求。`SummarizeResponse` 的错误信息→Rejected；只有同线 `recvIds` 保留所有 before 且新增至少一个预期候选档才算 Confirmed，经验单独变化/不变/只加无关档位/缺前值均不确认。
 - 新增 `CollectionRulesTests` 9 项并通过；完整游戏方案 189 项通过（规则 161 + 适配/宿主/CLI 28）。仅运行本机测试与只读静态配置对照；没有运行真实游戏、没有网络请求。
 
+## 本轮新增（goal round 14）
+
+- 新增 `MyGardenWorld.Game/Collection`：`CollectionGameSchema`/`CollectionGameStateMapper` 将三线严格账本映射为 `line11/12/13` 全快照（每条含 DecimalValue `exp` 与严格递增正整数 `recvIds`，拒绝 delta/畸形/缺失），`CollectionObservationNormalizer` 仅在纯账本三线已知时产出 full snapshot；`CollectionGameValues`/`CollectionActionCatalog` 仅接受参数 `type`，expected effect 只记录 `type` 与非空唯一候选档位列表作为证据。`CollectionPreconditionEvaluator` 决策时重算 `CollectionClaimPlanner.Plan`；`CollectionStrategy` 从规划生成唯一 `mygarden.collection.recv` 提议；`CollectionVerifier` 只对同 ActionId 的 Applied 完整快照用 pure `SummarizeResponse` 确认同线新增候选且旧 recvIds 不丢。
+- `MyGardenWorldHostComposition` 新增 `CollectionHostConfiguration`、`CreateCollectionConfiguration`（默认 Disabled）、`AddMyGardenWorldCollection`、`BuildCollectionHost`，经 `HostApplication.BuildWithGame` 注册六个通用端口。耐久意图仍复用引擎持久 ActionRecord（含类型及候选证据）与 action_slot。
+- 新增 `CollectionGameAdapterTests` 3 项：归一化合法/畸形、目录 action/参数/证据形状、verifier 同线关联确认与无关/错误线/删旧档位不确认。新增 `CollectionHostIntegrationTests` 3 项：真实引擎 + SQLite 临时库确认一次且重启不重发、禁用零派发、Accepted 无关联证据的在途动作跨重启仍只派发一次；均由内存测试世界响应，无 Socket。
+- 完整游戏方案 195 项通过（规则 161 + 适配/宿主/CLI 34）。仍缺真实发送器/同步/回包错误映射/凭据授权/实机验证与统一多玩法宿主；不得将本结果表述为线上可用。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
 - 没有长期运行的进程、没有运行中服务；所有测试都是本地短进程单元测试。
-- 收藏目前只有纯 `Rules` 层；尚无 `Game` 适配器、`Host` 注册、耐久意图门、发送器或崩溃恢复测试，也尚未接入真实同步经验/recvIds 回包。
+- 收藏已有纯规则 + `Game` 适配器 + `Host` 本地 SQLite 临时库测试；仍无真实发送器/同步经验与回包接入、独立耐久账本或实机验证，且三个单玩法注册尚不能共宿同一容器。

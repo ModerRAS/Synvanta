@@ -2,8 +2,10 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MyGardenWorld.Game.Achievements;
+using MyGardenWorld.Game.Collection;
 using MyGardenWorld.Game.SignIn;
 using MyGardenWorld.Rules.Achievements;
+using MyGardenWorld.Rules.Collection;
 using MyGardenWorld.Rules.SignIn;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Actions;
@@ -27,6 +29,11 @@ public sealed record SignHostConfiguration(
 public sealed record AchievementHostConfiguration(
     AchievementScanConfig Config,
     AchievementClaimPolicy Policy);
+
+/// <summary>Static c_flowerCollect catalog plus an explicit, disabled-by-default collection claim policy.</summary>
+public sealed record CollectionHostConfiguration(
+    CollectionStaticConfig Config,
+    CollectionClaimPolicy Policy);
 
 /// <summary>
 /// Game composition entry points over Synvanta's generic BuildWithGame host. Transport observation
@@ -55,6 +62,15 @@ public static class MyGardenWorldHostComposition
         return new AchievementHostConfiguration(
             AchievementScanConfigReader.Load(rawStaticConfig),
             policy ?? AchievementClaimPolicy.Disabled);
+    }
+
+    public static CollectionHostConfiguration CreateCollectionConfiguration(
+        JsonNode? rawStaticConfig,
+        CollectionClaimPolicy? policy = null)
+    {
+        return new CollectionHostConfiguration(
+            CollectionStaticConfigReader.Load(rawStaticConfig),
+            policy ?? CollectionClaimPolicy.Disabled);
     }
 
     public static IServiceCollection AddMyGardenWorldSign(
@@ -95,6 +111,24 @@ public static class MyGardenWorldHostComposition
         return services;
     }
 
+    public static IServiceCollection AddMyGardenWorldCollection(
+        this IServiceCollection services,
+        CollectionHostConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton(configuration);
+        services.AddSingleton(configuration.Config);
+        services.AddSingleton(configuration.Policy);
+        services.AddSingleton<IGameStateSchema, CollectionGameSchema>();
+        services.AddSingleton<IObservationNormalizer, CollectionObservationNormalizer>();
+        services.AddSingleton<IActionCatalog, CollectionActionCatalog>();
+        services.AddSingleton<IPreconditionEvaluator, CollectionPreconditionEvaluator>();
+        services.AddSingleton<IActionVerifier, CollectionVerifier>();
+        services.AddSingleton<IStrategy, CollectionStrategy>();
+        return services;
+    }
+
     public static IHost BuildSignHost(
         string[] args,
         SignHostConfiguration configuration,
@@ -122,6 +156,21 @@ public static class MyGardenWorldHostComposition
         {
             registerWorld(builder.Services);
             builder.Services.AddMyGardenWorldAchievements(configuration);
+        });
+    }
+
+    public static IHost BuildCollectionHost(
+        string[] args,
+        CollectionHostConfiguration configuration,
+        Action<IServiceCollection> registerWorld)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(registerWorld);
+        return HostApplication.BuildWithGame(args, builder =>
+        {
+            registerWorld(builder.Services);
+            builder.Services.AddMyGardenWorldCollection(configuration);
         });
     }
 }
