@@ -4,22 +4,29 @@ using MyGardenWorld.Rules.Configuration;
 
 namespace MyGardenWorld.Rules.Mail;
 
-/// <summary>Read-only c_mail template projection. c_rwd attachment estimates are intentionally not parsed yet.</summary>
+/// <summary>Read-only c_mail/c_rwd template projection. This is metadata only, never claim eligibility.</summary>
 public sealed record MailTemplateConfig(
     bool Available,
     string? Error,
     int TemplateCount,
     IReadOnlyList<long> RefundTemplateIds,
-    IReadOnlyDictionary<long, double> HoursByTemplate)
+    IReadOnlyDictionary<long, double> HoursByTemplate,
+    IReadOnlyDictionary<long, IReadOnlyList<MailRewardItem>> TemplateItems)
 {
     public static MailTemplateConfig Empty(string error) =>
-        new(false, error, 0, Array.Empty<long>(), new Dictionary<long, double>());
+        new(false, error, 0, Array.Empty<long>(), new Dictionary<long, double>(),
+            new Dictionary<long, IReadOnlyList<MailRewardItem>>());
 }
 
-/// <summary>Strict reader for decoded c_mail rows: positive template id, finite positive hours, refund key flag.</summary>
+/// <summary>A decoded positive reward item/count pair; item id 2 is the experience estimate input.</summary>
+public sealed record MailRewardItem(long ItemId, double Count);
+
+/// <summary>Strict reader for decoded c_mail rows and optional c_rwd rows carrying a mail group id.</summary>
 public static class MailTemplateConfigReader
 {
     public const string TableName = "c_mail";
+    public const string RewardTableName = "c_rwd";
+    public const long ExperienceItemId = 2;
 
     public static MailTemplateConfig Load(JsonNode? rawStaticConfig)
     {
@@ -31,7 +38,12 @@ public static class MailTemplateConfigReader
                 return MailTemplateConfig.Empty("mail-config-table-missing");
             }
 
-            return Create(GameDataTableDecoder.DecodeRows(table, TableName));
+            var mailRows = GameDataTableDecoder.DecodeRows(table, TableName);
+            var rewardTable = GameDataTableDecoder.FindTable(rawStaticConfig, RewardTableName);
+            var rewardRows = rewardTable is null
+                ? Array.Empty<JsonObject>()
+                : GameDataTableDecoder.DecodeRows(rewardTable, RewardTableName);
+            return Create(mailRows, rewardRows);
         }
         catch (Exception exception) when (exception is FormatException or JsonException or InvalidOperationException or ArgumentException)
         {
@@ -39,7 +51,9 @@ public static class MailTemplateConfigReader
         }
     }
 
-    public static MailTemplateConfig Create(IReadOnlyList<JsonObject> rows)
+    public static MailTemplateConfig Create(
+        IReadOnlyList<JsonObject> rows,
+        IReadOnlyList<JsonObject>? rewardRows = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var count = 0;
@@ -73,10 +87,60 @@ public static class MailTemplateConfigReader
             }
         }
 
-        return count == 0
-            ? MailTemplateConfig.Empty("mail-config-empty")
-            : new MailTemplateConfig(true, null, count, refunds.Order().ToArray(),
-                new SortedDictionary<long, double>(hours));
+        if (count == 0)
+        {
+            return MailTemplateConfig.Empty("mail-config-empty");
+        }
+
+        var templateItems = new Dictionary<long, List<MailRewardItem>>();
+        foreach (var row in rewardRows ?? Array.Empty<JsonObject>())
+        {
+            if (row is null || !row.TryGetPropertyValue("mail", out var mailNode) || mailNode is null)
+            {
+                continue;
+            }
+
+            if (mailNode is not JsonValue mailValue
+                || !TryIntegral(mailValue, out var groupId)
+                || groupId <= 0
+                || row["items"] is not JsonArray items)
+            {
+                return MailTemplateConfig.Empty("mail-reward-config-row-invalid");
+            }
+
+            if (!templateItems.TryGetValue(groupId, out var group))
+            {
+                group = [];
+                templateItems.Add(groupId, group);
+            }
+
+            foreach (var itemNode in items)
+            {
+                if (itemNode is not JsonArray entry || entry.Count < 2
+                    || entry[0] is not JsonValue itemIdValue || !TryIntegral(itemIdValue, out var itemId)
+                    || itemId <= 0
+                    || entry[1] is not JsonValue countValue || !TryReal(countValue, out var itemCount)
+                    || !double.IsFinite(itemCount) || itemCount < 0)
+                {
+                    return MailTemplateConfig.Empty("mail-reward-config-item-invalid");
+                }
+
+                if (itemCount > 0)
+                {
+                    group.Add(new MailRewardItem(itemId, itemCount));
+                }
+            }
+        }
+
+        return new MailTemplateConfig(
+            true,
+            null,
+            count,
+            refunds.Order().ToArray(),
+            new SortedDictionary<long, double>(hours),
+            new SortedDictionary<long, IReadOnlyList<MailRewardItem>>(
+                templateItems.ToDictionary(static pair => pair.Key,
+                    static pair => (IReadOnlyList<MailRewardItem>)pair.Value.ToArray())));
     }
 
     private static double ReadHoursOrZero(JsonObject row)
@@ -89,7 +153,7 @@ public static class MailTemplateConfigReader
         return hours;
     }
 
-    private static bool TryReal(JsonValue value, out double number)
+    internal static bool TryReal(JsonValue value, out double number)
     {
         if (value.TryGetValue<double>(out number))
         {
@@ -102,7 +166,7 @@ public static class MailTemplateConfigReader
         return false;
     }
 
-    private static bool TryIntegral(JsonValue value, out long number)
+    internal static bool TryIntegral(JsonValue value, out long number)
     {
         if (value.TryGetValue<long>(out number)) return true;
         if (value.TryGetValue<int>(out var small)) { number = small; return true; }

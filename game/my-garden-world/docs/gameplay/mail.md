@@ -1,6 +1,6 @@
 # 邮件：玩法要求与限制
 
-> 状态：部分实现（本地字段结构清单、去重、只读排除与可选 c_mail 模板退款检查纯规则；已读 c_mail 的 ID/key/hours 元数据但 hours 尚未用于过期计算，未读 c_rwd 附件、未判临期/经验保护/预算冷却，无任何领取计划、发送、Game/Host 或实机；`LocallyNotExcludedIdentities` 不可当可领取候选）。
+> 状态：部分实现（本地字段结构清单、去重、只读排除、c_mail/c_rwd 模板投影、退款模板筛查、过期时间多级回退与道具 id 2 经验估算线索纯规则；尚无临期阈值/排序、经验保护联合、预算冷却、领取计划、发送、Game/Host 或实机；`LocallyNotExcludedIdentities` 不可当可领取候选，估算不是到账/升级保证）。
 
 > 只读依据：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。主要事实来自 `work/mail-state.mjs`、`work/mail-line.mjs`、`work/automation-settings-defaults.mjs`、`work/automation-settings-normalize.mjs`、`work/automation-settings-readers.mjs`、`work/claim-terminal-ledger.mjs`。旧指南、旧测试和注释中的实测陈述仅作线索。
 

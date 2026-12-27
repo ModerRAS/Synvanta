@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：邮件纯规则开始解析只读 `c_mail` 模板元数据（正模板 ID、有限正 hours、refund key 标记），并在调用方提供配置时按 `tmpId` 二次排除退款模板；缺/坏模板 ID 记 `mail-template-unknown`。**仍未解析 c_rwd 附件、eTime/default hours 过期计算与临期排序，未接经验保护、冷却、持久账或任何发送，`LocallyNotExcludedIdentities` 不是领取候选**。
+> 2026-12-27 本轮新增：邮件只读 c_rwd mail 分组附件投影、本地过期时间解析（服务端 eTime → 已读 rTime+readDelHours → cTime+c_mail.hours）与道具 id 2 经验估算。**过期/估算仅报告线索，尚无临期排序、经验保护联合、冷却、持久账或任何发送，`LocallyNotExcludedIdentities` 不是领取候选**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -191,6 +191,13 @@
 - 新增 `MailTemplateConfigTests` 2 项（严格解析与重复/缺表/坏 ID；带模板时退款、普通、缺模板 ID 与无配置对照）。Rules 项目完整 191 项通过（原 189 + 2），本轮另运行 Game 无新变更、未作为本轮新增结果；没有真实网络/游戏请求。
 - 明确缺口：模板 hours 尚未用于 default 过期计算，eTime 解析、readDelHours 优先级、临期排序、7→8 封预算/冷却、c_rwd 附件经验估算、ExperienceGuard 联合、领计划/回执/持久化/GameHost 均未实现。
 
+## 本轮新增（goal round 24）
+
+- `MailTemplateConfig` 扩展 `TemplateItems`：`MailTemplateConfigReader.Load/Create` 只读 `c_rwd` 中带正 `mail` 分组的 items，忽略无 mail 行；有效正 itemId/count 保留，多行同组按序汇总；非整数/非正 mail、非数组 items、坏条目或负 count 失败关闭（`mail-reward-config-row-invalid` / `mail-reward-config-item-invalid`）。仅投影附件，不判可领。3 项新测试使用合成夹具；17 份历史解码配置只读核验 17/17 可解析（临时探针未入库）。
+- 新增 `MailExpiryResolver.Resolve`：优先有效服务端 eTime（数值秒/毫秒或 ISO 时间），其次 `isRead=true` 时 `rTime + readDelHours*1h`，最后 `cTime + c_mail.hours*1h`；缺证据返回 unknown。显式 eTime 存在但非法返回 `mail-expiry-server-time-invalid`，不回退猜测；溢出失败关闭。无网络、无时区本地化，只输出 UTC 毫秒。
+- 新增 `MailExperienceEstimator.Estimate`：只累加有效正数道具 id 2，先 mail.items（`mail-items`），无正经验再由 c_rwd 模板同组累加（`c_rwd-mail-group`），否则 0/`none`。c_rwd 178 行无 [2,*] 只是旧注释；新实现按当次配置实际值估算，不声称服务端必发经验，不接 ExperienceGuard。
+- 新增 `MailReadHintsTests` 3 项（模板分组严格解析；过期优先级/显式非法时间/未知；内联与模板经验估算）；Rules 完整 194 项通过。Game 未改。仍未实现临期阈值/排序、单轮预算、冷却、经验保护联合、领取计划/回执/持久化/GameHost；全部纯规则/合成夹具。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
@@ -199,4 +206,4 @@
 - 每日任务已有纯规则 + 仅单任务的 Game 适配器 + Host 本地 SQLite 临时库测试（默认禁用）；仍无真实发送/同步/回包错误提取、宝箱开关/动作、普通轮预算/冷却、独立分数估算或每日任务耐久账本；canonical 快照包装、uTime 时区/刷新语义与服务端真实回包仍待验证，四玩法注册不能共宿。
 - 活动奖励仅有为紫打call 的只读扫描/默认禁用纯预检，没有任何持久尝试、发送、回包/到账、Game/Host 或实机；显式 trustedPeriod/attempt state 由调用方给出，纯函数无法保证它们真实可信。
 - 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
-- 邮件目前有本地字段结构清单、只读排除与可选 c_mail 模板退款检查，仍不缺省为可领取：没有 c_rwd 附件估算、eTime/default hours 有效期与临期排序、经验保护、预算冷却、发送/回执/持久账、Game/Host 或实机。
+- 邮件目前有本地字段结构清单、只读排除、c_mail/c_rwd 模板投影、过期时间与经验估算线索，仍不缺省为可领取：没有临期阈值/排序、经验保护联合、预算冷却、发送/回执/持久账、Game/Host 或实机。
