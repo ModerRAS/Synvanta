@@ -37,6 +37,13 @@ dotnet run --project src/Synvanta.Automation.Host -c Release --no-build -- repla
 
 需要 .NET SDK 10.0.301（见 `global.json`）。退出码：0 成功，1 运行失败，2 配置无效，64 命令用法错误。
 
+## 开发分支与提交规则
+
+- `main` 只保留通用引擎、共享测试和通用文档；每个真实游戏脚本使用独立的 `game/<game-id>` 分支，不混放多个游戏。
+- 同一分支上**游戏脚本改动与引擎改动必须拆成不同 commit**：引擎 commit 只含自包含的通用改动和引擎测试，游戏 commit 只含该游戏的脚本/专属测试/文档。
+- 只把自包含的引擎 commit 用 `git cherry-pick -x` 挑选到 `main`；不要把整个游戏分支 merge 进 `main`。现有 FakeAdapter/Simulation 是引擎验收夹具，不属于真实游戏脚本。
+- 完整分类、提交前检查与 cherry-pick 流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
 ## 阶段文档
 
 1. [Phase 0 · 架构设计评审包](docs/phase-0/README.md)
