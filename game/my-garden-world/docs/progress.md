@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水车只读配置与服务端状态基线——严格读取 `c_waterwheel` 的生成秒数/存在上限/每日领取上限与道具7奖励档，另有服务端完整快照的 count/advList 严格读取及仅基于服务端配额与视频标记的只读投影。**不生成/存储桶、不判断本地是否有桶、不选奖励随机数、不发送 skip/recv，仍无真实传输与实机**。
+> 2026-12-27 本轮新增：水车本地水桶懒生成纯规则——显式时区本地日的不可变内存状态，在剩余可领额度与桶存在上限共同容量内按配置30秒节拍懒生成、封顶、满额停表、扩容后重新起表；跨本地日清零本地桶与配额表，时钟回拨保持原状态不重复生成。坏配置/额度/旧状态 fail-closed；无持久化、无对账、无领取/skip/发送许可，仍无实机。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -404,6 +404,14 @@
 - 新增 `WaterwheelQuotaPlanner.Evaluate`：仅在配置 Available 且服务端状态 Known 时返回服务端配额只读：Remaining=max(0,GetMax-count)，有余量才给 NextClaimOrdinalCandidate=count+1，并按规范化 advList 标明候选是否为视频桶；超额只归零剩余。固定 PreflightOnly=true、WritesSupported=false、LocalStoredBucketKnown=false，不是本地有桶证明也不是发送许可。未实现本地桶数/生成时间/每日0点重置/持久化、奖励随机抽取或到账额度、普通/视频桶动作顺序、失败分类/回执、Game/Host/实机。
 - 新增16项纯规则测试（配置合法/双精度整值/坏上下限/坏奖励档/权重溢出/缺失重复元数据/缺表；完整状态/别名一致/缺坏字段/视频序号；配额/耗尽/超额/下一序号视频/未知）。Rules 完整290项、Game 仍63项，共353项通过。
 - 临时系统外探针（不入库、不执行旧 JS）对旧仓库17份解码快照实际调用新 `WaterwheelConfigReader.Load`：17/17 Available，均 createCd=30秒、existMax=8、getMax=60、奖励档3/4/5/6/7各权重2000总权重10000。仅为历史解码数据核对，不代表当前线上或概率/到账已验证。
+
+## 本轮新增（goal round 53）
+
+- 新增 `Rules/GardenWater/WaterwheelBucketGeneration.cs`：`WaterwheelBucketGenerationState(DayKey,StoredBucketCount,NextGenerationAtUnixMs?,LastObservedAtUnixMs)` 为不可变纯内存估算状态；`Plan(previous?, remainingDailyClaimCount, config, nowUnixMs, timeZone)` 显式传可信配额与时间。仅 config Available、剩余在0..BucketGetMax、正整数时钟、合法状态才可推进；容量=min(BucketExistMax,剩余可领)，enabled/写入无授权。
+- 懒生成规则：首次或新显式时区本地日重置 stored=0、从 now+生成间隔起表（容量0则无下时点）；到期按 floor((now-next)/interval)+1 计算应生成，再按容量余量截断；到满额 next=null，后续剩余容量增大且未满则从当前观察重新起表。每次成功观察推进 lastObserved=now；生成数受限制，不创造状态副作用。
+- 安全边界：时钟回拨 now<lastObserved 返回原状态引用、generated=0、ClockRolledBack=true、Changed=false，不裁剪不生成；跨日不继承旧日本地桶。坏 config/remaining/now/state 均 Valid=false,State=null 且无变更。算术 checked，溢出 fail-closed。状态没有 profile/账户绑定、持久化、重载、同步对账或失败冷却字段（失败退避仍独立不可变规则）。
+- 设计差异：相对于只读旧参考的机器本地日，本实现强制注入 TimeZoneInfo（测试UTC+8跨日与UTC仍同日）；按已记录每日重置语义清零本地存储估算，旧实现是否跨日保留本地计数未被本实现继承。此为纯确定性本地计时模型，不证明服务端实际有桶、不抽奖励、不发 `enter/recv/skip`、不与策略/GameHost 接线。
+- 新增6项测试：首次/未到期；到期边界/长间隔按容量截断/重复观察不重复计；封顶/剩余容量扩容/裁剪；显式时区跨日与UTC对照；回拨不改状态；坏配置/额度/时钟/旧状态失败关闭。Rules 完整296项、Game 完整63项，共359项通过。
 
 ## 已知边界
 
