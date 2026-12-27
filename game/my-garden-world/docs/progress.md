@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round104）土地收获候选纯规则接入经验守卫判断：新增 `GardenLandHarvestGuardedSelectionRules.Select(summary?, maxHarvestCount, evaluateGuard?)`，先经1..16显式上限/成熟排序筛选，再逐块调用调用方给的经验决策；仅Verdict精确Allowed继续，第一个Blocked/其它值立即停止不再评估后续地，保留之前已允许候选并记录StoppedAt/GuardReason；null guard/抛异常/返回null整体Accepted=false无候选，坏上限/无效汇总也不评估。3新Rules测试，本轮Rules完整483+Game完整109实际通过=592。仅纯回调合取，不估经验/不取真实证据/不执行收获。
+> 2026-12-27（round105）土地原始JSON入口补强：`GardenLandSyncInputReader.ReadJson(string?)` 先空白→json-empty，JsonDocument.Parse坏语法→json-invalid，再递归拒绝任意深度的重复属性→json-duplicate，最后才物化为JsonNode交既有严格canonical Read；错误均false空Rows不部分输出。2新Rules测试，本轮Rules完整485+Game完整109实际通过=594。仅已解码字符串，不查原始UTF-8/重复字节细节，仍无时间权威/经验或土地动作。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -822,6 +822,14 @@
 - 新增3项Rules测试：上限2/16按排序成熟[2,3,5]且仅检查limit内、无成熟不调guard；第二候选Blocked只保留第一并停止在3，后续5不调用，第一Blocked空，未知Verdict停止；null evaluator返回null/抛异常整体失败空候选，坏上限不调用guard。测试用显式ExperienceGuardDecision对象，非实际经验估算或真实动作。
 - 本轮完整Rules483项通过（480+3），重新构建并实际跑Game109项通过，共592项本轮实际通过。
 - 限制：guard只是调用方提供的每块回调，没有真实账号经验/等级/收益估算、服务器快照或土地evidence接线，也没有完整harvest预算执行、单块失败跳过/重试/错误分类/回执/确认/意图耐久/冷却或Host策略发送。回调返回Allowed不证明真实经验安全；Stopped与候选都不是动作授权，不能视为收获或防重发已上线。
+
+## 本轮新增（goal round 105）
+
+- `GardenLandSyncInputReader` 增 `ReadJson(string? json)`：空白/空格→false garden-land-json-empty；JsonDocument.Parse坏语法/尾随内容等抛JsonException→false json-invalid空Rows；解析成功后递归枚举对象/数组，任意深度重复属性名（Ordinal大小写敏感）→false json-duplicate空Rows；无重复则从document重新物化JsonNode并调用既有Read得到map-unavailable/row-invalid或有效InputRead。不猜值、不清洗、不返回部分。
+- 纯字符串入口补的是已有JsonNode读层不能发现的重复键；仍只处理已经解码的string而非原始UTF8 bytes/字节BOM/重复字节表示差异，不证明原始网络/持久化证据完整性。
+- 新增2项Rules测试：有效canonical JSON与node入口同landId/state3；根/嵌套row/数组对象/两个$usrLandTot重复全部json-duplicate；null/空/空白、坏语法、尾随、注释拒绝为empty/invalid且空Rows，合法JSON但错shape→map-unavailable或row-invalid空Rows。原有3测试仍通过。
+- 本轮完整Rules485项通过（483+2），重新构建并实际跑Game109项通过，共594项本轮实际通过。
+- 限制：仅是土地输入格式硬化，不接触真实账号/网络/同步可信度/服务器时钟，不执行任何收获/浇水/播种/经验/预算/回执/冷却/策略/Host/发送；格式通过/分类 Eligible均不是动作授权。
 
 ## 已知边界
 

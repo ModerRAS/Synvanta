@@ -11,6 +11,35 @@ public sealed record GardenLandInputRead(bool Known, string? Error, IReadOnlyLis
 /// </summary>
 public static class GardenLandSyncInputReader
 {
+    /// <summary>Strict raw JSON entry before materializing JsonNode. Rejects duplicate property names at every depth.</summary>
+    public static GardenLandInputRead ReadJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new(false, "garden-land-json-empty", []);
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            if (HasDuplicateProperties(document.RootElement)) return new(false, "garden-land-json-duplicate", []);
+            return Read(JsonNode.Parse(document.RootElement.GetRawText()));
+        }
+        catch (System.Text.Json.JsonException) { return new(false, "garden-land-json-invalid", []); }
+    }
+
+    private static bool HasDuplicateProperties(System.Text.Json.JsonElement element)
+    {
+        if (element.ValueKind == System.Text.Json.JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject())
+                if (!names.Add(property.Name) || HasDuplicateProperties(property.Value)) return true;
+        }
+        else if (element.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+                if (HasDuplicateProperties(item)) return true;
+        }
+        return false;
+    }
+
     public static GardenLandInputRead Read(JsonNode? sync)
     {
         if (sync is not JsonObject root || root["$usrLandTot"] is not JsonObject total

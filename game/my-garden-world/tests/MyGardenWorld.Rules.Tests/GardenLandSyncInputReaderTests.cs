@@ -6,6 +6,7 @@ namespace MyGardenWorld.Rules.Tests;
 public sealed class GardenLandSyncInputReaderTests
 {
     private static readonly long Now = DateTimeOffset.Parse("2026-12-27T03:30:00Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
+    private static readonly string[] RawJsonErrors = ["garden-land-json-invalid", "garden-land-map-unavailable"];
 
     [Fact]
     public void Canonical_land_map_decodes_numeric_states_times_and_missing_fields_then_summarize_classifies_strictly()
@@ -57,5 +58,32 @@ public sealed class GardenLandSyncInputReaderTests
         var read = GardenLandSyncInputReader.Read(JsonNode.Parse("{\"$usrLandTot\":{\"usrLand\":{\"landMap\":{\"9\":{\"state\":2,\"nextTime\":\"" + exact + "\"}}}}}")); Assert.True(read.Known); Assert.Equal(Now, read.Rows[0].NextTimeUnixMs);
         Assert.Equal([9L], GardenLandStateRules.Summarize(read.Rows, Now).MatureLandIds);
         Assert.Empty(GardenLandStateRules.Summarize(read.Rows, Now - 1).MatureLandIds);
+    }
+
+    [Fact]
+    public void Raw_json_entry_rejects_duplicate_names_at_any_depth_and_accepts_the_same_valid_map_as_node_entry()
+    {
+        const string json = "{\"$usrLandTot\":{\"usrLand\":{\"landMap\":{\"1\":{\"state\":3}}}}}";
+        var raw = GardenLandSyncInputReader.ReadJson(json); Assert.True(raw.Known); Assert.Null(raw.Error); Assert.Equal(3, raw.Rows[0].State);
+        Assert.Equal(GardenLandSyncInputReader.Read(JsonNode.Parse(json)).Rows.Select(static r => r.LandId), raw.Rows.Select(static r => r.LandId));
+        Assert.Equal("garden-land-json-duplicate", GardenLandSyncInputReader.ReadJson("{\"a\":1,\"a\":2}").Error);
+        Assert.Equal("garden-land-json-duplicate", GardenLandSyncInputReader.ReadJson("{\"$usrLandTot\":{\"usrLand\":{\"landMap\":{\"1\":{\"state\":3,\"state\":3}}}}}").Error);
+        Assert.Equal("garden-land-json-duplicate", GardenLandSyncInputReader.ReadJson("{\"x\":[{\"a\":1,\"a\":2}]}").Error);
+        Assert.Equal("garden-land-json-duplicate", GardenLandSyncInputReader.ReadJson("{\"$usrLandTot\":{\"usrLand\":{\"landMap\":{\"1\":{\"state\":3}}}},\"$usrLandTot\":{}}").Error);
+    }
+
+    [Fact]
+    public void Raw_json_bad_syntax_empty_or_wrong_shape_never_produces_partial_rows()
+    {
+        foreach (var blank in new string?[] { null, "", "   " })
+        {
+            var read = GardenLandSyncInputReader.ReadJson(blank); Assert.False(read.Known); Assert.Equal("garden-land-json-empty", read.Error); Assert.Empty(read.Rows);
+        }
+        foreach (var bad in new[] { "{bad", "[1]", "null", "true", "{\"a\":1} trailing", "{/*comment*/}" })
+        {
+            var read = GardenLandSyncInputReader.ReadJson(bad); Assert.False(read.Known); Assert.Empty(read.Rows); Assert.Contains(read.Error, RawJsonErrors);
+        }
+        var wrong = GardenLandSyncInputReader.ReadJson("{\"$usrLandTot\":{\"usrLand\":{\"landMap\":[]}}}"); Assert.False(wrong.Known); Assert.Equal("garden-land-map-unavailable", wrong.Error); Assert.Empty(wrong.Rows);
+        var badRow = GardenLandSyncInputReader.ReadJson("{\"$usrLandTot\":{\"usrLand\":{\"landMap\":{\"1\":{\"state\":\"3\"}}}}}"); Assert.False(badRow.Known); Assert.Equal("garden-land-row-invalid", badRow.Error); Assert.Empty(badRow.Rows);
     }
 }
