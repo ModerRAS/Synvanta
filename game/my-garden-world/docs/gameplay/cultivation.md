@@ -127,3 +127,7 @@
 ### round126 增补
 
 - Game `CultivationCooldownReadOnlyPreflight.EvaluateStart/EvaluateRecv`只读组合显式双链冷却文件与默认关纯资格：Missing两空、Invalid不评估不覆写，以命名链持久值覆盖调用方失败冷却声明；各链独立，到期不自动清、显式权威成功才清。3新Game真实临时FS测试；本轮Game完整131实跑通过，Rules521未改未重跑（上轮通过）总652。读取不持锁非原子，仅本地保存值非真实业务事实；无自动预留/预算/证据分类/Host发送，候选非授权。
+
+### round127 增补
+
+- 纯内存 `CultivationAttemptRules`：链独立状态含本轮/今日次数、pending目标/phase；Reserve消费一次，仅InFlight可结算，Confirmed/BusinessRejected留占额，Unknown残留阻止所有操作；显式RollRound仅无未决终端后清本轮保今日，RollDay仅Idle清日。开种每日3，接取不擅自设每日限。3新Rules测试；本轮重建完整实跑Rules524+Game131=655通过，零警告错误。仅本地状态，无持久/真实时钟翻转/证据/自动资格接线/Host发送，非授权。

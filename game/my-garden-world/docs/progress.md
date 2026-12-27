@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round126）培育冷却只读资格组合 `CultivationCooldownReadOnlyPreflight`：EvaluateStart/Recv按命名链读显式冷却文件（缺失Empty，Invalid不评估/不覆写），以持久链截止覆盖调用方冷却事实后调用既有默认关纯资格；调用方声明不能绕过持久冷却。3新Game真实临时文件测试（默认关/缺失幂等、Start拒不影响Recv、到期不自动清、显式成功清、坏文件不评估）。本轮Game完整131实跑通过（Rules521未改未重跑），共652，零警告错误；只读非授权/发送。
+> 2026-12-27（round127）培育尝试纯内存状态 `CultivationAttemptRules`：每链独立Kind/Idle/Pending/InFlight/Confirmed/BusinessRejected/Unknown，计数State。Reserve消费本轮/今日并置pending，仅InFlight可结算；Confirmed/BusinessRejected清pending留本轮占额，Unknown保值阻一切推进；显式RollRound仅终态后清本轮保留今日，RollDay仅Idle清日。开种硬限每日3，接取不擅自设每日限。3新Rules测试；本轮Rules完整524+Game131实跑=655，零警告错误；无持久/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1026,3 +1026,14 @@
 - 新增3项Game真实临时FS测试：Missing时默认关disabled、伪造未来冷却在启用后忽略为空且仍候选、Recv同理、无目录无.lock；持久Start业务拒按正确截止（999000+1800000=2799000）挡Start即便调用方null，Recv不相关并忽略其伪造0→候选，等于截止到期不阻且文件原值保留，显式成功清Start后两链空且候选；坏语义文件state-invalid Start/Recv不评估且原字节不变、store null不可评估、缺证据仍Evaluated true/Effective空/evidence-missing不建文件。修正截止算术与其它链空值断言。
 - 本轮构建并实际完整跑Game131通过（新3+原128）；Rules521未改动未重跑（上轮实跑，仍为521），当前集合652；0警告0错误。
 - 限制：不持租约读取，可能与协调器更新并发产生单次旧/新快照；只读资格与后续尝试/预算/待处理持久动作仍不原子，无自动预留或请求签发。仅读取本地人工保存的冷却值，不证明真实业务拒绝/权威成功；不验证快照/订单/材料/成熟/时钟的权威来源，无每日开种窗口/每轮跨调用账本、无自动冷却成功应用、证据分类、恢复、GameHost策略或发送。默认关，候选非授权。
+
+## 本轮新增（goal round 127）
+
+- 新增 `Cultivation/CultivationAttemptRules.cs`：`CultivationAttemptPhase Idle/Pending/InFlight/Confirmed/BusinessRejected/Unknown`；`CultivationAttemptOutcome Confirmed/BusinessRejected/Unknown`；`CultivationAttemptState(Kind,AttemptsToday,AttemptsThisRound,PendingFlowerId?,Phase)`、Transition(Accepted,Reason,State)与`Empty(kind)`。仅每条链/账号一个内存态，非跨链共享、非持久、不证回包真实。
+- IsValid：Kind仅Start/Recv；今日/本轮次数非负；本轮0/1且<=今日；Start今日<=3；合法phase；Idle须本轮0且无pending；非Idle须本轮1；Pending/InFlight/Unknown须正pending花ID；Confirmed/BusinessRejected须pending null。拒绝null/非法Kind/计数/phase/pending形状。
+- Reserve：有效且正花ID、Idle（任何终端/未决不能同轮再试）；Start今日>=3→daily-limit；今日int.MaxValue避免溢出→count-overflow；接受消费今日与本轮各1、置目标pending/phase Pending。MarkInFlight仅Pending→InFlight。Settle仅InFlight且合法outcome：Confirmed清pending留Confirmed；BusinessRejected清pending留BusinessRejected；两者保留本轮1/今日计数；Unknown留目标改Unknown；非法outcome拒且state不变。
+- RollRound：仅有效且Idle/Confirmed/BusinessRejected且无pending→清本轮0与pending/phase Idle，保留今日数；Pending/InFlight/Unknown及BusinessRejected以外未决均unresolved-prevents-roll。RollDay：仅有效Idle且无pending→今日0/本轮0/Idle，保留Kind。终端状态须先RollRound。Unknown下Reserve/Mark/Settle/RollRound/RollDay全部拒绝且原态不变（不自动清理或重发）。
+- 接取没有文档明确的每日上限，因此Recv仍计数但仅本轮至多1，不杜撰每日次数；开种按已记录旧常量每日3。没有基于实际时钟/滚动24小时自动判定：RollRound/RollDay是调用方显式声明，不能证明日期/周期真实，不把本地翻转当服务端重置。未实现按花去重/历史确认花列表/300条上限。
+- 新增3项Rules测试：开种三轮模拟每天/轮消费及终态阻止重复→RollRound→第三天后daily-limit→RollDay可重新开种；业务拒留本轮占额且不可RollDay可RollRound，Unknown五项操作全阻并保值；接取连续五周期无杜撰每日限、无效目标/重复Mark/非在途Settle/非法outcome、十类非法状态结构与次数边界。修正测试参数/枚举定义后完整通过。
+- 本轮重建并分别实际完整跑Rules524（521+3）与Game131，共655，0警告0错误。
+- 限制：纯状态非持久/无codec文件Store锁/崩溃恢复；无真实时间源/账号/活动/周期边界，未自动接Start/Recv资格或冷却、无证据分类、无真实回执到账/发奖核验。开种待处理/确认未绑定订单或材料、接取未证明服务观察Ready；未实现Game/Host策略/请求构造/发送。Reserve/Confirmed仅本地，不是真实游戏授权。
