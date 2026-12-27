@@ -33,9 +33,14 @@ public sealed class BenefitBoxClaimTests
         Assert.False(plan.DurableIntentSupported);
 
         Assert.Equal(8, new BenefitBoxClaimPolicy(false).EffectiveMaxActionsPerCycle);
-        Assert.Equal(8, new BenefitBoxClaimPolicy(true, 0).EffectiveMaxActionsPerCycle);
-        Assert.Equal(8, new BenefitBoxClaimPolicy(true, 99).EffectiveMaxActionsPerCycle);
+        Assert.False(new BenefitBoxClaimPolicy(true, 0).IsValidMaxActionsPerCycle);
+        Assert.False(new BenefitBoxClaimPolicy(true, 99).IsValidMaxActionsPerCycle);
+        Assert.Equal(0, new BenefitBoxClaimPolicy(true, 99).EffectiveMaxActionsPerCycle);
         Assert.Equal(2, new BenefitBoxClaimPolicy(true, 2).EffectiveMaxActionsPerCycle);
+        var invalid = BenefitBoxClaimPlanner.Plan(Sync(1), Config(), NowMs, new BenefitBoxClaimPolicy(true, 99));
+        Assert.Equal(BenefitBoxClaimPlanner.PhaseBlocked, invalid.Phase);
+        Assert.Equal(BenefitBoxClaimPlanner.ReasonPolicyInvalid, invalid.Reason);
+        Assert.Empty(invalid.ProposedDraws);
     }
 
     [Fact]
@@ -50,7 +55,7 @@ public sealed class BenefitBoxClaimTests
         Assert.False(two.WritesSupported);
         Assert.False(two.DurableIntentSupported);
 
-        var availableBounded = BenefitBoxClaimPlanner.Plan(Sync(1), Config(), NowMs, new BenefitBoxClaimPolicy(true, 99));
+        var availableBounded = BenefitBoxClaimPlanner.Plan(Sync(1), Config(), NowMs, new BenefitBoxClaimPolicy(true, 8));
         Assert.Equal(8, availableBounded.EffectiveMaxActionsPerCycle);
         Assert.Equal(3, availableBounded.ProposedDraws.Count);
 
@@ -58,6 +63,27 @@ public sealed class BenefitBoxClaimTests
         Assert.Equal(4, full.Status!.AvailableCount);
         Assert.True(full.Status.CappedAtMax);
         Assert.Equal(4, full.ProposedDraws.Count);
+    }
+
+    [Fact]
+    public void Immutable_failure_window_lasts_ten_minutes_clears_only_on_success_and_uses_explicit_now()
+    {
+        var start = BenefitBoxFailureCooldown.Empty.RecordOrdinaryFailure(NowMs);
+        Assert.Equal(NowMs + 600_000L, start.BlockedUntilUnixMs);
+        Assert.True(start.IsBlocked(NowMs + 599_999L));
+        Assert.False(start.IsBlocked(NowMs + 600_000L));
+        Assert.True(start.IsBlocked(NowMs + 1));
+        // Original immutable value and a planner input from it remain unchanged after a later failure.
+        var later = start.RecordOrdinaryFailure(NowMs + 1_000L);
+        Assert.Equal(NowMs + 600_000L, start.BlockedUntilUnixMs);
+        Assert.Equal(NowMs + 601_000L, later.BlockedUntilUnixMs);
+        Assert.Equal(BenefitBoxFailureCooldown.Empty, start.RecordAuthoritativeSuccess());
+        Assert.Equal(start, start.RecordOrdinaryFailure(0));
+
+        var blockedPlan = BenefitBoxClaimPlanner.Plan(Sync(1), Config(), NowMs, new BenefitBoxClaimPolicy(true), start.BlockedUntilUnixMs);
+        Assert.Equal(BenefitBoxClaimPlanner.ReasonSubmittingCooldown, blockedPlan.Reason);
+        var afterWindow = BenefitBoxClaimPlanner.Plan(Sync(1), Config(), NowMs + 600_000L, new BenefitBoxClaimPolicy(true), start.BlockedUntilUnixMs);
+        Assert.Equal(BenefitBoxClaimPlanner.PhaseReady, afterWindow.Phase);
     }
 
     [Fact]

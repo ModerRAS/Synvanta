@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：福利宝箱默认禁用纯快照预检——复用只读积累摘要，按可用数与本轮上限（至多8）给出空参数 `gs.benefitBox.draw` 预检候选列表；调用方传入的未来冷却截止时间会阻断，但该函数不持久化冷却或轮次。**候选不是批量发送指令，必须每次成功刷新后再判断；无 Game/Host、发送或礼包实现**。
+> 2026-12-27 本轮新增并纠正：福利宝箱每轮动作预算必须是显式 1..8，非法值（0/负数/>8）阻断而非回退或夹到 8；新增不可变内存失败冷却记录（普通失败 now+10分钟，成功清空，显式时间判断，不持久化）。**冷却记录不分类异常/停止信号，非耐久状态，不是发送许可；无 Game/Host 或礼包实现**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -242,10 +242,17 @@
 
 ## 本轮新增（goal round 31）
 
-- 新增 `BenefitBoxClaim.cs`：`BenefitBoxClaimPolicy` 默认 Disabled，MaxActionsPerCycle 正数有效并夹到上限8、其余回退8；`Plan(sync, config, now, policy, cooldownUntilUnixMs?)` 禁用先零输出，未知/坏账本阻断，调用方给定未来冷却截止时间>now 阻断 `benefit-box-failure-cooldown`，过去/null 只表示该输入不阻断，不代表无持久冷却。
+- 新增 `BenefitBoxClaim.cs`：`BenefitBoxClaimPolicy` 默认 Disabled；round32 纠正：MaxActionsPerCycle 必须 1..8，否则 `benefit-box-policy-invalid` 阻断（round31 的无效回退/夹取不符合 BB-05 及验收，已替换）。`Plan(sync, config, now, policy, cooldownUntilUnixMs?)` 禁用先零输出，未知/坏账本阻断，调用方给定未来冷却截止时间>now 阻断 `benefit-box-failure-cooldown`，过去/null 只表示该输入不阻断，不代表无持久冷却。
 - 可用箱数>0 且允许时 phase preflight-ready，产生 min(Status.AvailableCount, EffectiveMaxActionsPerCycle) 条 `BenefitBoxPlannedDraw("gs.benefitBox.draw")` 空参数预检候选；无可用 phase idle。固定 PreflightOnly=true/WritesSupported=false/DurableIntentSupported=false；只是串行领取前的候选上限，不是批量授权，不修改同步，不经验保护，不持久冷却/意图/回执。
-- 新增 `BenefitBoxClaimTests` 3 项：默认禁用及 max 归一；按可用数/满箱/上限剪裁；未知状态、活跃冷却、无箱三路零候选与到期输入恢复。Rules 完整 209 项（原206+3），Game 重新构建 47 项，共 256 项通过。
+- 新增 `BenefitBoxClaimTests`（round31 3项，round32 改预算断言并新增1项）：默认禁用及合法上限；按可用数/满箱/上限剪裁；未知状态、活跃冷却、无箱零候选；不可变冷却记录与显式 now。round32 后 Rules 完整 210 项，Game 重新构建 47 项，共 257 项通过。
 - 尚未实现：每接口失败冷却状态的持久记录/重启恢复、成功后逐次刷新与串行派发、经验保护/奖励估值、耐久意图/回执、Game/Host、现代视频礼包与旧免费礼包；无真实网络请求。
+
+## 本轮新增（goal round 32）
+
+- 纠正预算安全缺陷：`BenefitBoxClaimPolicy.MaxActionsPerCycle` 不再对非法值回退8或夹到8；合法范围整数 1..8，`IsValidMaxActionsPerCycle` 和 Effective 明确，动态策略在禁用检查后先验证预算，非法返回 blocked/`benefit-box-policy-invalid` 零候选。测试同步改为断言 0/99 非法、8 为合法最大。
+- 新增不可变 `BenefitBoxFailureCooldown(long? BlockedUntilUnixMs)` 纯内存记录：`RecordOrdinaryFailure(now>0)` 取 now+10分钟（溢出 long.MaxValue）并与已有更晚截止取最大；`RecordAuthoritativeSuccess()` 清空；`IsBlocked(now)` 只在正 now 且截止>now 时为真；非法时钟不生成窗口。保留原记录不变。planner 的 cooldown 输入仍由调用方显式给出，未自动接入。
+- 明确不是完整失败分类器：不区分超时/会话过期/经验保护停止信号，不记录每接口映射/审计/写前失败，不持久化/重载/重启恢复，不把成功冷却清除当作刷新完成；无 Game/Host、发送/回执/经验/礼包实现。
+- 新增/调整 1 项测试使 BenefitBoxClaimTests 共4项；Rules完整210、Game47共257通过。文档中 round31 的无效预算回退描述已注明纠正并替换，避免将旧不安全行为误记为新要求。
 
 ## 已知边界
 

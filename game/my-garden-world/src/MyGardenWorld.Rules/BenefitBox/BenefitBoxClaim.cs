@@ -2,12 +2,11 @@ using System.Text.Json.Nodes;
 
 namespace MyGardenWorld.Rules.BenefitBox;
 
-/// <summary>Default-disabled snapshot policy. Effective max is at least one (invalid -> 8) and never above 8.</summary>
+/// <summary>Default-disabled snapshot policy. Explicit values must be integers 1..8; invalid values reject instead of amplifying the budget.</summary>
 public sealed record BenefitBoxClaimPolicy(bool Enabled, int MaxActionsPerCycle = BenefitBoxClaimPlanner.DefaultMaxActionsPerCycle)
 {
-    public int EffectiveMaxActionsPerCycle =>
-        MaxActionsPerCycle > 0 ? Math.Min(BenefitBoxClaimPlanner.DefaultMaxActionsPerCycle, MaxActionsPerCycle)
-            : BenefitBoxClaimPlanner.DefaultMaxActionsPerCycle;
+    public bool IsValidMaxActionsPerCycle => MaxActionsPerCycle is >= 1 and <= BenefitBoxClaimPlanner.DefaultMaxActionsPerCycle;
+    public int EffectiveMaxActionsPerCycle => IsValidMaxActionsPerCycle ? MaxActionsPerCycle : 0;
 }
 
 public sealed record BenefitBoxPlannedDraw(string Interface)
@@ -38,6 +37,7 @@ public static class BenefitBoxClaimPlanner
     public const string PhaseReady = "preflight-ready";
     public const string ReasonDisabled = "benefit-box-disabled";
     public const string ReasonSubmittingCooldown = "benefit-box-failure-cooldown";
+    public const string ReasonPolicyInvalid = "benefit-box-policy-invalid";
 
     /// <summary>
     /// caller supplies cooldownUntilUnixMs from its own failure handling; this pure function does not persist it.
@@ -53,6 +53,8 @@ public static class BenefitBoxClaimPlanner
         var effectivePolicy = policy ?? new BenefitBoxClaimPolicy(false);
         if (!effectivePolicy.Enabled)
             return Blocked(ReasonDisabled, null, effectivePolicy);
+        if (!effectivePolicy.IsValidMaxActionsPerCycle)
+            return Blocked(ReasonPolicyInvalid, null, effectivePolicy);
         var status = BenefitBoxStatusReader.Read(syncValue, config, nowUnixMs);
         if (!status.LedgerKnown)
             return Blocked(status.Reason ?? "benefit-box-status-unknown", status, effectivePolicy);
