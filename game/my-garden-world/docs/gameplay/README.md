@@ -38,7 +38,7 @@
 | [video-rewards.md](video-rewards.md) | 七个视频/分享激励入口。旧代码是绕过广告的 `gs.usr.share opType:1` 路径，新实现**禁止复用绕过广告的方式**，7 项默认全关；需平台允许的真实凭证流程且经实机验证。同份额度 60 秒最小间隔、未知不重发。 |
 | [share-rewards.md](share-rewards.md) | 升级分享、首次制作花艺品分享、培育成功分享（shareId 7）。三者旧默认 true 都不得继承；新默认关。等级仅可信升级当次且每日最多 3；首次花艺按 artId 终身一次、单轮 1、每日 5；培育只认 status=2 且未领分享，单轮 1、每日 3、失败冷却 30 分钟。 |
 | [activity-rewards.md](activity-rewards.md) | 活动奖励的旧自动化范围只覆盖「为紫打call」`gs.actYzCall.dailyRecv {batchId}`；不做通用活动框架或宫殿活动。同 batchId 同上海自然日至多一次，成功/失败都停，新实现先关并需先落盘意图。仅只读定位/默认禁用纯预检已落地；耐久尝试/发送/Game/实机未做。 |
-| [cyclic-story-and-note.md](cyclic-story-and-note.md) | 轮回故事订单与轮回便签。旧开关默认关；故事每轮最多 3 单且受经验空间收紧，只最高经验时单轮 1；便签严格 3 槽、只信权威 recvMap，不继承推测自然推进；两者每目标至多一次、未知不重发。 |
+| [cyclic-story-and-note.md](cyclic-story-and-note.md) | 轮回故事订单与轮回便签。【当前实现】两模块均有纯规则与本地尝试账本/协调器；故事已有默认关闭候选/准入预检、受保护 Pending→InFlight、只读资格复核、惰性 recvOrderRwd 两字段视图/规范 JSON 严格解析与匹配；便签已有默认关闭候选/准入/预检、显式在途/确认/Unknown解决、绑定证据确认/解决、正确性归档与修补、显式同意覆盖策略、证据旁车协作租约及损坏旁车人工隔离。仍仅本地协作文件，无真实传输/Host接线/权威服务端验证/奖励到账，也未完成故事奖励回执证据或真实引擎接入。 |
 
 ### 2.4 花园经营
 
