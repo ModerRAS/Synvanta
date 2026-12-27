@@ -181,7 +181,7 @@ public static class PearlDailyFreePlanner
         }
     }
 
-    internal static bool TryLocalDay(long unixMilliseconds, TimeZoneInfo timeZone, out DateOnly day)
+    public static bool TryLocalDay(long unixMilliseconds, TimeZoneInfo timeZone, out DateOnly day)
     {
         day = default;
         try

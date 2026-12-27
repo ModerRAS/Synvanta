@@ -97,7 +97,8 @@
 - `MyGardenWorld.Rules/Pearl/PearlDailyFree.cs`：`PearlDailyFreePlanner.Plan(sync, policy, nowUnixMs, timeZone)` 默认禁用；仅读取 `pearlTot.pearl.recvDailyDate`。显式时区换算本地日后，日期缺失/非显式偏移/坏数字/与本地今日同日均阻断；只有有效历史日期且非今日生成唯一 `gs.pearl.recvDailyFree {}` 建议。
 - 说明：旧同步账本没有原始 `canRecvDailyFree` 字段；旧 `summarizePearlStatus` 由账本存在且 `recvDailyDate` 不在本地今日算出该布尔。新实现保持同一派生含义并要求日期可解析；零动作/单动作上限成立，但不持久化尝试、不发请求、不确认到账。
 - `MyGardenWorld.Rules/Pearl/PearlDailyFreeReceipt.cs`：`PearlDailyFreeReceiptVerifier.Verify(baseline, afterSync, timeZone)` 为无状态纯账本日期证据。仅 after `recvDailyDate` 显式有效、严格晚于基线日期、且换算到显式时区后等于基线派发本地日才 `Confirmed`；同日/次日/未推进/坏日期/无效基线均不确认。它不核奖励库存、不持久化、不拉配对 `lazySync`、不触发重试或发请求。
-- 未实现：跨进程重启防重发、写前意图、请求关联与配对 lazySync 拉取、奖励库存核对、冷却/预算配置持久化、Game/Host 与所有其他珍珠线。
+- round28 开始新增 `MyGardenWorld.Game/Pearl/` 最小 recvDailyDate 状态投影、唯一 `mygarden.pearl.dailyfree {}` 目录、策略/注入时钟前置、关联快照 verifier，以及 Host 独立配置/注册/构建工厂。仅编译及既有测试通过，**新适配器/Host 尚无专属测试与 SQLite 闭环证据**。
+- 未实现或未验证：跨进程重启防重发、写前意图、请求关联与配对 lazySync 拉取、奖励库存核对、冷却/预算配置持久化、新适配器/Host 专属测试与默认禁用零派发验证、统一多玩法宿主与所有其他珍珠线。
 
 ## 9 未验证与待确认
 

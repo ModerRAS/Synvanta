@@ -4,10 +4,12 @@ using Microsoft.Extensions.Hosting;
 using MyGardenWorld.Game.Achievements;
 using MyGardenWorld.Game.Collection;
 using MyGardenWorld.Game.DailyTasks;
+using MyGardenWorld.Game.Pearl;
 using MyGardenWorld.Game.SignIn;
 using MyGardenWorld.Rules.Achievements;
 using MyGardenWorld.Rules.Collection;
 using MyGardenWorld.Rules.DailyTasks;
+using MyGardenWorld.Rules.Pearl;
 using MyGardenWorld.Rules.SignIn;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Actions;
@@ -41,6 +43,12 @@ public sealed record CollectionHostConfiguration(
 public sealed record DailyTaskHostConfiguration(
     DailyTaskStaticConfig Config,
     DailyTaskClaimPolicy Policy,
+    TimeZoneInfo TimeZone,
+    IClock Clock);
+
+/// <summary>Pearl daily-free only: explicit disabled-by-default policy, timezone, and injected clock.</summary>
+public sealed record PearlDailyFreeHostConfiguration(
+    PearlDailyFreePolicy Policy,
     TimeZoneInfo TimeZone,
     IClock Clock);
 
@@ -95,6 +103,16 @@ public static class MyGardenWorldHostComposition
             policy ?? DailyTaskClaimPolicy.Disabled,
             timeZone,
             clock);
+    }
+
+    public static PearlDailyFreeHostConfiguration CreatePearlDailyFreeConfiguration(
+        PearlDailyFreePolicy? policy,
+        TimeZoneInfo timeZone,
+        IClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        ArgumentNullException.ThrowIfNull(clock);
+        return new PearlDailyFreeHostConfiguration(policy ?? new PearlDailyFreePolicy(false), timeZone, clock);
     }
 
     public static IServiceCollection AddMyGardenWorldSign(
@@ -171,6 +189,40 @@ public static class MyGardenWorldHostComposition
         services.AddSingleton<IActionVerifier, DailyTaskVerifier>();
         services.AddSingleton<IStrategy, DailyTaskStrategy>();
         return services;
+    }
+
+    public static IServiceCollection AddMyGardenWorldPearlDailyFree(
+        this IServiceCollection services,
+        PearlDailyFreeHostConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton(configuration);
+        services.AddSingleton(configuration.Policy);
+        services.AddSingleton(configuration.TimeZone);
+        services.AddSingleton(configuration.Clock);
+        services.AddSingleton<IGameStateSchema, PearlDailyFreeGameSchema>();
+        services.AddSingleton<IObservationNormalizer, PearlDailyFreeObservationNormalizer>();
+        services.AddSingleton<IActionCatalog, PearlDailyFreeActionCatalog>();
+        services.AddSingleton<IPreconditionEvaluator, PearlDailyFreePreconditionEvaluator>();
+        services.AddSingleton<IActionVerifier, PearlDailyFreeVerifier>();
+        services.AddSingleton<IStrategy, PearlDailyFreeStrategy>();
+        return services;
+    }
+
+    public static IHost BuildPearlDailyFreeHost(
+        string[] args,
+        PearlDailyFreeHostConfiguration configuration,
+        Action<IServiceCollection> registerWorld)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(registerWorld);
+        return HostApplication.BuildWithGame(args, builder =>
+        {
+            registerWorld(builder.Services);
+            builder.Services.AddMyGardenWorldPearlDailyFree(configuration);
+        });
     }
 
     public static IHost BuildSignHost(

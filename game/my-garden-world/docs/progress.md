@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：珍珠每日免费增加无状态纯账本回执核验——after 同步的 recvDailyDate 必须显式有效、晚于基线且落在基线预检的派发本地日才 Confirmed；同 UTC 跨本地日不误认。**仅有日期证据，不核奖励库存/不持久化/不发送/不拉配对同步，无冷却、Game/Host 或实机**。
+> 2026-12-27 本轮新增：珍珠每日免费 Game 适配器与 Host 组合工厂开始落地（最小 recvDailyDate 状态投影、单动作目录、注入时钟/时区策略与前置、关联快照回执核验、默认禁用注册）。**尚未新增专属适配/SQLite 测试、未实机；不能将编译成功表述为该切片已验证**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -220,6 +220,12 @@
 - 回执固定 `RewardEvidenceEvaluated=false`：本轮不读取珍珠配置奖励或背包库存差，不证明到账/经验，不从奖励增量单独确认，不更新账本/尝试/冷却或重试状态。日期以基线派发本地日而非验证时本机日比较，防跨日误判；仍需未来接入请求关联与配对 lazySync 拉取。
 - 新增 `PearlDailyFreeReceiptTests` 3 项：确认路径与字段；同日/次日/未推进不确认；缺账本/坏 after 日期/禁用基线不确认且不抛。Rules 完整 203 项、Game 重新构建 40 项，共 243 项通过。Game/Host 无新接入，无真实请求。
 - 同步珍珠文档 8.1 与 README：只落纯账本日期回执证据，仍无持久防重发、奖励增量、冷却、发送、持久化或实机，其他珍珠写线未开始。
+
+## 本轮新增（goal round 28）
+
+- 开始把珍珠每日免费接入引擎：Game 新增 `PearlDailyFreeContracts`、`PearlDailyFreeGameState`、`PearlDailyFreeGameValues`、`PearlDailyFreeObservationNormalizer`、`PearlDailyFreeActionCatalog`、`PearlDailyFreePreconditionEvaluator`、`PearlDailyFreeStrategy`、`PearlDailyFreeVerifier`。状态只投影 canonical pearlTot.pearl.recvDailyDate；唯一动作 `mygarden.pearl.dailyfree {}`，预期效果含基线日期与派发本地日；策略/前置用 context.Now/injected IClock 与显式时区；verifier 只认同 ActionId 的 Applied/AppliedNoChange 完整状态且日期前进到基线派发本地日。
+- Host 新增 `PearlDailyFreeHostConfiguration`、`CreatePearlDailyFreeConfiguration`、`AddMyGardenWorldPearlDailyFree`、`BuildPearlDailyFreeHost`，默认禁用，注册独立 schema/normalizer/catalog/precondition/verifier/strategy。未新增 hire/place/video/refresh 动作；五切片仍不能共宿。
+- 验证：Game/Host Release build 0 警告；Rules 203、既有 Game 40 项通过（无新增测试）。**新 Game 适配器/Host 无专属测试，未验证 DI 解析、默认禁用零派发、SQLite闭环或跨重启，不能声称该切片已验证或完成**。
 
 ## 已知边界
 
