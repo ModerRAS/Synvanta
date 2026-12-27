@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round78）花升级守卫新增 Synvanta 引擎前置评估适配器 `FlowerUpgradeGuardPreconditionEvaluator`（实现 IPreconditionEvaluator，contract `mygarden.flower-upgrade.guard.preconditions` v1）：参数仅精确一个正 `flowerId`；组合只读严格规则前置条件，并强制调用方提供当前本地日的有效耐久账本与一致的运行计数/冷却证据。非guard模式明确Unsatisfied，缺/坏/过期/不一致状态、错投影、坏白名单或时钟/状态源异常为Unknown，pending阻塞或规则拒绝为Unsatisfied；通过仅 Satisfied 返回，不选择候选/预留/写盘/验证/发送。3新Game测试，完整77项通过；Rules未改沿用445项。
+> 2026-12-27（round79）补花升级引擎动作/验证面：内部 ActionType `mygarden.flower.upgrade`、EffectContract/VerifierPolicy，新增 `FlowerUpgradeGuardActionCatalog`（严格参数与预期效果形状）及 `FlowerUpgradeGuardVerifier`（只读 IActionVerifier）。预期效果记录花/升级前等级/项目成本作形状与绑定校验；验证仅在同动作关联且已处理的整快照中严格读取唯一目标花、MapKnown且无Issues且等级严格升高才 Confirmed；不以金币/精华扣减作成功证据。3新Game测试，完整80项通过；Rules未改沿用445项。仍无策略提案、Host注册、执行器、发送或实机。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -608,6 +608,16 @@
 - 规则报告不可评估、投影/参数/状态/时钟/白名单/状态源失败一律 Unknown 或参数 Unsatisfied；已评估报告找不到请求花为 Unsatisfied CandidateUnavailable；候选通过才 `Satisfied / FlowerUpgradeGuardPreconditionsPass`，失败为 Unsatisfied GuardRejected 并保留候选原因。只读、无副作用；不预留耐久尝试，不提供发送授权。
 - 新增3项合成 Game 测试（真实引擎契约对象与状态投影，无真实网络/文件）：通过+严格参数合同/正ID；状态源异常/空/无效ledger/非guard计数/坏冷却/过期日/不一致计数 fail closed，Pending与InFlight同日阻断；坏投影、坏白名单、零时钟、非guard模式、未知花逐一拒绝。完整 Game 77项通过（74+3），Rules 未改沿用上轮445项，共522项已有通过证据。
 - 限制：Evaluation仅接口适配类，尚未 Host DI 注册；没有 IStrategy、动作/预期效果、命令执行器、IActionVerifier、持久状态源实现接线、Host SQLite 测试或发送器。真实来源/账本一致性由调用方契约承担，本类不能证明传入状态真实。
+
+## 本轮新增（goal round 79）
+
+- Contracts 增内部 `UpgradeAction = mygarden.flower.upgrade`、EffectContract `mygarden.flower-upgrade.guard.effects` v1、VerifierPolicy `mygarden.flower-upgrade.guard.verifier` v1 与 EffectKind `mygarden.flower.upgrade.level-evidence`。这是引擎内部名，不声明实际 `gs.cultivate.upgrade` 路由/传输适配器或请求可执行。
+- 新增 `FlowerUpgradeGuardGameValues`：参数精确合同和唯一正 `flowerId`；ExpectedEffects 精确一个 level-evidence，DomainObject 恰含五个互异正整字段 flowerId/beforeLevel/goldCost/eliteItemId/eliteCost（拒绝重复字段而不抛异常）。Cost 字段来自未来提案的成本投影，不是已发生扣款证据。
+- 新增 `FlowerUpgradeGuardActionCatalog : IActionCatalog`：仅内部UpgradeAction，VerificationTimeout 60秒；参数/预期效果任一错误合同、类型、额外/重复字段、零负均拒绝并给原因；未知动作拒绝。没有注册参数编解码器或协议实现。
+- 新增 `FlowerUpgradeGuardVerifier : IActionVerifier`：DeclareAffectedPaths 仅 SyncPath；IsRelevant 认同ActionId或本schema FullSnapshot或SyncPath AbsoluteSet。Evaluate 先严验动作/参数/效果形状、同花绑定、beforeLevel可表示，再从基线规范状态严格读取花地图：MapKnown/无Issues且目标花恰一条才可用，基线等级必须等于预期；基线不可用/矛盾均 Indeterminate。构造的FlowerUpgradeCostRow仅供纯等级证据规则校验成本形状，不使用余额或扣费来确认。
+- 已验证 Semantics：只有 ActionId 与动作一致、ObservationProcessingStatus Applied/AppliedNoChange 的整快照，且严格地图中目标花等级严格上升，才 Confirmed / ExpectedStateObserved / ProvenByAuthoritativeLink / AuthoritativeSuccess proof携该观察ID；同目标在多花地图中可确认。未关联但当前投影显示更高只 NeedMoreEvidence（截止后 Indeterminate）且 Causality=Unproven；等级不变/回退、隔离观察、未知schema不确认。无其他副作用。
+- 新增3项合成Game测试（真实引擎契约对象/动作/观察/投影，无网络/文件/真实发送），完整Game 80项通过（77+3）；Rules未改沿用上轮445项完整通过记录，共525项已有通过证据。
+- 限制：无 IStrategy/候选枚举、无命令执行器或适配器接线、无 Host DI 注册、无真实协议请求或状态源持久实现。验证只证明引擎提供的已关联规范快照目标等级严格上升；不能证明真实服务器到账、扣款原因、费用/余额正确、实际网络回包或防重发，更未实机。
 
 ## 已知边界
 

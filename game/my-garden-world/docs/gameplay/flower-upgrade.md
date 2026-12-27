@@ -101,6 +101,7 @@
 - round73 新增 FlowerUpgradeGuardLedgerCodec：version1/精确字段集严格JSON编解码，五种pending相位/计数/费用roundtrip，坏JSON/重复缺字段/错version/非整负零/未知相位拒绝。纯字符串，不文件IO/数据库/恢复接线。14测试，Rules445+Game63=508通过。
 - round74 新增 Game层FlowerUpgradeGuardLedgerFileStore：显式路径严格JSON读取Missing/Valid/Invalid、临时文件同目录+File.Move覆盖写入、坏state不触碰文件；真实临时目录3测试跨新store实例读回Pending/InFlight。仅同实例lock无fsync/跨进程锁/自动恢复接线，未接引擎策略/发送。Game66+Rules445=511通过。
 
+- round79 新增内部ActionType mygarden.flower.upgrade、精确参数/预期等级与成本证据合同、IActionCatalog适配器及只读IActionVerifier：仅同ActionId且已处理整快照中严格健康花地图目标等级升高才确认，扣费不作成功证据；多花地图可定位唯一目标。3合成引擎对象测试，Game80+上轮Rules445=525已有证据；无策略/枚举/执行器/传输/Host注册/真实回包/实机，不证明扣款或到账。
 - round78 新增引擎 IPreconditionEvaluator 适配器 FlowerUpgradeGuardPreconditionEvaluator：参数仅正 flowerId，精确 guard 模式、严格配置/白名单、一致规范投影，调用方只读状态源必须给与显式时区今日一致的耐久 ledger 与计数/冷却；Pending/InFlight、规则拒绝或策略关闭为 Unsatisfied，坏状态/时钟/投影/来源为 Unknown。3合成Game测试，Game77+上轮Rules445=522已有证据；仅只读评估，未Host注册/动作/策略/验证/预留/状态源接线/发送。
 - round77 新增 Game 层引擎观察投影：FlowerUpgradeGuardGameContracts/Schema/Mapper/IObservationNormalizer 将完整 JSON sync 对象规范为单字段只读 GameState；拒绝重复键、非对象、错误来源/协议/类型、非规范文本及所有delta，反向可逆。仅引擎接口适配与3合成测试，Game 74+上轮Rules445=518已有通过证据；未Host注册、无策略/前置/验证/动作/发送或游戏字段资格验证。
 - round76 新增可选独占 OS 文件租约：store.TryAcquireExclusiveLease 独占兄弟 .lock（FileShare.None/DeleteOnClose），协调器 Reserve/MarkInFlight/Settle 全程持租约，争用或不可用返回 lock-busy/lock-unavailable 且 State=null 不写账；释放后可预留。2真实临时目录测试覆盖持租约阻断/释放与24个新协调器并发预留恰1 Accepted、其余无部分写入、最终账本一致。Game 71+上轮Rules445=516已有通过证据；只验证本机同进程多句柄争用，未多进程/网络FS实测，无 fsync/自动恢复/引擎DB/先持久后派发/实机。
