@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round169）交花只读文件预检：SpecialOrderHandinAdmissionFilePreflight经Coordinator.Inspect在合作租约只读完整尝试账本，Observed后调用纯Admission组合；Candidate/Rejected/AttemptStateUnavailable分离，坏/空/缺失可读；不Reserve不写不发送。3新Game真实临时目录测试含租约互斥/只读持久Candidate/损坏不修改；本轮完整实跑Rules603+Game175=778零警告错误。
+> 2026-12-28（round170）交花受保护预留：SpecialOrderHandinAttemptCoordinator新增AdmitAndReserve，同一合作账本租约内读→Admission+该账本→成功才Rules.Reserve Pending→持久化与结构读回；拒/无效id不留状态，坏/占用Unavailable，IO失败不Applied。仅存本地待处理意图，不占真实库存、不标记已发、不发送，Pending全局阻断。3新Game真实临时目录测试；本轮完整实跑Rules603+Game178=781零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1442,3 +1442,15 @@
 - 输入门：默认关→disabled，Video Yes→video-guard，PendingBlocks证据true→pending-blocks，库存不足、当前指纹null→admission-fingerprint-invalid（Rejected）、缺货冻结同指纹低库存拒、板49拒；合法原账本PENDING不被这些预检修改。坏store测试：持外租约期间Candidate及默认关输入均Unavailable lock-busy；settled账本设只读后Inspect仍Candidate且文件字节不变、无lock；覆写坏JSON/空文件分别Unavailable schema-invalid/json-empty且占位原样不修复。
 - 本轮分别重跑实际完整Rules603（无规则改动）和Game175（172+3，重建），总计778，0警告0错误。
 - 限制：只读纯本地文件预检，仍由调用方提供真实资格/冻结/库存/预算事实；无网络/同步读取/时钟/库存预留、无操作与读取之间的原子保护、无自动Reserve/持久意图调用串联、无回执/结果证据/reconcile/恢复/未核实重试；未接GameHost/Cli/真实传输，不实现视频奖励/分享/SDK。Candidate仍需后续显式Reserve并对接真实合规发送，当前不是实机授权。
+
+## 本轮新增（goal round 170）
+
+- 在已有 `Game/SpecialOrders/SpecialOrderHandinAttemptCoordinator.cs` 增加`AdmitAndReserve(attemptId,policy,evidence,freeze,currentFingerprint,observedMissingInventory,boardFacts)`并抽取已有写后校验为Persist helper（原Reserve/Mark/Settle/Resolve行为与测试保持）。方法不另建文件，不是新发送器。
+- 同一`TryAcquireExclusiveLease`合作租约内：读取账本（Missing→Empty、Invalid→Unavailable原因/null）→用本次真实读回ledger调用`SpecialOrderHandinAdmissionRules.Evaluate`；若拒则Rejected+纯Admission原因+当前ledger且不写→通过后以`evidence.Kind`和有效`currentFingerprint`调用`SpecialOrderHandinAttemptRules.Reserve`；id非法/未知等Reserve拒绝也Rejected原ledger不写→Reserve仅生成pending，调用已有Persist：合法后_store.Write(next)→再_store.Read结构Equals才Applied，反之IO失败PersistenceFailed/null或未核实Unverified/null。
+- 将上次只读预检与预留之间竞态缩小到同一文件合作租约内串行：AdmitAndReserve不先返回scoped Candidate再另起租约；但资格证据/库存/冻结/预算均为外部调用方内存事实，不是实时权威读取；租约仅合作且Read/Write API仍可绕过，不保证外部并发或强制锁，跨文件/跨服务非原子。
+- Applied仅说明本地已合法持久化出一条Pending意图（reason仍是Rules reserved-in-memory），不标记InFlight、不调用任何发送、不占真实花材、不确认到账。Pending按既有规则全阻任何新Reserve；无实际调度器和Dispatcher时它是供未来受控发送前使用的占位，必须显式推进/对账，不能误当已发送。
+- 新增3项Game真实临时目录测试：全新路径green预留→Applied+Pending id7，重新实例Inspect读回相同ledger仍Pending；再Reserve同id7/同key→Rejected order-already-recorded，另一Kind+新指纹→Rejected unresolved-blocks且文件保持原样，未自动MarkInFlight，无tmp/lock。
+- 无效/失败：默认关/视频Yes/null当前指纹/板49/冻结库存不足均Rejected原理由；attemptId0虽输入green亦Rejected id-invalid且不写数据文件。首个意图显式InFlight→BusinessRejected后，同Kind+指纹新id8仍order-already-recorded，只有其它指纹npc9的新id8可Applied产生两条有序记录（第一终态、第二Pending）并被新实例读回；无tmp/lock。
+- 可用性/IO：已持久Empty账本被外部租约占用时AdmitAndReserve→Unavailable lock-busy/null，释放后仍Empty；覆盖为坏JSON schema→Unavailable schema-invalid/null、文件原文不变；合法Empty文件设只读后green预留真实写失败→PersistenceFailed persist-failed/null且Inspect仍Empty无Pending无tmp/lock，恢复可写后同id11预留成功为Pending。
+- 本轮重建并实际完整跑Rules603（无规则改动、重跑）与Game178（175+3），总计781，0警告0错误。PersistenceUnverified分支沿用既有实现，仍未确定性故障注入实测。
+- 限制：仅本地单文件合作预留状态，无强锁/真正的全局原子、无耐久服务端幂等键/回执证据/真实库存与缺货源、无到期回收/自动推进/自动重试/Unknown对账或掉电恢复实测；未接GameHost/真实传输/CLI/调度。不实现视频奖励/广告/分享/SDK，受保护通过/Applied/Pending均不是实机授权、请求成功或到账。

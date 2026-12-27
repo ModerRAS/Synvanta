@@ -42,6 +42,32 @@ public sealed class SpecialOrderHandinAttemptCoordinator
     public SpecialOrderHandinAttemptCoordinatorResult Reserve(long attemptId, SpecialOrderKind kind, SpecialOrderFingerprint fingerprint) =>
         Execute(state => SpecialOrderHandinAttemptRules.Reserve(state, attemptId, kind, fingerprint));
 
+    /// <summary>
+    /// Under one cooperative ledger lease re-reads state, applies admission against that exact ledger and, only
+    /// if eligible, reserves a new Pending attempt and persists it with structural readback. Still local intent:
+    /// no stock is reserved, nothing is sent and Pending globally blocks further attempts until explicit progress.
+    /// </summary>
+    public SpecialOrderHandinAttemptCoordinatorResult AdmitAndReserve(
+        long attemptId,
+        SpecialOrderSubmissionPolicy? policy,
+        SpecialOrderSubmissionEvidence? evidence,
+        SpecialOrderStockFreeze? freeze,
+        SpecialOrderFingerprint? currentFingerprint,
+        long? observedMissingInventory,
+        SpecialOrderSharedBoardFacts? boardFacts)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "special-handin-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var admission = SpecialOrderHandinAdmissionRules.Evaluate(policy, evidence, freeze, currentFingerprint, observedMissingInventory, boardFacts, current);
+        if (!admission.Eligible) return new(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, admission.Reason, current);
+        var change = SpecialOrderHandinAttemptRules.Reserve(current, attemptId, evidence!.Kind, currentFingerprint);
+        if (!change.Accepted) return new(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
     public SpecialOrderHandinAttemptCoordinatorResult MarkInFlight(long attemptId) =>
         Execute(state => SpecialOrderHandinAttemptRules.MarkInFlight(state, attemptId));
 
@@ -61,6 +87,11 @@ public sealed class SpecialOrderHandinAttemptCoordinator
         var current = read.Ledger;
         var change = transition(current);
         if (!change.Accepted) return new(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
+    private SpecialOrderHandinAttemptCoordinatorResult Persist(SpecialOrderHandinAttemptLedger current, SpecialOrderHandinAttemptTransition change)
+    {
         var next = change.State;
         if (next.Equals(current)) return new(SpecialOrderHandinAttemptCoordinatorStatus.Applied, change.Reason, current);
         try { _store.Write(next); }

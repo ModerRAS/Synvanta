@@ -179,3 +179,8 @@
 
 - 新增 `SpecialOrderHandinAdmissionFilePreflight` 只读文件预检：经协调器合作租约读取真实尝试账本，Observed才调用纯Admission；不可读/占用/损坏返回AttemptStateUnavailable，其余Candidate/Rejected保留原因和读回快照。
 - 不Reserve、不写账本、不推进阶段、不发送；候选仅快照，与后续显式预留之间存在竞态窗口。3新Game真实临时目录测试；本轮完整实跑Rules603+Game175=778，零警告错误。仍无网络/同步/真实证据/回执/库存预留/Host/自动串联或视频路径，不是动作授权。
+
+## 当前实现进度（round170）
+
+- `SpecialOrderHandinAttemptCoordinator`新增`AdmitAndReserve`：同一合作账本租约内读取→Admission用该账本评估→仅合格且有效AttemptId才Reserve为Pending→持久化和结构读回确认。拒绝不改账本；不可用/写入失败/未核实不冒充成功。
+- 3新Game真实临时目录测试；本轮完整实跑Rules603+Game178=781，零警告错误。仅本地Pending意图，不实扣库存、不标记已发送、不调用网络；Pending全阻新预留。无强制锁/跨文件事务、真实权威证据/回执/自动推进或恢复，未接Host/发送，非实机授权。
