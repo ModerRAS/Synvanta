@@ -2,6 +2,7 @@ namespace MyGardenWorld.Rules.FlowerUpgrade;
 
 public enum FlowerUpgradeSpendingPrecheckStatus
 {
+    WhitelistDenied = 6,
     NotPriced = 1,
     BalanceUnknown = 2,
     NominalAffordabilityFailed = 3,
@@ -39,7 +40,8 @@ public static class FlowerUpgradeSpendingPrecheck
         int upgradesToday,
         long goldSpentToday,
         FlowerUpgradeRejectionCooldown? cooldown = null,
-        long nowUnixMs = 0)
+        long nowUnixMs = 0,
+        FlowerUpgradeGuardWhitelist? whitelist = null)
     {
         if (costs is null || !costs.CostsProjectable) return Unavailable(costs?.Error ?? "flower-upgrade-cost-projection-unavailable");
         if (affordability is null || !affordability.Evaluated) return Unavailable(affordability?.Error ?? "flower-upgrade-affordability-unavailable");
@@ -47,6 +49,12 @@ public static class FlowerUpgradeSpendingPrecheck
         if (FlowerUpgradeSpendingGate.ParseMode(rawMode) != FlowerUpgradeMode.Guard) return Unavailable("flower-upgrade-guard-disabled");
         if (!settings.IsValid) return Unavailable("flower-upgrade-settings-invalid");
         if (upgradesThisRun < 0 || upgradesToday < 0 || goldSpentToday < 0) return Unavailable("flower-upgrade-input-invalid");
+        if (whitelist is null || !whitelist.IsValid) return Unavailable("flower-upgrade-whitelist-invalid");
+        var mapIssues = affordability.MapIssues.ToArray();
+        if (whitelist.FlowerIds.Count == 0)
+            return new(true, null, affordability.Candidates.Select(candidate => new FlowerUpgradeSpendingPrecheckCandidate(
+                candidate.FlowerId, candidate.CurrentLevel, candidate.Status, FlowerUpgradeSpendingPrecheckStatus.WhitelistDenied,
+                "flower-upgrade-whitelist-empty", null)).ToArray(), mapIssues);
         var costsByKey = new Dictionary<(long, long), FlowerUpgradeCostRow>();
         foreach (var candidate in costs.Candidates)
             if (candidate.Status == FlowerUpgradeCostStatus.UpgradableCostResolved && candidate.Cost is not null)
@@ -54,6 +62,11 @@ public static class FlowerUpgradeSpendingPrecheck
         var results = new List<FlowerUpgradeSpendingPrecheckCandidate>(affordability.Candidates.Count);
         foreach (var candidate in affordability.Candidates)
         {
+            if (!whitelist.Contains(candidate.FlowerId))
+            {
+                results.Add(new(candidate.FlowerId, candidate.CurrentLevel, candidate.Status, FlowerUpgradeSpendingPrecheckStatus.WhitelistDenied, "flower-upgrade-whitelist-miss", null));
+                continue;
+            }
             if (candidate.Status == FlowerUpgradeAffordabilityStatus.NotPriced)
             {
                 results.Add(new(candidate.FlowerId, candidate.CurrentLevel, candidate.Status, FlowerUpgradeSpendingPrecheckStatus.NotPriced, candidate.Reason, null));
@@ -82,7 +95,7 @@ public static class FlowerUpgradeSpendingPrecheck
                 decision.Allowed ? FlowerUpgradeSpendingPrecheckStatus.SpendingPreconditionsPassOnly : FlowerUpgradeSpendingPrecheckStatus.SpendingGateDenied,
                 decision.Reason, decision));
         }
-        return new(true, null, results.AsReadOnly(), affordability.MapIssues.ToArray());
+        return new(true, null, results.AsReadOnly(), mapIssues);
     }
 
     private static FlowerUpgradeSpendingPrecheckReport Unavailable(string error) =>

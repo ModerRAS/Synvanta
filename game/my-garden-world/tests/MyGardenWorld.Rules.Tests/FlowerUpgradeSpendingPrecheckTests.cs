@@ -24,16 +24,18 @@ public sealed class FlowerUpgradeSpendingPrecheckTests
         return (costs, FlowerUpgradeAffordabilityProjector.Project(sync, costs));
     }
     private static FlowerUpgradeSpendingPrecheckReport Gate(long gold = 10080, long elite = 11, int run = 0, int today = 0, long spent = 0,
-        FlowerUpgradeRejectionCooldown? cooldown = null, long now = 0, string? rawMode = "guard", FlowerUpgradeGuardSettings? settings = null, bool includeGold = true)
+        FlowerUpgradeRejectionCooldown? cooldown = null, long now = 0, string? rawMode = "guard", FlowerUpgradeGuardSettings? settings = null,
+        bool includeGold = true, string? whitelistRaw = "23001")
     {
         var (costs, affordability) = Reports(gold, elite, includeGold);
-        return FlowerUpgradeSpendingPrecheck.Evaluate(costs, affordability, rawMode, settings, run, today, spent, cooldown, now);
+        return FlowerUpgradeSpendingPrecheck.Evaluate(costs, affordability, rawMode, settings, run, today, spent, cooldown, now,
+            FlowerUpgradeGuardWhitelistParser.Parse(whitelistRaw));
     }
 
     [Fact]
     public void Exact_default_reserve_boundaries_pass_only_spending_preconditions_and_do_not_authorize_writes()
     {
-        var report = Gate();
+        var report = Gate(whitelistRaw: "23001,23002");
         Assert.True(report.Evaluated); Assert.Null(report.Error); Assert.Equal(2, report.Candidates.Count);
         var pass = report.Candidates[0];
         Assert.Equal(FlowerUpgradeAffordabilityStatus.AffordableOnly, pass.Affordability);
@@ -62,6 +64,52 @@ public sealed class FlowerUpgradeSpendingPrecheckTests
         Assert.Equal(FlowerUpgradeSpendingPrecheckStatus.SpendingPreconditionsPassOnly, custom.Candidates[0].Status);
         var customSpending = custom.Candidates[0].Spending!;
         Assert.Equal(0, customSpending.ProjectedGold); Assert.Equal(0, customSpending.ProjectedEssence); Assert.Equal(100, customSpending.DailyGoldAfter);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Blank_whitelist_is_valid_empty_allowlist_and_denies_all_without_spending_gate(string? raw)
+    {
+        var parsed = FlowerUpgradeGuardWhitelistParser.Parse(raw);
+        Assert.True(parsed.IsValid); Assert.Empty(parsed.FlowerIds); Assert.Null(parsed.Error); Assert.False(parsed.Contains(23001));
+        var report = Gate(whitelistRaw: raw);
+        Assert.True(report.Evaluated); Assert.All(report.Candidates, static c => { Assert.Equal(FlowerUpgradeSpendingPrecheckStatus.WhitelistDenied, c.Status); Assert.Equal("flower-upgrade-whitelist-empty", c.Reason); Assert.Null(c.Spending); });
+        Assert.Equal(2, report.Candidates.Count);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("001")]
+    [InlineData("*")]
+    [InlineData("all")]
+    [InlineData("-1")]
+    [InlineData("+1")]
+    [InlineData("1.0")]
+    [InlineData("23001,")]
+    [InlineData("23001,,23002")]
+    [InlineData("23001 23002")]
+    [InlineData("9223372036854775808")]
+    public void Invalid_or_wildcard_tokens_are_rejected_and_never_open_guard(string raw)
+    {
+        var parsed = FlowerUpgradeGuardWhitelistParser.Parse(raw);
+        Assert.False(parsed.IsValid); Assert.Empty(parsed.FlowerIds); Assert.Equal("flower-upgrade-whitelist-invalid", parsed.Error); Assert.False(parsed.Contains(23001));
+        var report = Gate(whitelistRaw: raw);
+        Assert.False(report.Evaluated); Assert.Equal("flower-upgrade-whitelist-invalid", report.Error); Assert.Empty(report.Candidates);
+    }
+
+    [Fact]
+    public void Whitelist_accepts_trimmed_positive_ids_deduplicates_in_order_and_matches_exact_members_only()
+    {
+        var parsed = FlowerUpgradeGuardWhitelistParser.Parse(" 23002, 23001,23002 ");
+        Assert.True(parsed.IsValid); Assert.Equal([23002L, 23001L], parsed.FlowerIds); Assert.True(parsed.Contains(23001)); Assert.False(parsed.Contains(23003));
+        Assert.True(FlowerUpgradeGuardWhitelistParser.Parse(long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture)).IsValid);
+        var report = Gate(gold: 1_000_000, elite: 100, whitelistRaw: "999");
+        Assert.True(report.Evaluated); Assert.All(report.Candidates, static c => { Assert.Equal(FlowerUpgradeSpendingPrecheckStatus.WhitelistDenied, c.Status); Assert.Equal("flower-upgrade-whitelist-miss", c.Reason); Assert.Null(c.Spending); });
+        var whitelistedSecond = Gate(gold: 1_000_000, elite: 100, whitelistRaw: "23002");
+        Assert.Equal(FlowerUpgradeSpendingPrecheckStatus.WhitelistDenied, whitelistedSecond.Candidates[0].Status); Assert.Equal("flower-upgrade-whitelist-miss", whitelistedSecond.Candidates[0].Reason);
+        Assert.Equal(FlowerUpgradeSpendingPrecheckStatus.NotPriced, whitelistedSecond.Candidates[1].Status); Assert.Equal("flower-upgrade-cost-missing-for-level", whitelistedSecond.Candidates[1].Reason);
     }
 
     [Fact]

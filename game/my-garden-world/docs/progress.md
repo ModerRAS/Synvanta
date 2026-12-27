@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级名义可负担与部分SpendingGate只读组合——仅精确 guard 模式、有效设置、非负计数及名义可负担候选才调用既有保留金币/精华/轮日次数/日金币上限/可选拒绝冷却检查；通过只标 SpendingPreconditionsPassOnly，仍缺白名单/可下种/增产/回本/耐久账/在途锁，不修改计数/冷却、不发送。
+> 2026-12-27 本轮新增：花升级显式白名单守卫——逗号分隔正十进制ID，空/null为合法空白名单（全拒），`*`/0/前导0/符号小数/空token/溢出等非法整组拒绝；预检现强制有效非空白名单且候选花ID命中才进入名义/spending检查，缺白名单对象、非法配置、空或未命中均不给通过。仍纯守卫前置，无下种/增产/回本/账本/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -489,6 +489,14 @@
 - 候选映射：NotPriced与BalanceUnknown/NominalAffordabilityFailed保持各自原因，不调用SpendingGate、不混作可消费；AffordableOnly才从成本投影按(FlowerId,CurrentLevel)取精确Cost并传金币/精华余额到既有 EvaluateWithCooldown（含默认金币>=10000、精华>=10保留、轮/日次数、日金币上限溢出/拒绝冷却）。若两个上游报告矛盾缺少Cost/余额则拒绝 `cost-or-balance-reconciliation-failed`，不通过。
 - SpendingGate拒绝保持原稳定原因（如 gold-reserve/essence-reserve/per-run-limit/per-day-limit/daily-gold-limit/rejection-cooldown）；允许仅 `SpendingPreconditionsPassOnly` 携ProjectedGold/ProjectedEssence/DailyGoldAfter。仍不检查白名单、可下种、库存增产、双口径回本、完整联合守卫、真实账本、耐久意图/在途锁；通过不写账/不冷却/不发送、不构成实机许可。
 - 新增3项测试：默认保留边界恰好通过仅preconditions-pass且缺费用候选仍NotPriced；金币/精华低1、轮/日计数、日金币超1/相等边界、冷却中/过期、自定义门槛放行；全部关闭模式变体/非法设置/负计数/名义不足/余额未知/缺可负担报告均不通过。Rules完整365项、Game完整63项（仅兼容重跑）共428项通过。
+
+## 本轮新增（goal round 64）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeGuardWhitelist.cs`：`FlowerUpgradeGuardWhitelistParser.Parse(string? raw)` 只解析显式原始字符串（不读环境变量）；null/空白为合法空列表（后续全拒）；按逗号split后trim token，只接受ASCII数字且首字符1..9、正long、无符号/小数点/星号/字母，空token（尾逗号/连续逗号）非法。重复ID去重并保留首次顺序，不排序不猜测范围；任何坏token整组IsValid=false/空ID/错误whitelist-invalid，合法空白名单IsValid=true/空ID。
+- 严格Long范围而非旧JS安全整数限制，正long.Max合法。`Contains`仅IsValid且精确包含。没有通配符支持；`*`非法全拒。未读取任何进程环境，调用方须显式提供。
+- 既有 `FlowerUpgradeSpendingPrecheck.Evaluate` 末尾追加可选 `FlowerUpgradeGuardWhitelist? whitelist=null`，但null/非法对象视为 `flower-upgrade-whitelist-invalid` 整报告不可用（不是开放）。顺序仍先验投影、精确guard模式、设置、非负计数，再验白名单；已有调用未显式传白名单现在fail-closed，需由Parser.Parse得到。
+- 合法空白名单：报告Evaluated=true但全部候选 `WhitelistDenied`/`whitelist-empty`，不调用SpendingGate。合法非空：先按候选FlowerId精确匹配，未命中一律 `WhitelistDenied`/`whitelist-miss`（包括本来NotPriced/BalanceUnknown者也不得通过）；命中后才走既有NotPriced/BalanceUnknown/名义不足/SpendingGate拒绝或仅PreconditionsPassOnly。仍固定PreflightOnly=true/WritesSupported=false，不改账/冷却、不发送。
+- 测试：新增3项Theory(空白变体) + 1项非法token Theory（11样本）+1项合法trim/dedupe/精确成员与候选miss集成；既有预检测试全部改为显式白名单。Rules完整380项、Game完整63项（仅兼容重跑）共443项通过。仍不检查可下种/单步增产/回本、白名单外的其他完整守卫/持久账/在途锁，无GameHost/实机。
 
 ## 已知边界
 
