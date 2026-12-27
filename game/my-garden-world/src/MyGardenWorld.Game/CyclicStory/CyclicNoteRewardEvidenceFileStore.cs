@@ -1,0 +1,100 @@
+using System.Text;
+using MyGardenWorld.Rules.CyclicStory;
+
+namespace MyGardenWorld.Game.CyclicStory;
+
+public enum CyclicNoteRewardEvidenceFileStatus { Missing = 0, Valid = 1, Invalid = 2 }
+
+public sealed record CyclicNoteRewardEvidenceFileRead(
+    CyclicNoteRewardEvidenceFileStatus Status,
+    CyclicNoteRewardClaimEvidence? Evidence,
+    string? Error);
+
+/// <summary>
+/// Explicit-path sidecar storage for an explicit normalized claim-evidence bundle. It does not decide an outcome,
+/// validate truth, modify attempt ledgers, coordinate writes or acquire leases automatically. The sidecar is not
+/// atomically committed with a ledger and is not an authoritative receipt. Optional leases are cooperative only.
+/// </summary>
+public sealed class CyclicNoteRewardEvidenceFileStore
+{
+    private readonly string _path;
+    private readonly object _gate = new();
+
+    public CyclicNoteRewardEvidenceFileStore(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit cyclic-note evidence path is required.", nameof(path));
+        _path = Path.GetFullPath(path);
+    }
+
+    public string FullPath => _path;
+
+    public CyclicNoteRewardEvidenceFileRead Read()
+    {
+        lock (_gate)
+        {
+            if (Directory.Exists(_path)) return new(CyclicNoteRewardEvidenceFileStatus.Invalid, null, "cyclic-note-evidence-file-read-failed");
+            if (!File.Exists(_path)) return new(CyclicNoteRewardEvidenceFileStatus.Missing, null, null);
+            try
+            {
+                var text = File.ReadAllText(_path, Encoding.UTF8);
+                return CyclicNoteRewardClaimEvidenceCodec.TryDeserialize(text, out var evidence, out var error)
+                    ? new(CyclicNoteRewardEvidenceFileStatus.Valid, evidence, null)
+                    : new(CyclicNoteRewardEvidenceFileStatus.Invalid, null, error ?? "cyclic-note-evidence-file-invalid");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return new(CyclicNoteRewardEvidenceFileStatus.Invalid, null, "cyclic-note-evidence-file-read-failed"); }
+        }
+    }
+
+    public void Write(CyclicNoteRewardClaimEvidence evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        var json = CyclicNoteRewardClaimEvidenceCodec.Serialize(evidence);
+        lock (_gate)
+        {
+            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cyclic-note evidence path has no parent directory.");
+            Directory.CreateDirectory(directory);
+            var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, _path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    public CyclicNoteRewardEvidenceFileLease? TryAcquireExclusiveLease(out string? error)
+    {
+        lock (_gate)
+        {
+            FileStream? stream = null;
+            try
+            {
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cyclic-note evidence path has no parent directory.");
+                Directory.CreateDirectory(directory);
+                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                error = null; return new CyclicNoteRewardEvidenceFileLease(stream);
+            }
+            catch (IOException) { stream?.Dispose(); error = "cyclic-note-evidence-file-lock-busy"; return null; }
+            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "cyclic-note-evidence-file-lock-unavailable"; return null; }
+        }
+    }
+}
+
+/// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
+public sealed class CyclicNoteRewardEvidenceFileLease : IDisposable
+{
+    private FileStream? _stream;
+    internal CyclicNoteRewardEvidenceFileLease(FileStream stream) => _stream = stream;
+    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+}

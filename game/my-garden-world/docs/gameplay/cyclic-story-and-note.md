@@ -250,3 +250,8 @@
 
 - 新增`CyclicNoteRewardClaimEvidence`及`CyclicNoteRewardClaimEvidenceCodec`：前者是(AttemptId,Key,Before,After,独立证据声明,排他归因声明)不可变本地规范化证据包；后者v1 canonical JSON无损编码九键（含嵌套前后快照）。只校验结构、键正、批次绑定、恰三合法槽等，不要求可信标志为true、不验证来源/独立/归因、不决定确认；无效输入返回空结果并区分json/schema/version/state原因。
 - 3新Rules测试覆盖特殊字符周期与false/true声明/不受信事实往返、所有主要坏结构与版本/事实/重复槽拒绝、反射仅两Codec方法。最终Release重建完整实跑Rules662+Game229=891，零警告错误。尚无证据FileStore/租约/协调器审计接线或原始服务端采集；保存成功不是可信证据、到账、重试许可或权限。
+
+## 当前实现进度（round201）
+
+- 新增`CyclicNoteRewardEvidenceFileStore`：显式路径规范化证据旁车单文件；Read/Missing/Valid/Invalid，坏文件不修；Write经Codec结构验证、无BOM UTF8写临时文件WriteThrough/Flush/覆盖Move/清tmp，失败保留旧包且无锁自动取得。可选`.lock`合作租约非等待不强制，与尝试账本锁分开，不构成跨文件事务。只存结构证据，不验证真实性、不改账本、不决定确认/授权。
+- 3新Game真实临时目录测试覆盖无BOM规范往返与新实例回读、无效输入/坏文件/版本/目录目标拒且不修原文、真实外租约占/释放及ReadOnly失败保旧包恢复后成功。最终完整实跑Rules662+Game232=894，零警告错误。仍无Coordinator审计接线/历史/与账本原子提交，编码或保存成功不等于可信证据/到账/重试许可。

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round200）轮回便签证据包规范编码：新增不可变`CyclicNoteRewardClaimEvidence`及严格v1规范JSON Codec，保存本地规范化前后快照、尝试键关联与两个调用方声明；只做结构/枚举/批次绑定与无损往返，不验证真实性不决定确认。3新Rules测试；最终Release重建完整Rules662+Game229=891零警告。尚无证据FileStore/协调器自动审计接线或原始服务端采集，仍仅本地候选证据，不是到账或授权。
+> 2026-12-28（round201）轮回便签规范化证据旁车文件存储：新增显式路径CyclicNoteRewardEvidenceFileStore，Read按Codec区分Missing/Valid/Invalid且坏文件不修；Write仅接受结构有效证据，无BOM UTF8临时WriteThrough/FlushToDisk/Move覆盖并清tmp，失败保留旧包；可选非等待合作.lock不自动获取。3新Game真实临时目录测试；最终完整Rules662+Game232=894零警告。仅单文件本地证据存储，不与账本原子提交/不验证真实性/不决定确认，不是授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1780,3 +1780,13 @@
 - 新`CyclicNoteRewardClaimEvidenceCodecTests`3项（Rules659→662）：①含引号、换行和中文的周期字符串及前后受信/不受信事实经Serialize→TryDeserialize→重Serialize字节相同，AttemptId/Key/flags/各槽事实及false权限、可信标记精确保留；独立证据false/排他true也可编码，不把false解释为业务拒绝。②null/零id/坏Key/错Before批次/单槽等结构非法序列化抛ArgumentException；null/空白/无效JSON/根null/数值冒充/布尔string/重复键/额外槽字段/小数Phase/taskId string等全部失败并null/error精确。③version2拒unsupported；AttemptId0、根BatchId100与快照绑定不符、非法Fact99、重复任务ID等拒；反射限Serialize/TryDeserialize两公开声明静态方法，无Verify/Confirm/Send/Save成员。
 - 本轮Release重建Rules完整662（659+3）全过；重建Game完整229（无新Game测试或生产改动，依赖仅引用新Rule类型）全过，共891项，零警告零错误。测试草稿修正了JSON转义书写假设（改为读取解析后的periodKey等值）以及根batch替换只改根键；最终通过。
 - 限制：仅纯Rules规范化本地证据包及Codec，无对应FileStore/租约/协调器自动写入或读取连线，不自动决定确认/拒绝，不进真实审计日志。前后快照由调用方提供且flags仍只是声明；编码成功/结构合法不代表独立、可信、归因正确、服务期真实或奖励到账。无原始协议响应解析/服务端时间戳/请求关联ID/数字签名或防篡改，不能替代原始证据保留或安全审计。JSON包含活动任务状态，应按账号私有资料处理，不写日志或泄露账户凭据；无Host/RPC/实机。
+
+## 本轮新增（goal round 201）
+
+- 新`Game/CyclicStory/CyclicNoteRewardEvidenceFileStore.cs`：枚举`CyclicNoteRewardEvidenceFileStatus`值Missing/Valid/Invalid；不可变读取结果(Status, CyclicNoteRewardClaimEvidence? Evidence, string? Error)；显式路径构造非null/空白否则ArgumentException，保存FullPath=GetFullPath，仅单文件。另有可选合作租约`TryAcquireExclusiveLease(out string? error)`与IDisposable `CyclicNoteRewardEvidenceFileLease`。
+- Read不自动拿锁：路径为目录→Invalid/null/error `cyclic-note-evidence-file-read-failed`；文件不存在（含父目录不存在）→Missing/null/null且不创建目录；存在则UTF8读文并交CyclicNoteRewardClaimEvidenceCodec，结构有效→Valid+evidence/null error，否则→Invalid/null+原Codec原因（json-empty/json-invalid/schema-invalid/version-unsupported/state-invalid），不修复或覆盖坏原文。捕获IOException/UnauthorizedAccessException→Invalid读失败。无自动验证真实性、确认或改账本。
+- Write先ArgumentNullException.ThrowIfNull，再调用Codec.Serialize验证（无效证据→ArgumentException，未触文件系统不写）；在进程内门内创建父目录，同目录随机点tmp临时文件用FileMode.CreateNew、FileAccess.Write、FileShare.None、WriteThrough，UTF8无BOM写canonical字节，Flush(flushToDisk:true)，File.Move(tmp,path,overwrite:true)。finally尽力删除残留tmp（清理自身也捕IO/权限）；移动前的异常保持旧文件不动且传播调用者，包括真实ReadOnly导致IOException/UnauthorizedAccessException。无锁自动取得、无写后读回验证、无目录fsync/多文件事务/加密/访问控制。
+- 可选租约：TryAcquire只创建一个`_path+".lock"`的FileStream（父目录按需创建，OpenOrCreate、ReadWrite、FileShare.None、DeleteOnClose、非等待）；IO冲突→null/error`cyclic-note-evidence-file-lock-busy`，权限/不可用→null/`cyclic-note-evidence-file-lock-unavailable`。没有等待/超时/强抢；Dispose经Interlocked交换释放，正常关闭后不残留lock。它只是合作约定：Read/Write不检测也不自动持有它，且与尝试账本FileStore的`.lock`/文件互不阻塞，不组成跨文件原子事务。
+- 新`CyclicNoteRewardEvidenceFileStoreTests`3项真实临时目录（Game229→232）：①父目录未存在时Read Missing不创建；Write含引号/换行/中文周期、false/true声明及受信/不受信前后快照的证据包创建父目录，原字节=Codec.Serialize，无BOM、canonical且无明文换行；Read Valid Exact同字节、新store实例同结果；目录仅evidence.json无*.tmp无.lock。②null/空白路径ArgumentException；Write(null)ArgNull、AttemptId0/单槽证据ArgumentException且无文件生成；已有无效JSON、version3、空白文本分别Invalid/json-invalid、version-unsupported、json-empty且原文不被修复；目录目标Invalid read-failed；无tmp/lock。③取得真实租约后第二个请求null/lock-busy，但Read仍可Valid（不自动锁）；Dispose后再取成功，释放后.lock不存在。ReadOnly真实Write失败（捕IO/权限）原文及Valid旧bundle保持；目录仅evidence.json，无tmp/lock；恢复Normal写第二包成功，字节更新、Valid回读等于第二包、无残留。
+- 本轮Release重建Game（生产与测试）0警告错误，完整Game232（229+3）与未改Rules完整重跑662皆通过，共894项。
+- 限制：证据旁车存储仅保存调用方提供的规范化结构，不验证独立来源/归因/可信标志/真实周期，也不自动决定Confirmation或Unknown解决；尚无Coordinator审计接线、无历史多版本/追加日志（覆盖单文件）、无证据与账本原子提交/回滚，两者租约互不协调，可能一写成功一写失败。Write失败保持旧文件不证明新证据未写；未提供写入确认/回读/签名防篡改。包含活动状态，调用方须按账号私有数据保护；无真实采集、Host、RPC、到账或授权。
