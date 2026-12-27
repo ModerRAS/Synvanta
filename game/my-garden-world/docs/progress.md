@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水滴权威余额只读投影——按文档8条显式自有键路径依次读取服务端快照，严格非负整数；先出现坏显式值即失败关闭不回退后续路径，客户端推算值不被接受。**仅余额来源投影，无新鲜度/失效标记、刷新、发送/到账/GameHost/实机**。
+> 2026-12-27 本轮新增：水滴余额信任标签不可变状态——仅已知服务端快照可标 ServerAuthoritative；基于其做客户端算术只能 ClientComputedFromServerBaseline 且授权/回执均 false；水源动作后失效、非法/溢出/欠余额归 Invalidated。`PlanWithAuthority` 只把 ServerAuthoritative 数量交给免费水滴预检。**无新鲜度时效、持久失效、发送/到账/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -358,6 +358,14 @@
 - 返回 `WaterDropAuthorityReport(Known,Count?,SourcePath?,Issue?)`；首个存在键若坏则 Unknown 带路径且不继续后续路径；路径容器非对象记 `water-drop-map-shape-invalid:<path>`；无任何候选 key 为 unavailable。仅读取服务端同步快照，不接受/模拟 client-computed-server-baseline 信任类别；无失效标记函数。
 - 可把 Known 的 Count 显式传给 FreeWaterEligibilityPlanner；未自动从同步串联进策略。新增 `WaterDropAuthorityReaderTests` 3项（优先级；全部7+1路径与零/字符串整数；坏值不回退、坏形状、缺路径、非7键）。Rules 完整 251 项通过；Game 重新构建 54 项通过，共 305 项。
 - 未实现：来源快照新鲜度/观测时间戳、权威 vs 客户端推算信任状态机、每次水源动作后失效、刷新节流、免费水滴领取及到账核对、持久化、动作/Game/Host 或实机。
+
+## 本轮新增（goal round 47）
+
+- 新增 `GardenWater/WaterAuthorityTrust.cs`：WaterAuthorityKind Invalidated/ServerAuthoritative/ClientComputedFromServerBaseline；WaterAuthorityState(Kind,Count?,SourcePath?,ObservedAtUnixMs?)。FromServerSnapshot 仅 Known 非负 count 且 observedAt>0 => Authoritative，否则 Invalidated；CanAuthorizeSpend/CanConfirmReceipt 仅 ServerAuthoritative。
+- `ComputeClientFromServerBaseline(delta,observedAt>0)` 只能从 ServerAuthoritative 基线做 checked 加减，结果非负才得 ClientComputedFromServerBaseline（保留来源/观测时间），否则 Invalidated；客户端推算不能再链式作为基线；不可能把推算当回执或花费依据。`AfterWaterSourceDelta()` 对非 Invalidated 返回 Invalidated 静态实例，对已失效返回自身；原记录不可变。
+- `FreeWaterEligibilityPlanner.PlanWithAuthority(...,WaterAuthorityState? authority,...)` 只当 Kind=ServerAuthoritative 时传 Count 给既有 Plan；ClientComputed/Invalidated/null 全按 authority-unknown 阻断。测试覆盖服务端低水可由权威值进入 ready、客户端扣减或失效值不能进入。
+- 明确边界：ObservedAtUnixMs 仅存储，不自动判定新鲜/年龄；无观测时间/来源一致性验证、后台刷新、动作后自动接线或持久化；无发送/到账/GameHost/实机。
+- 新增 `WaterAuthorityTrustTests` 3项（服务端/未知；客户端推算不授权且不链式/不下溢；失效不可变与免费水滴门拒绝客户端推算）。Rules完整254项；Game重新构建54项，共308项通过。
 
 ## 已知边界
 

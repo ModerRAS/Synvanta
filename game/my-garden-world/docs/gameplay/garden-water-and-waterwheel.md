@@ -104,7 +104,8 @@
 - round44 新增 `WaterwheelBucketFailureRules`：显式时区本地日+同桶累计失败，默认1/2/3档退避60s、120s、第3次耗尽；跨日或换桶重置，状态不可变、坏输入/坏状态 fail-closed，全程只内存推导。
 - round45 新增 `FreeWaterEligibilityPlanner` 默认禁用纯资格预检：显式时区/显式时段默认 [11,14)/[17,21)，canonical 账本/显式 rTime 本地日决定是否尊重 recvIdx，显式权威水量 < 阈值16 且唯一活动时段下标未领才给出一个 `gs.freeWater.recv {idx}` 建议；blocked 保留已领诊断，不读取真实配置/余额、不发送或确认到账。
 - round46 新增 `WaterDropAuthorityReader`：按 W-01 的8条服务端路径顺序自有键读取严格非负整数，首坏不回退；拒绝客户端推算或猜值；返回余额/来源/原因。
-- 未实现：快照新鲜度/失效标记/信任状态机、刷新节流/补领、奖励额度、真实参数发送/到账核对、水车配置/生成/领取、skip/recv 顺序、视频桶凭证、状态持久化/重载、真实结果分类、动作/回执/Game/Host 或实机。
+- round47 新增 `WaterAuthorityState` 不可变信任标签：只服务端已知快照为 ServerAuthoritative；客户端基线推算为 ClientComputedFromServerBaseline 且不可授权/确认回执；水源变化后失效、非法/溢出归 Invalidated。`PlanWithAuthority` 仅接受 ServerAuthoritative 数量。
+- 未实现：快照新鲜度时效/来源验证、动作后自动失效接线、刷新节流/补领、奖励额度、真实参数发送/到账核对、水车配置/生成/领取、skip/recv 顺序、视频桶凭证、状态持久化/重载、真实结果分类、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 

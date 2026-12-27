@@ -61,6 +61,13 @@ public static class FreeWaterEligibilityPlanner
             new FreeWaterPlannedRequest(FreeWaterPlannedRequest.RecvInterface, active.Value));
     }
 
+    /// <summary>Only a server-authoritative trusted value may enter this precheck; client arithmetic is rejected.</summary>
+    public static FreeWaterEligibilityReport PlanWithAuthority(
+        JsonNode? syncValue, IReadOnlyList<FreeWaterWindow>? windows, bool enabled, WaterAuthorityState? authority,
+        int threshold, long nowUnixMs, TimeZoneInfo timeZone) =>
+        Plan(syncValue, windows, enabled, authority is { Kind: WaterAuthorityKind.ServerAuthoritative } ? authority.Count : null,
+            threshold, nowUnixMs, timeZone);
+
     private static bool TryLedger(JsonNode? syncValue, out JsonObject? ledger, out string? reason)
     {
         ledger = null; reason = null;
