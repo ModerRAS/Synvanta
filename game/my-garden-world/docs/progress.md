@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：第六项玩法「邮件」的纯本地字段结构清单——只读 `mailTot/$mailTot` 的 list/mailAll/map 合并去重、msId/allId 动作身份规范化，跳过删除/已领/无附件/付费字段/退款关键字/负附件/坏条目；不生成 `gs.mail.pick`、不判可领。**未解析 c_mail/c_rwd 退款模板、临期/过期排序、经验保护、冷却、持久账或任何发送，`LocallyNotExcludedIdentities` 不是领取候选**。
+> 2026-12-27 本轮新增：邮件纯规则开始解析只读 `c_mail` 模板元数据（正模板 ID、有限正 hours、refund key 标记），并在调用方提供配置时按 `tmpId` 二次排除退款模板；缺/坏模板 ID 记 `mail-template-unknown`。**仍未解析 c_rwd 附件、eTime/default hours 过期计算与临期排序，未接经验保护、冷却、持久账或任何发送，`LocallyNotExcludedIdentities` 不是领取候选**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -184,6 +184,13 @@
 - 新增 `MailInventoryTests` 3 项并通过。本轮 solution 级并行运行曾不稳定，使用项目独立完整运行：Rules 189 + Game40 = 229通过，0失败。未执行真实游戏/网络/实机，未运行旧 JS 对照。
 - 明确缺口：c_mail/c_rwd 模板退款判定、default hours/eTime 临期排序、7→8封上限/冷却、经验估算与 ExperienceGuard 联合、规划/回执/持久化/GameHost 均未实现；不得把 inspect-only 当领取动作可用。
 
+## 本轮新增（goal round 23）
+
+- 新增 `MyGardenWorld.Rules/Mail/MailTemplateConfig.cs`：`MailTemplateConfigReader.Load/Create` 只读严格解析 `c_mail`；跳过 `id=-1` 元数据，正模板 ID 不得重复，统计 TemplateCount，hours 仅有限正数写入映射、其余记 0，key 含 refund（忽略大小写）的模板 ID 升序输出。缺失表、读取失败、空表、非法/重复 ID 均返回 Available=false 并带错误码；不读 c_rwd、不修改邮件、不接触网络。
+- `MailInventoryScanner.Scan(sync, config?)` 增加可选模板配置。仅 `config.Available` 时启用模板退款检查：报告 `TemplateRefundCheckApplied=true`，邮件缺/非法 `tmpId` 记 `mail-template-unknown`，匹配退款模板记 `mail-refund-or-negative`；普通模板继续保持 inspect-only。未传/不可用配置时报告 applied=false，不能将旧关键字的通过误当模板已核验。
+- 新增 `MailTemplateConfigTests` 2 项（严格解析与重复/缺表/坏 ID；带模板时退款、普通、缺模板 ID 与无配置对照）。Rules 项目完整 191 项通过（原 189 + 2），本轮另运行 Game 无新变更、未作为本轮新增结果；没有真实网络/游戏请求。
+- 明确缺口：模板 hours 尚未用于 default 过期计算，eTime 解析、readDelHours 优先级、临期排序、7→8 封预算/冷却、c_rwd 附件经验估算、ExperienceGuard 联合、领计划/回执/持久化/GameHost 均未实现。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
@@ -192,4 +199,4 @@
 - 每日任务已有纯规则 + 仅单任务的 Game 适配器 + Host 本地 SQLite 临时库测试（默认禁用）；仍无真实发送/同步/回包错误提取、宝箱开关/动作、普通轮预算/冷却、独立分数估算或每日任务耐久账本；canonical 快照包装、uTime 时区/刷新语义与服务端真实回包仍待验证，四玩法注册不能共宿。
 - 活动奖励仅有为紫打call 的只读扫描/默认禁用纯预检，没有任何持久尝试、发送、回包/到账、Game/Host 或实机；显式 trustedPeriod/attempt state 由调用方给出，纯函数无法保证它们真实可信。
 - 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
-- 邮件目前只有本地字段结构清单与只读排除，不缺省为可领取：没有 c_mail/c_rwd 退款模板与有效期、经验保护、预算冷却、发送/回执/持久账、Game/Host 或实机。
+- 邮件目前有本地字段结构清单、只读排除与可选 c_mail 模板退款检查，仍不缺省为可领取：没有 c_rwd 附件估算、eTime/default hours 有效期与临期排序、经验保护、预算冷却、发送/回执/持久账、Game/Host 或实机。

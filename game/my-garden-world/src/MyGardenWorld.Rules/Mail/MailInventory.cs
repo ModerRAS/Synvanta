@@ -25,6 +25,7 @@ public sealed record MailInventoryReport(
     bool RequestAttempted,
     bool WritesSupported,
     bool ClaimEligibilitySupported,
+    bool TemplateRefundCheckApplied,
     string Phase,
     IReadOnlyList<string> Reasons,
     IReadOnlyList<MailScanItem> Items,
@@ -40,7 +41,7 @@ public static class MailInventoryScanner
         ["cost", "price", "needRchg", "rchgId", "needPay", "payCost", "payReward"];
     private const long MaxSafeInteger = 9_007_199_254_740_991;
 
-    public static MailInventoryReport Scan(JsonNode? syncValue)
+    public static MailInventoryReport Scan(JsonNode? syncValue, MailTemplateConfig? config = null)
     {
         if (!TryGetMailTot(syncValue, out var tot, out var error))
         {
@@ -110,7 +111,7 @@ public static class MailInventoryScanner
                 continue;
             }
 
-            var reason = LocalExclusion(mail);
+            var reason = LocalExclusion(mail, config is { Available: true } ? config : null);
             if (reason is null)
             {
                 items.Add(new MailScanItem(identity, true, "inspect-only", null));
@@ -123,7 +124,7 @@ public static class MailInventoryScanner
         }
 
         return new MailInventoryReport(
-            true, true, false, false, false, "scan-observed", Array.Empty<string>(), items, notExcluded);
+            true, true, false, false, false, config is { Available: true }, "scan-observed", Array.Empty<string>(), items, notExcluded);
     }
 
     public static bool TryGetMailTot(JsonNode? syncValue, out JsonNode? tot, out string? error)
@@ -186,7 +187,7 @@ public static class MailInventoryScanner
         return true;
     }
 
-    private static string? LocalExclusion(JsonObject mail)
+    private static string? LocalExclusion(JsonObject mail, MailTemplateConfig? config)
     {
         if (!TryOptionalBool(mail, "isDel", out var isDel) || !TryOptionalBool(mail, "isPick", out var isPick))
         {
@@ -231,6 +232,19 @@ public static class MailInventoryScanner
             if (count < 0)
             {
                 hasNegative = true;
+            }
+        }
+
+        if (config is not null)
+        {
+            if (mail["tmpId"] is not JsonValue templateValue || !TryIntegral(templateValue, out var templateId) || templateId <= 0)
+            {
+                return "mail-template-unknown";
+            }
+
+            if (config.RefundTemplateIds.Contains(templateId))
+            {
+                return "mail-refund-or-negative";
             }
         }
 
@@ -335,6 +349,6 @@ public static class MailInventoryScanner
     }
 
     private static MailInventoryReport Blocked(string reason) =>
-        new(false, true, false, false, false, "scan-blocked", [reason],
+        new(false, true, false, false, false, false, "scan-blocked", [reason],
             Array.Empty<MailScanItem>(), Array.Empty<MailActionIdentity>());
 }
