@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round79）补花升级引擎动作/验证面：内部 ActionType `mygarden.flower.upgrade`、EffectContract/VerifierPolicy，新增 `FlowerUpgradeGuardActionCatalog`（严格参数与预期效果形状）及 `FlowerUpgradeGuardVerifier`（只读 IActionVerifier）。预期效果记录花/升级前等级/项目成本作形状与绑定校验；验证仅在同动作关联且已处理的整快照中严格读取唯一目标花、MapKnown且无Issues且等级严格升高才 Confirmed；不以金币/精华扣减作成功证据。3新Game测试，完整80项通过；Rules未改沿用445项。仍无策略提案、Host注册、执行器、发送或实机。
+> 2026-12-27（round80）花升级守卫引擎读取证据接入显式文件日账：新增只读 `FlowerUpgradeGuardFileStateSource`（实现上一轮 IFlowerUpgradeGuardStateSource）及调用方运行证据接口 `IFlowerUpgradeGuardRunEvidenceSource`。每次从显式时钟/时区经 coordinator.Read 得到当日投影，再附调用方当轮次数与冷却，不写文件/不日切落盘/不修复；缺失=当前日空、损坏=null导致Unknown、pending阻断、已确认计数进入纯前置。3真实临时文件+引擎契约合成测试，Game完整83项通过；Rules未改沿用445。没有策略/执行器/Host、没有持久冷却或轮边界实现、没有发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -618,6 +618,14 @@
 - 已验证 Semantics：只有 ActionId 与动作一致、ObservationProcessingStatus Applied/AppliedNoChange 的整快照，且严格地图中目标花等级严格上升，才 Confirmed / ExpectedStateObserved / ProvenByAuthoritativeLink / AuthoritativeSuccess proof携该观察ID；同目标在多花地图中可确认。未关联但当前投影显示更高只 NeedMoreEvidence（截止后 Indeterminate）且 Causality=Unproven；等级不变/回退、隔离观察、未知schema不确认。无其他副作用。
 - 新增3项合成Game测试（真实引擎契约对象/动作/观察/投影，无网络/文件/真实发送），完整Game 80项通过（77+3）；Rules未改沿用上轮445项完整通过记录，共525项已有通过证据。
 - 限制：无 IStrategy/候选枚举、无命令执行器或适配器接线、无 Host DI 注册、无真实协议请求或状态源持久实现。验证只证明引擎提供的已关联规范快照目标等级严格上升；不能证明真实服务器到账、扣款原因、费用/余额正确、实际网络回包或防重发，更未实机。
+
+## 本轮新增（goal round 80）
+
+- 新增 Game `FlowerUpgradeGuardFileStateSource`（只读 `IFlowerUpgradeGuardStateSource`）通过注入的显式时钟/时区调用 `FlowerUpgradeGuardLedgerCoordinator.Read`，接受时把投影的 AttemptsToday/GoldSpentToday 与本轮计数、冷却组成引擎运行态。文件缺失投影是当前日空账；协调器拒绝（损坏/IO等）直接返回 null 让前置 Unknown，不创建文件、不预留、不结算、不写/修复账本。
+- 新增 `IFlowerUpgradeGuardRunEvidenceSource` 由未来运行监督者提供 `ReadUpgradesThisRun` 与 `ReadCooldown`。本轮计数与冷却不由此适配器持久化/推断/重置；null冷却按当前无阻断冷却契约解释，持久拒绝冷却未实现，调用方不得在未知时用 null 冒充已知无冷却。
+- 真实临时目录与引擎接口新增3项测试：缺失文件空日账 Satisfied 且不建文件；现存 Pending 经新源/新评估器返回 Unsatisfied LedgerPendingBlocks，且未合法推进时不能 Settle；Reserve→MarkInFlight→Settle Confirmed 的耐久 attempts=1/gold=80 经 Multi(2/日) 设置 Satisfied，调用方给冷却使 GuardRejected detail=flower-upgrade-rejection-cooldown，不一致 run=2 为 Unknown Invalid。损坏文件经源 Unknown RuntimeStateInvalid；跨本地日后只读得到清零投影而不改原文件、随后显式 Reserve 才写新日；非零run在日切时仍会被不一致校验拒绝。
+- 完整 Game 83项通过（80+3），Rules未改沿用上轮445项完整通过记录，共528项已有通过证据。
+- 限制：已把真实显式文件账本读数接到引擎前置，但仍无 IStrategy/候选提案、无通用命令执行器/动作调度、无 Host DI 注册或真实 SQLite/协议适配、无发送/回包/验证接线；没有持久冷却/业务拒绝分类器/轮边界监督器或自动日切写盘。前置通过仍非发送许可，未实机。
 
 ## 已知边界
 
