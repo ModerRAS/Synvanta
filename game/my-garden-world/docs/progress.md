@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round155）宫殿每日订单确定性选取 `PalaceOrderSelectionRules`：纯读只从调用方明确候选全量表验证SourceKey非空/OrderId与需求正、无重复ID（不同来源冲突也阻）、各项三态Fields/Done/Daily无Unknown且Fields必须Yes；任一坏/未知整表Unknown不跳过，仅完成=No且daily可做=Yes中固定取最小OrderId并返回完整候选（含SourceKey）；无合格None。不混库存不提交。3新Rules测试；本轮Rules完整576+Game160实跑=736，零警告错误。
+> 2026-12-28（round156）特殊订单域启动：非视频交花纯资格 `SpecialOrderSubmissionEligibilityRules`默认关，仅丝绸7/建材8；显式开需已确认新鲜同步、订单字段完整精确Yes、CanFinish精确Yes、IsVideo精确No、正需求/非负库存且足够、无缺货冻结、共享订单板预算明确允许、会话/经验保护允许、无pending才内部候选。Video未知/Yes绝不算交花，不处理视频奖励/SDK。3新Rules测试；本轮Rules完整579+Game160实跑=739，零警告错误；仅纯门无实际预留/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1222,6 +1222,15 @@
 
 - 新增 `PalaceOrders/PalaceOrderSelectionRules.cs`：`PalaceOrderSelectionCandidate(OrderId,SourceKey?,RequiredQuantity,FieldsComplete,Completed,DailyCompletable)`使用PalaceOrderFact三态；`PalaceOrderSelectionStatus Selected/NoneEligible/Unknown`、Decision(Status,Reason,Selected?)、静态SelectForDailyCompletion(candidates?)。纯读选择器，不读取真实源、不预留/提交，与旧(first unfinished else first)行为不继承。
 - 固定新选择规则：首先验证整个明确候选列表：null列表→candidates-missing/Unknown；任一条目null、OrderId<=0、RequiredQuantity<=0、SourceKey null/空白或源值不透明无效→candidate-invalid/Unknown；任何重复OrderId（即使来源不同或一条本会被忽略）→duplicate-order-id/Unknown不任取；FieldsComplete必须精确Yes（Unknown/No拒）；Completed与DailyCompletable不得Unknown/非法枚举；未知/坏条目哪怕另有合法候选也整表Unknown不跳过，避免混合/误选。
+
+## 本轮新增（goal round 156）
+
+- 新域开始 `Rules/SpecialOrders/SpecialOrderSubmissionEligibilityRules.cs`：`SpecialOrderKind Satin=7/Decorate=8`；`SpecialOrderSubmissionPolicy(bool Enabled=false)`；`SpecialOrderSubmissionEvidence(Kind,ConfirmedFreshSync,FieldsComplete,CanFinish,IsVideo,RequiredQuantity?,AvailableInventory?,StockRejectionFreezeActive,SharedOrderBoardBudgetAllows,SessionAndExperienceGuardAllows,PendingBlocks)`复用PalaceOrderFact三态；`SpecialOrderSubmissionDecision(Eligible,Reason)`。仅非视频交花资格，不实现视频奖励领取/分享/SDK。
+- Evaluate：policy null/missing；!Enabled先disabled；evidence null/missing；Kind只有Satin或Decorate；ConfirmedFreshSync必须true；FieldsComplete精确Yes；CanFinish精确Yes（未知/No阻）；IsVideo必须精确No（Yes/未知/非法枚举不当作交花，绝不路由到视频）；RequiredQuantity正；AvailableInventory非null非负；Inventory>=需求含相等；StockRejectionFreezeActive true阻；SharedOrderBoardBudgetAllows false阻；SessionAndExperienceGuardAllows false阻；PendingBlocks true阻；全过candidate。
+- 阻塞布尔/新鲜度/共享板预算均调用方显式事实：本层不计算49/99停止点余量、真实共享订单板计数、库存冻结指纹/回升、视频候选3/5、冷却5分钟或经验估算，不解析服务端回包/缺货码，不验证经验实际收益。Video=Yes时即CanFinish真也不生成交花资格；没有任何视频奖励计划或gs.usr.share路径。
+- 新增3项Rules测试：默认关闭/策略缺失/证据缺失、Kind非法、同步未确认、Fields/CanFinish各Unknown/No/非法枚举、合法两族仅候选；IsVideo Yes/Unknown/非法全阻；CanFinish优先先拒（与Video同时坏时原因）；库存等/多通过、少于需求、坏数量null零负、库存null负；库存冻结/共享预算false/会话与经验guard false/pending分别专属阻；max long相等通过。
+- 本轮重建后分别实际完整跑Rules579（576+3）与Game160，共739，0警告错误。合并build-test一次卡住无testhost已取消并用分开build/test实际完成。
+- 限制：仅纯特殊交花候选；无真实订单字段/同步/库存/共享板计数/保护来源、无共享库存原子预留扣减/待处理耐久/缺货冻结账本/视频冷却失败状态的实现、无到账或经验证据、无冷却账本/恢复、无GameHost策略或gs.orderFlower.finishSatinOrder/finishDecorateOrder发送。默认关非授权，不接视频或串普通居民订单。
 - 全表已知且无冲突时过滤Completed==No且DailyCompletable==Yes，以OrderId升序（升序唯一ID无并列）固定选择最小正ID；返回原候选含SourceKey/需求/事实值，供上层保留身份/来源。无满足→NoneEligible no-daily-candidate/null。Completed=Yes或DailyCompletable=No的合法条目可忽略；它们Fields未知/坏ID仍整表Unknown。SourceKey仅为调用方不透明命名空间不认证真实同步路径或唯一来源。
 - 输出仅选择线索，不验证与实际服务多来源唯一性/配置映射/真实daily上限，不重排/修改输入，不与库存预留/提交资格合并；被选候选仍需所有其他纯资格与到账真实证据。没有自动完成/进入刷新/选中风险解除。
 - 新增3项Rules测试：多候选乱序选择最小801而非最前802/忽略非daily803与完成800；SourceKey保留、770多源最小100、全部不daily/完成→None、空安全None非Selected；null列表/null条目/Fields No或Unknown/Daily Unknown/Completed Unknown/非法枚举→Unknown null且坏条目阻其他合法候选，逐理由断言；不同源或相同重复ID甚至被忽略条目重复→Unknown duplicate，null/空白Source/零负ID或需求整表Unknown且不选合法2，最大long正需求候选可选。
