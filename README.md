@@ -2,6 +2,16 @@
 
 > 当前阶段：**Phase 5 系统验收、长稳与压力测试已完成，等待用户最终审核**。在 Phase 4 的恢复/调度/只读 Replay 与 Fake 闭环上，补齐真实子进程崩溃重启、确定性压力与故障边界验收，修复两个生产缺陷；当前只验收虚构运行时内核，仍未接入真实游戏。
 
+## 当前态文档（先读）
+
+- [文档入口与按任务阅读地图](docs/README.md)
+- [架构图、组件边界、状态机与恢复/调度/Replay 总览](docs/architecture.md)
+- [实现思路与关键不变量](docs/implementation.md)
+- [真实游戏接入指南（端口、Host 现状、拆分步骤与验收清单）](docs/integration-guide.md)
+- [AGENTS.md](AGENTS.md) / [CONTRIBUTING.md](CONTRIBUTING.md)：代理职责、按游戏分支及引擎/游戏 commit 隔离规则
+
+后续代理先按阅读地图查当前态文档与相关模块，不必每次从零通读全库；改变引擎契约、行为或接入方式时同步维护文档。
+
 ## 项目目标
 
 构建一个与具体游戏无关、单进程、模块化的自动化运行时框架。框架把外部观察、状态投影、策略决策、行动执行、结果验证、持久化、崩溃恢复和可审计重放组织成一条可靠闭环。
@@ -44,7 +54,7 @@ dotnet run --project src/Synvanta.Automation.Host -c Release --no-build -- repla
 - 只把自包含的引擎 commit 用 `git cherry-pick -x` 挑选到 `main`；不要把整个游戏分支 merge 进 `main`。现有 FakeAdapter/Simulation 是引擎验收夹具，不属于真实游戏脚本。
 - 完整分类、提交前检查与 cherry-pick 流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 阶段文档
+## 历史阶段文档与验收证据
 
 1. [Phase 0 · 架构设计评审包](docs/phase-0/README.md)
 2. [Phase 1 · 工程骨架阶段报告](docs/phase-1/README.md) / [Runtime 架构与接口](docs/phase-1/runtime-design.md)

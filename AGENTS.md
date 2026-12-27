@@ -1,6 +1,6 @@
 # AGENTS.md · Synvanta 编码代理与维护者须知
 
-本文件是自动化编码代理及维护者在 Synvanta 仓库工作的强制约束。开始改动前先读本文件、[README.md](README.md) 和 [CONTRIBUTING.md](CONTRIBUTING.md)；更完整的分类例子与流程以 CONTRIBUTING.md 为准。
+本文件是自动化编码代理及维护者在 Synvanta 仓库工作的强制约束。开始改动前先按 [docs/README.md](docs/README.md) 的阅读地图读当前态文档：本文件、[README.md](README.md)、[架构图与组件边界](docs/architecture.md)、[实现思路与不变量](docs/implementation.md)；涉及真实游戏接入必须读 [接入指南](docs/integration-guide.md)，再做暂存/提交/cherry-pick 时读 [CONTRIBUTING.md](CONTRIBUTING.md)。**不要每个 agent 都从零通读整个代码库**：先读当前态文档，再按任务查相关源码、契约与测试；需要行为依据时仍必须打开相关文件核实，不能只凭文档猜测。更完整的分类例子与流程以 CONTRIBUTING.md 为准。
 
 ## 项目与验证
 
@@ -29,6 +29,12 @@
 5. **测试和文档随归属拆分。** 引擎测试/通用文档进引擎 commit；某游戏专属测试/文档进该游戏 commit。提交标题推荐用 `feat(engine): ...`、`fix(engine): ...`、`test(engine): ...`、`docs(engine): ...`，游戏使用 `feat(game/<game-id>): ...` 等 scope；分类以实际 diff 为准，不能只改标题。
 6. **只 cherry-pick 自包含的引擎 commit 到 `main`**：先 `git show --stat <sha>` 确认内容，再用 `git cherry-pick -x <sha>` 保留来源，并执行构建/测试。游戏脚本 commit 默认不进 `main`，除非用户明确改变发布范围。不 force-push `main`，不改写既有历史。
 7. **提交前核对**：`git status`、`git diff --cached --name-status`、`git show --stat --oneline HEAD`，确认暂存区和提交都只含一种类别、引擎提交自包含且误带脚本/资源/游戏测试的情况不存在。
+
+## 文档同步（强制）
+
+- docs/architecture.md、docs/implementation.md、docs/integration-guide.md 与 docs/README.md 是当前态文档；docs/phase-0 到 phase-5 是历史阶段快照，发生冲突时以当前源码、契约/测试和当前态文档为准，不能把过期阶段规划当已实现能力。
+- 改变了公开端口/状态机/持久化迁移/恢复/调度/Replay/宿主组合/接入流程，必须同步修改对应当前态文档、阅读地图或 AGENTS.md 的适用章节，并补/跑测试；文档更新属于对应归属的同一个引擎或游戏 commit，不能只改代码不改文档，也不能留给下一个人重新全库摸索。
+- 根级通用文档随 docs(engine) 提交到 main；游戏专属协议/字段/脚本文档随该游戏 commit 留在 game/<game-id> 分支。不要在通用引擎文档或 Fake 夹具中写死某真实游戏。
 
 ## 阶段交付
 
