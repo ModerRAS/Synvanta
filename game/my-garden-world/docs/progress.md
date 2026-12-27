@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round88）分享尝试账本新增纯字符串严格编解码 `ShareRewardAttemptCodec`：version1精确七字段、kind/phase固定文本、Consumed数组、pending null或目标；Serialize先验有效状态才写，TryDeserialize拒绝空/坏JSON/重复缺额外/错版本/错类型/不一致且不抛类型异常。2新Rules测试往返三种kind及Pending/InFlight/Unknown、显式跨日后保留Consumed、坏状态/JSON拒绝。仅内存文本，无文件/SQLite/自动落盘/恢复/发送权限；本轮完整Rules458+Game91双套通过=549。
+> 2026-12-27（round89）分享尝试账本新增 Game 显式路径文件存储 `ShareRewardAttemptFileStore`：Read Missing/Valid/Invalid（经严格codec，损坏不改）、Write先校验同目录唯一临时文件+Move覆盖、finally清tmp，并可选独占.lock租约但Write不自动持有。3项真实临时目录测试跨新store重载Pending/业务拒绝/显式滚动保留Consumed、损坏/坏状态不建改文件、租约单持有/释放。Game完整94本轮通过（91+3）；Rules未改沿用上轮458，合计552已有证据。仍无协调器/自动恢复/时钟/策略/发送/平台凭证。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -687,6 +687,15 @@
 - TryDeserialize严格JSON对象：拒绝空空白/share-attempt-json-empty；仅version整数1否则version-invalid；其余缺/额外/重复属性、错类型、坏日期/不在cap的计数/非正或重复Consumed/pending目标不在Consumed、无pending却非pending相位、未知kind/phase均返回share-attempt-json-invalid state=null。显式检查ValueKind避免字符串数值造成异常；不信任/不修复源字节，不修改文件。Unknown保留pending目标及相位是合法状态，与无pending unknown区分。
 - 新增2项Rules测试：三kind与Pending/InFlight/Unknown/终态规范化往返可再序列化同JSON，unknown带pending，显式RollToDay后保留双Consumed并新日计数1；非法state禁止Serialize；空/错类型/额外缺字段/重复键/version/未知kind或phase/坏日/重复consumed/pending错配套等逐项拒绝无异常。本轮完整Rules458项通过（456+2），重建并实际跑Game91项通过，共549项本轮通过。
 - 限制：仅纯文本编解码；无文件/SQLite读写、路径/锁/原子替换/fsync、自动从磁盘恢复或日切写盘、时钟/结果分类、Journal关联、与资格规则串联、Host接线或实际发送。编码成功不代表已预留、已派发或可重发保护；仍禁止直接分享/模拟广告，无平台凭证。
+
+## 本轮新增（goal round 89）
+
+- 新增 Game `ShareRewards/ShareRewardAttemptFileStore.cs`（MyGardenWorld.Game.ShareRewards）：显式非空路径Path.GetFullPath，无默认路径；Read缺失→Missing/null/null；存在按ShareRewardAttemptCodec严格解析，坏JSON/字段不符返回Invalid/error且不删除/修复；IO/无权限为Invalid read-failed。
+- Write在锁外先codec.Serialize校验，坏state抛异常且不建目录/临时文件/不触碰已有文件；随后同目录唯一隐藏临时文件写UTF8无BOM，File.Move(temp,target,overwrite:true)，finally清理遗留temp。仅同store实例lock，无fsync或断电保证。
+- 可选 `TryAcquireExclusiveLease` 独占同路径 `.lock` 兄弟（FileShare.None/DeleteOnClose/不等待），IO争用为share-attempt-ledger-lock-busy，无权限unavailable，返回null；释放后删除、可再取。Write/Read不自动持租约，租约只约束主动协作调用方；未建读→转移→写协调器或跨文件原子事务。
+- 新增3项真实临时目录测试：缺文件与Valid区分、写后新store实例重载Pending→InFlight→BusinessRejected→显式RollToDay后仍保留Consumed且计数0、同目标不可再预留、无tmp/.lock残留；预置坏文件Read Invalid保留原字节、无效state写异常不建新目录不改旧文件、有效显式覆盖可恢复、空白路径拒绝；首store持租约时同/另一store再取busy，释放后可取。
+- 完整Game94项本轮通过（91+3）；Rules未改，沿用上轮完整458项通过记录，合计552项已有通过证据。测试仅本机同进程真实临时文件。
+- 限制：没有文件账本的名称/路径由策略决定、业务拒绝分类、结果恢复、自动调用状态转移、自动预留/派发、共享存储协调器或防重发接线；与纯资格/观察规则未连接，无Game策略/Host/分享SDK合法凭证或任何发送动作。文件存在/租约成功/编码成功都不是授权，仍禁止直接分享、模拟广告或绕过平台流程。
 
 ## 已知边界
 
