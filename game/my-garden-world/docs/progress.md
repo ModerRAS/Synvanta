@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round113）月花尝试纯状态 `MonthFlowerAttemptRules`：内存空态Reserve一次消费周期、MarkInFlight仅Pending、Settle仅InFlight；显式Confirmed记当前花并清pending，BusinessRejected消费次数保留、Unknown残留pending阻止再留/推进/滚动；坏状态/非法枚举拒。仅内存转移，无自动恢复/持久/证据/发送。3新Rules测试，本轮Rules完整506+Game112实跑=618。
+> 2026-12-27（round114）月花尝试纯规则 v1 编解码 `MonthFlowerAttemptCodec`：格式有效数、5个必需精确字段、重复/少/多/未知/错类型均拒；version仅1；按整数解析枚举并调用IsValid，语义非法/零负ID拒；Serialize只接受有效态并确定性输出。3新Rules测试，本轮Rules完整509+Game112实际通过=621。只证JSON形状/内存不变量，无文件/锁/来源证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -907,3 +907,10 @@
 - RollToNextCycle：仅有效且无pending/phase None才Accepted清空为该模块Empty，可释放上周期确认与次数；Pending/InFlight/Unknown一律pending-prevents-roll。坏状态各入口state-invalid；空态MarkInFlight/非InFlight Settle均拒。所有失败返回Accepted=false与未改变的state（null以Empty呈现）。
 - 3新Rules测试覆盖空态有效/Confirmed清pending/同周期阻/显式滚周期可再买；BusinessRejected消费保留但可滚，Unknown无论Reserve/Mark/Settle/Roll都阻；非法targets/次序/inconsistent pending/非法outcome与确认换花。本轮重建并实际完整通过Rules506（503+3）+Game112=618，0警告0错误。
 - 限制：仍未实现真实月花请求/发送意图、证据读取与结果分类、耐久账本/独占锁/崩溃恢复或跨设备并发、时间周期来源与刷新重置、确认后实际到账/价格/VIP校验。Unknown是保守残留，不自动清理；内存Reserve不是发送授权。
+
+## 本轮新增（goal round 114）
+
+- 新增 `VipTiming/MonthFlowerAttemptCodec.cs`：`Serialize(MonthFlowerAttemptState?)→string`、`TryDeserialize(string?,out state,out error)`。v1确定性JSON仅5字段：version=1、attemptsThisCycle整数、confirmedFlowerId null/整数、pendingFlowerId null/整数、pendingPhase整数枚举；仅格式和内存状态，不证明回执。
+- Serialize先调用MonthFlowerAttemptRules.IsValid；null/非法态抛ArgumentException，不输出看似有效JSON。TryDeserialize空白→json-empty；JsonDocument.Parse语法失败或数字超出可表示范围→json-invalid；根非对象、缺/多/未知/重复字段、整数字段错类型（字符串/小数）→schema-invalid；version可解析但非1→version-unsupported；pendingPhase范围必须0..3；然后调用IsValid，负次数、零确认/待处理ID、pending与次数/phase不一致→state-invalid。失败时state null、不抛。
+- 新增3项Rules测试：五字段序列化精确文本与Empty/Pending/InFlight/Confirmed/BusinessRejected/Unknown往返；空/null/坏JSON/根类型/缺多重复未知字段/错类型；版本0/2/-1及超范围、语义非法次数/ID/pending形状和phase超范围；无效Serialize拒绝。修正fixture按语法/形状/语义错误分组。本轮重建并实际完整通过Rules509（506+3）+Game112=621，0警告0错误。
+- 限制：仅纯编解码；未实现文件Store/显式路径/temp+Move/独占租约/版式升级或并发、不一致JSON的分类隔离/备份恢复；不读取也不印证真实到账/尝试/确认，无Game/Host接线或发送；消费和确认仍只存在调用方内存。
