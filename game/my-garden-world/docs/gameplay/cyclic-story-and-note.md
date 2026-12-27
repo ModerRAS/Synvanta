@@ -375,3 +375,8 @@
 
 - 新增只读5参数重载`ReviewDocumentedArgumentJson(attemptId,json,policy,model,periodKey)`：同账本协作租约下要求有效账本、实际InFlight、严格JSON解析成功且两字段精确等于真实Key，再复用InFlightContinuationGate验证当前候选/移除本条后准入/原Batch与Period；全过才Ready/matched返回解析参数及实际账本，其余分别parse/mismatch/stale原因或Unavailable/null。
 - 1项Game真实目录测试覆盖Pending not-inflight、真实InFlight匹配Ready零写、错周期/默认关/目标非候选/mismatch/坏JSON及租约忙恢复，全程bytes不变。最终完整Rules669+Game270=939，零警告错误。仍本地交叉校验，不授权/签名/发送或到账，无Host/RPC。
+
+## 当前实现进度（round226）
+
+- 无生产变更；新1项Game真实目录Fact锁定5参数JSON复核错误顺序：默认关闭策略下坏JSON仍invalid、错order仍mismatch（parse/Key先于政策）；不存在id99→not-found、id0→id-invalid均附真实InFlight/零写；真实Confirmed终态后合法JSON→not-inflight/null参数/实际终态且bytes不变。
+- 本轮Release重建Game零警告；完整Rules669+Game271=940通过。仍只读本地校验，不证明服务器权威/库存或授权，无Host/RPC/发送/到账。

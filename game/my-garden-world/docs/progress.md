@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round225）故事文档参数JSON与实际InFlight条目的新鲜资格交叉复核：新增ReviewDocumentedArgumentJson(attemptId,json,policy,model,periodKey)重载，账本协作锁内只读实际有效账本→实际InFlight→严格解析→精确匹配真实Key→复用InFlightContinuationGate要求当前候选/移除本条准入/原Batch与Period，依次通过才Ready/matched返回解析参数原账本；各parse/mismatch/stale原因或忙/坏账拒绝零写，不签名不发送不授权。1新Game真实目录Fact；完整Rules669+Game270=939零警告。仍本地交叉校验，非服务器接受/库存权威或到账。
+> 2026-12-28（round226）故事新鲜参数JSON复核错误优先级回归：生产代码未改，为5参数ReviewDocumentedArgumentJson补真实临时目录Fact验证默认关策略+坏JSON仍报invalid、默认关+order不匹配仍mismatch，均在策略检查前；不存在id99优先not-found附实际InFlight，非法id0优先id-invalid附InFlight；显式转Confirmed终态后合法JSON→not-inflight/null Argument/实际终态且bytes不变。完整Rules669+Game271=940零警告。仍只读本地复核，无发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2009,3 +2009,10 @@
 - `CyclicStoryGuardedInFlightTests`新增1项Game真实临时目录Fact（269→270）：Pending合法JSON(99,0)重载→not-inflight；真实MarkInFlight后用valid JSON/On/Green/原Period→Ready/matched/解析值/实际InFlight且bytes不变；错Period→key-not-current/null Argument/附账本；默认关policy→Rejected/nil arg/同账本；模型O1,O2剔除目标→target-not-current-candidate；order改1→mismatch；坏JSON→invalid并附账本；真实持store租约→Unavailable/lock-busy/null Argument与Ledger；全程bytes不变仅attempts.json。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game270=939通过，无失败跳过。
 - 限制：仅本地解析结果+实际Key+调用方模型资格组合校验，不证明实际服务端协议/当前在期库存/奖励额度或授权；可选协作锁不防直接写者，无Host/RPC/签名发送/回执/到账。
+
+## 本轮新增（goal round 226）
+
+- 生产代码与解析/规则未改；新增1项Game真实临时目录Fact（Game270→271）锁定5参数`ReviewDocumentedArgumentJson(attemptId,json,policy,model,periodKey)`的验证顺序，避免重构错报：在真实InFlight账本上，故意传默认关闭policy但坏JSON→仍Rejected/`cyclic-story-argument-json-invalid`/null Argument/实际InFlight账本；默认关闭policy但orderIdx=1错值→仍mismatch/null Argument/同实际账本；说明parse与Key匹配先于资格模型检查。
+- 该InFlight状态传不存在attemptId99+关闭策略/null模型/错period→优先not-found/null Argument/附实际InFlight；传id0+坏JSON→优先id-invalid/null Argument/附实际InFlight。前后账本bytes不变。最后显式SettleInFlight(Confirmed)得到真实终态，再传合法JSON+On/Green/原Period→Rejected/not-inflight/null Argument/附实际终态Ledger，终态bytes不变。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game271=940通过，无失败跳过。
+- 限制：只固定本地验证层级/拒绝原因与实际文件只读结果，不证明服务端协议接受、来源真实性、库存或授权；无Host/RPC/签名发送/到账。
