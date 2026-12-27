@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round87）分享奖励新增纯尝试账本原语 `ShareRewardAttemptRules`：不可变状态记录kind/day/今日次数/终身已消耗target/pending相位；显式Reserve在派发前同时消耗目标资格与每日预算，Pending→InFlight→Confirmed/BusinessRejected/Unknown；已知终态清pending但历史target不返还，Unknown保持阻塞；显式RollToDay只允许无pending且前移日，清零今日次数而保留已消耗目标。3新Rules测试，本轮完整Rules456+Game91双套通过=547。仅内存原语，无序列化/文件/时钟/自动状态转移/策略/发送/SDK凭证。
+> 2026-12-27（round88）分享尝试账本新增纯字符串严格编解码 `ShareRewardAttemptCodec`：version1精确七字段、kind/phase固定文本、Consumed数组、pending null或目标；Serialize先验有效状态才写，TryDeserialize拒绝空/坏JSON/重复缺额外/错版本/错类型/不一致且不抛类型异常。2新Rules测试往返三种kind及Pending/InFlight/Unknown、显式跨日后保留Consumed、坏状态/JSON拒绝。仅内存文本，无文件/SQLite/自动落盘/恢复/发送权限；本轮完整Rules458+Game91双套通过=549。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -680,6 +680,13 @@
 - `RollToDay(state?, newDayKey)` 仅有效状态、有效严格递增日、无pending才接受：仅将DayKey前移并将AttemptsToday置0，ConsumedTargetIds终身在内存表示保留；旧/同日回滚及Pending/Unknown rollover拒绝。CreateEmpty不能用于伪装跨日而丢掉历史，无自动时钟日切/持久恢复。
 - 新增3项Rules测试：预留即计次、pending阻再次/满cap拒/kind错；仅InFlight可结算、非法outcome拒、BusinessRejected后同target仍used而其它target可用、Unknown阻塞并拒rollover；显式rollover保留目标但清零日计数、新日新target可用、回退/同日拒，坏state/count/重复ID/坏日期/未知kind fail closed。完整 Rules456本轮通过（453+3），重新构建跑Game91通过，共547项本轮实际通过。
 - 限制：纯内存不可变状态，无编解码/文件/SQLite/时钟/原子落盘/进程重启恢复或原语自动调用/自动消耗次数；由调用方信任传入终态，不能区分静默忽略/业务拒绝/回包未知；与之前资格/观测纯规则尚未连接、无pending跨日人工恢复入口、无配置/服务端权威读取、Game/Host/策略/发送器。禁止直接分享、模拟广告或无凭证调用；本账本原语存在不表示任何分享线可运行或可自动防重发。
+
+## 本轮新增（goal round 88）
+
+- 新增纯 `ShareRewardAttemptCodec`（Rules/ShareRewards，仅字符串与 System.Text.Json）：Serialize要求ShareRewardAttemptRules.IsValid，固定输出version=1/kind（levelUp、flowerArtFirst、cultivation）/dayKey/attemptsToday/consumedTargetIds整数数组/pendingTargetId整数或null/pendingPhase（pending、inFlight、confirmed、businessRejected、unknown）。无效state（负计数、pending无对应Consumed等）抛ArgumentException/ArgumentNullException，不规范化修复。
+- TryDeserialize严格JSON对象：拒绝空空白/share-attempt-json-empty；仅version整数1否则version-invalid；其余缺/额外/重复属性、错类型、坏日期/不在cap的计数/非正或重复Consumed/pending目标不在Consumed、无pending却非pending相位、未知kind/phase均返回share-attempt-json-invalid state=null。显式检查ValueKind避免字符串数值造成异常；不信任/不修复源字节，不修改文件。Unknown保留pending目标及相位是合法状态，与无pending unknown区分。
+- 新增2项Rules测试：三kind与Pending/InFlight/Unknown/终态规范化往返可再序列化同JSON，unknown带pending，显式RollToDay后保留双Consumed并新日计数1；非法state禁止Serialize；空/错类型/额外缺字段/重复键/version/未知kind或phase/坏日/重复consumed/pending错配套等逐项拒绝无异常。本轮完整Rules458项通过（456+2），重建并实际跑Game91项通过，共549项本轮通过。
+- 限制：仅纯文本编解码；无文件/SQLite读写、路径/锁/原子替换/fsync、自动从磁盘恢复或日切写盘、时钟/结果分类、Journal关联、与资格规则串联、Host接线或实际发送。编码成功不代表已预留、已派发或可重发保护；仍禁止直接分享/模拟广告，无平台凭证。
 
 ## 已知边界
 
