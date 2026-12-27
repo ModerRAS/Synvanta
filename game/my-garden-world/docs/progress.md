@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round202）轮回便签证据包关联实际账本评审：纯规则将结构有效证据的完整尝试键（含不透明周期）绑定实际条目，仅真实InFlight/Unknown沿用原确认门槛，不满足不放松。协调器新增只读`ReviewRewardClaimEvidence`同租约读实际账本返回Confirmed/NotConfirmed/Unavailable，不写账本或证据、不自动结算。3新Rules+3新Game真实目录测试；最终完整Rules665+Game235=900零警告。Confirmed仅本地评审，不是独立验证、到账或授权。
+> 2026-12-28（round203）轮回便签整包证据确认接线：Coordinator新增证据包重载`ConfirmInFlightFromEvidence(evidence)`，同合作租约读实际账本→纯关联评审，仅结构有效、AttemptId及完整Key匹配真实InFlight且门槛全过才Settle确认写入回读；未证保原态，坏/占用不可用，真实写失败不伪Confirmed。不自动读写旁车/归档、不验证来源。3新Game真实目录测试；最终完整实跑Rules665+Game238=903零警告。仅本地确认，非到账/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1801,3 +1801,13 @@
 - 新`CyclicNoteRewardEvidenceReviewTests`3项真实临时目录Game测试（Game232→235）：①真实Admit+受保护门→InFlight；Evidence FileStore真实Write→Read Valid decoded bundle→Review→Confirmed/evidence-observed、Ledger=InFlight、Evidence重新Serialize同旁车原文；账本与旁车原bytes unchanged且Inspect仍InFlight。随后显式ConfirmInFlightFromEvidence才Applied持久Confirmed；同证据再Review→NotConfirmed/not-awaiting并返回终态Ledger，不修改旁车。②真实InFlight原bytes快照后Review独立false、After未领、Key错period、AttemptId8、AttemptId0→NotConfirmed对应原因且返回真实InFlight；外租约占用→Unavailable lock-busy/null Ledger/null Evidence且原bytes不变；missing→NotConfirmed evidence-attempt-not-found/Empty不建文件；另一Pending→NotConfirmed not-awaiting/Pending原bytes；broken坏schema→Unavailable schema-invalid/null且坏原文不变；无lock/tmp。③真实InFlight文件ReadOnly，Review结构正证→Confirmed/evidence-observed且原bytes/InFlight不改；同文件显式Confirm写盘→PersistenceFailed/null保持InFlight；恢复Normal后Confirm→Applied Confirmed；终态再Review→NotConfirmed/not-awaiting，无lock/tmp。
 - 本轮最终Release重建完整Rules665（662+3）与Game235（232+3）全部通过，共900项，零警告零错误。
 - 限制：评审输入仍是调用方提供的规范化证据包，可由FileStore解码或手工构造；结构有效+键一致仅保证本地关联形状，不证明独立采集、归因真实、周期权威或奖励到账。旁车文件不自动送入评审，评审也不存档/追加审计日志；若文件或账本在取证据后变化须由调用方重读。存在跨文件非原子与TOCTOU，没有统一跨账本/证据锁或强制锁。Review结果Confirmed只是本地规则认可的正向证据，不持久改状态、不授权RPC、不代替独立验证/签名/回执；Unknown仍需显式解决办法。无Host/RPC/真实采集或实机。
+
+## 本轮新增（goal round 203）
+
+- 扩展`Game/CyclicStory/CyclicNoteAttemptCoordinator.cs`：新增既有同名重载`ConfirmInFlightFromEvidence(CyclicNoteRewardClaimEvidence? evidence)`；原(long attemptId,before,after,independent,exclusive)入口与Review/Prepare等均保持。本轮无Rules行为修改，完整重跑验证。
+- 新重载流程：同一合作租约TryAcquire→ReadState实际账本（坏/结构非法或租约占用→Unavailable/null，不进入评审）→`CyclicNoteRewardClaimEvidenceRules.Evaluate(current,evidence)`。若!Confirmed返回Rejected+原原因+实际未变current（包含bundle-invalid、attempt-not-found、key-mismatch、not-awaiting-confirmation及所有confirmation门槛原因），一律不写，也不推断业务拒绝。仅Confirmed=true才取evidence.AttemptId调用CyclicNoteAttemptRules.SettleInFlight(current,id,Confirmed)并用共享Persist写盘Valid结构值Equals回读；成功Applied原因`cyclic-note-attempt-confirmed`、Ledger为唯一真实原Key已Confirmed。评审与写在同一合作租约内，不存在先Review释放再Confirm的窗口。
+- 持久失败区分：坏/占用在ReadState/拿租约返回Unavailable/null不动坏文件；真实ReadOnly等Write IO/权限异常→PersistenceFailed persist-failed/null，保留原InFlight不伪报Confirmed；PersistenceUnverified继承既有未确定性故障注入分支。缺失账本读取为合法Empty后纯评审→Rejected evidence-attempt-not-found、Ledger Empty、不创建文件。不调用ResolveUnknown，不处理Pending/Unknown/终态为确认；Abandoned也不能复活。
+- 仅写尝试账本，不读写证据旁车文件、不自动归档/追加审计日志；即使bundle由CyclicNoteRewardEvidenceFileStore解码而来也不回写其文件。成功确认后旁车原文完全不变；旁车可能另被删除或过时也不影响已合法传入的不可变bundle。无跨文件事务/锁、无凭证签名或来源真实性验证。
+- 新`CyclicNoteEvidenceBundleConfirmationTests`3项真实临时目录Game测试（Game235→238）：①真实Admit+受保护门得InFlight；Evidence FileStore真实写旁车→Read Valid成decoded→调新重载→Applied confirmed，唯一id7/原Key/Confirmed；新store协调器Inspect Observed同终态且旁车原bytes不变。再以同一decoded重调→Rejected evidence-attempt-not-awaiting-confirmation返回done、ledger原bytes不变；无lock/tmp。②真实InFlight原bytes快照后逐项传null、AttemptId0、单槽坏Before→bundle-invalid；错周期other-day或错任务33→key-mismatch；AttemptId8→attempt-not-found；独立声明false→evidence-not-independent；排他false→attribution-unproven；After非权威→snapshot-not-trusted；After仍未领→claimed-state-unconfirmed，全Rejected对应原因并返回实际InFlight且账本bytes/Inspect保持。另pending.json真实Pending以有效bundle→Rejected not-awaiting返回Pending且原bytes不变，目录仅attempts.json/pending.json无lock/tmp。③真实InFlight被外部租约占→Unavailable lock-busy/null原bytes保持；ReadOnly后新重载正bundle→PersistenceFailed persist-failed/null原bytes/store.Read Valid仍InFlight；恢复Normal重试才Applied Confirmed。missing→Rejected evidence-attempt-not-found/Empty不创建；broken坏schema→Unavailable schema-invalid/null坏原文不变，无tmp。
+- 本轮无Rules改动，Release重建Game并完整跑Game238（235+3）全过，Rules完整重跑665全过，共903项，零警告零错误。测试草稿修正了对目录文件数的单数断言（实际两预期文件）并移除无意义路径断言；最终通过。
+- 限制：仍只是以调用方提供的规范化证据包绑定实际InFlight后做本地状态确认；新重载不验证证据真实独立性/排他归因/权威周期或奖励到账，也不将bundle当作可信回执。无自动旁车归档、无与账本的原子提交、无独立第三方审计/加密/防篡改；成功仅本地Confirmed写入，若旁车保存失败或未调用保存不影响确认但缺审计副本，需另行妥善处理。无真实采集/Host/RPC/自动重试/奖励到账或授权。

@@ -96,6 +96,27 @@ public sealed class CyclicNoteAttemptCoordinator
     }
 
     /// <summary>
+    /// Explicitly settles a real InFlight entry as Confirmed only after the structurally valid evidence bundle is
+    /// associated with that actual entry by AttemptId and full key (including opaque period) and meets the unchanged
+    /// evidence thresholds. It persists only the ledger; it neither archives the evidence sidecar nor validates its
+    /// source authority, sends requests or awards anything.
+    /// </summary>
+    public CyclicNoteAttemptCoordinatorResult ConfirmInFlightFromEvidence(CyclicNoteRewardClaimEvidence? evidence)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-note-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var assessment = CyclicNoteRewardClaimEvidenceRules.Evaluate(current, evidence);
+        if (!assessment.Confirmed)
+            return new(CyclicNoteAttemptCoordinatorStatus.Rejected, assessment.Reason, current);
+        var change = CyclicNoteAttemptRules.SettleInFlight(current, evidence!.AttemptId, CyclicNoteAttemptOutcome.Confirmed);
+        if (!change.Accepted) return new(CyclicNoteAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
+    /// <summary>
     /// Explicitly resolves an actual Unknown entry as Confirmed only when an independent authoritative claim
     /// transition is verified against that persisted entry under the same cooperative lease. Unproven evidence
     /// keeps Unknown and is not a business rejection. It never touches InFlight/Pending/terminal entries, retries,

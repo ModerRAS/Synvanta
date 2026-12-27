@@ -260,3 +260,8 @@
 
 - 新增纯`CyclicNoteRewardClaimEvidenceRules.Evaluate(ledger,evidence)`：证据须结构有效且AttemptId存在，完整Key（Batch/原不透明Period/Task）与实际条目相等；仅真实InFlight用Evaluate、真实Unknown用EvaluateUnknown，其他阶段不确认。严格证据门槛全部复用、不改账本不自动结算。
 - 协调器新增只读`ReviewRewardClaimEvidence(evidence)`：同合作租约读实际账本→纯评审返回Confirmed/NotConfirmed并携带实际Ledger与传入Evidence，或Unavailable原因/null；不写账本/证据、不自动读旁车或确认。3新Rules+3新Game真实目录测试覆盖真实InFlight、Unknown、错键/阶段、旁车往返证据评审、只读、缺/坏/租约占。最终Release重建完整实跑Rules665+Game235=900，零警告错误。Confirmed仅本地证据评审，不是独立验证、到账、发送许可或授权；仍无真实采集/Host/RPC。
+
+## 当前实现进度（round203）
+
+- 协调器新增`ConfirmInFlightFromEvidence(CyclicNoteRewardClaimEvidence?)`重载：同一合作租约读实际账本→纯证据关联评审，仅结构有效且AttemptId与完整Key匹配真实InFlight、门槛全过才Settle为Confirmed并写盘结构回读Applied confirmed。未证Rejected原原因保原态；坏/占用Unavailable；真实ReadOnly写失败PersistenceFailed/null保持InFlight恢复后重试成功；不确认Pending/Unknown/终态、不解决Unknown、不自动归档/读旁车。
+- 3新Game真实目录测试：真实旁车解码bundle确认仅一次且旁车不变、重复终态拒保持原文；无效bundle/错键/门槛/缺id/Pending全拒不改实际InFlight；外租约/坏账/缺失/ReadOnly失败及恢复重试。本轮完整重跑Rules665+Game238=903，零警告错误。Confirmed仅本地传入证据评审后的状态写入，不验证真实来源也不代表奖励到账或授权；无Host/RPC。
