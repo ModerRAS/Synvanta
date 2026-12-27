@@ -1,0 +1,126 @@
+# 轮回故事与轮回便签：玩法要求与限制
+
+> 状态：重写需求 Draft。只读基线：`xjskp-sync-multi` main `7766d68`（核对版本 541.0.24）。故事/笔记的剧情语义、奖励数量多来自旧手册或代码注释；本任务未运行旧程序、未实机验证。
+
+## 1 玩法是什么
+
+轮回故事与轮回便签是两套限时活动，旧代码分别以 `tmpType/activityType=4003` 和 `4002` 识别，不是普通订单、签到或通用活动框架。
+
+- **轮回故事**：活动期内有可提交的“故事订单”，接口名为 `gs.actCyclicStory.enter` 与 `gs.actCyclicStory.recvOrderRwd`。旧自动化只筛选已就绪订单，按订单经验额度与每轮上限提交/领奖；积分类道具 ID 为 1108。订单可能消耗花材，具体奖励与剧情规则在本次核对中不完整。
+
+- **轮回便签**：活动期内最多 3 个任务槽与 `gs.actCyclicNote.enter` / `gs.actCyclicNote.recvTaskRwd`。旧自动化的目标是领取已满足条件的任务奖励，积分类道具 ID 为 1107。它另有一条“自然推进完成任务”的高风险分支，会进入其他种收/订单流程，不是单纯领奖。
+
+旧源码中的命令名、类型常量和筛选规则可核实；奖励表、道具用途、故事订单怎样增加经验及便签任务如何完成【待实机/配置核对】。
+
+## 2 自动化范围与非目标
+
+- **旧实现研究范围**：`work/garden-cyclic-story-line.mjs`、`work/cyclic-story-*.mjs`、`work/cyclic-note-*.mjs`。只研究其活动识别、筛选、请求边界与失败语义。
+
+- **新实现建议范围**：第一阶段**只读总结/候选诊断，两种活动写动作均关闭**。以后若要开，必须先单独验证活动实例、资格账本、奖励回执与写前落盘；不能把旧代码存在等同于验证通过。
+
+- **非目标**：不解锁/不读取未验证剧情奖励，不自动选剧情分支，不用轮回便签自然推进来间接种花/收花/浇花/下订单/雇珍珠，不付费刷新或消耗元宝换任务，不把活动包装成通用活动框架。
+
+- 旧 `autoSubmitCyclicStoryOrders=false`、`autoHandleCyclicNote=false`；新实现二者默认仍为关。它们不是每日必做奖励，而是可耗资源或触发其他写动作的复杂活动。
+
+## 3 要求与限制
+
+| 编号 | 要求或限制 | 级别 | 依据 |
+|---|---|---|---|
+| C01 | 轮回故事提交与轮回便签处理默认关闭，只能逐项显式启用；未通过新验证不得写 | 必须 | `work/automation-settings-defaults.mjs`、`work/automation-settings-normalize.mjs`；新项目安全规则 |
+| C02 | 不得用轮回便签“自然推进”作为无条件领奖或日常任务补完手段；只有纯领取证据充分才可能单独开放 | 不得直接继承 | `work/cyclic-note-line.mjs`、`work/cyclic-note-natural-completion.mjs` |
+| C03 | 写请求前必须确认活动存在、处于执行阶段、batchId 合法、时间可信且目标来自当前权威快照；未知即零请求 | 必须 | `work/cyclic-story-state.mjs`、`work/cyclic-note-state.mjs`、`work/garden-cyclic-story-line.mjs` |
+| C04 | 故事每轮最多提交 3 个；旧代码按 `min(3, 经验额度)` 收紧，额度为 0 停；仅选 ready 订单。新实现把经验额度未知也视为不得提交 | 必须 | `work/cyclic-story-config.mjs`、`work/cyclic-story-state.mjs`；未知不放行为新加强 |
+| C05 | 故事“仅最高经验”开关默认 false；开启时最多 1 个，排除冷却中、剩余时间>0、经验未知的订单，按经验降序、orderIdx 升序取首 | 必须 | `work/automation-settings-defaults.mjs`、`work/automation-settings-readers.mjs`、`work/cyclic-story-state.mjs` |
+| C06 | 便签只处理服务端权威任务槽与 `recvMap` 证明可领的任务，任务槽严格上限 3；演示/未知形状不猜 | 必须 | `work/cyclic-note-config.mjs`、`work/cyclic-note-task-slot.mjs`、`work/cyclic-note-state.mjs` |
+| C07 | 不把进入活动接口当免费只读；enter 可能自然推进任务或触发其他业务，预算和副作用未证明前不得自动调用 | 必须（新保守要求） | `work/cyclic-note-line.mjs`、`work/cyclic-note-natural-completion.mjs` |
+| C08 | 每个 `(活动实例, 日/周期, 目标任务或订单)` 至多一次意图；发出后结果不明不得重发，不得靠再次 enter 刷新成新机会 | 必须（新加强） | 旧实现靠再次 enter 确认，无完整耐久写前意图；见两模块 |
+| C09 | 不绕过“已完成/可领”条件，不消耗未授权资源、付费刷新、随机抽选或为凑订单拿走低库存花材 | 不得 | 活动规则与通用收益边界；故事订单成本和便签自然推进风险 |
+| C10 | 凭据、账号 ID、昵称、完整活动快照不得入日志 | 不得 | 隐私底线 |
+
+## 4 协议与数据
+
+### 4.1 轮回故事
+
+- 常量：`CYCLIC_STORY_ACTIVITY_TYPE=4003`、`CYCLIC_STORY_SCORE_ITEM_ID=1108`、`CYCLIC_STORY_MAX_SUBMIT_PER_CYCLE=3`、活动阶段常量 `CYCLIC_STORY_PHASE_ACTIVE=2`。接口：`gs.actCyclicStory.enter {batchId}`、`gs.actCyclicStory.recvOrderRwd {batchId, orderIdx}`。见 `work/cyclic-story-config.mjs`、`work/automation-game-contract.mjs`。
+
+- 活动期：官方 `bms/ems` 及 `duration_before/duration_after` 被归约为 0 预览前、1 预览、2 进行、3 结束后兑换、4 结束；只有进行阶段才自动提交。时间字段可由数值或字符串解析；缺失不应猜。见 `work/cyclic-story-config.mjs`、`work/cyclic-story-state.mjs`。
+
+- 经验额度：`expOrderNum` 为已用经验订单数、`expOrderMax` 为还能给经验的订单次数上限；旧代码算剩余 `max-expOrderNum`。达到上限后仍可能允许提交但不再给经验，旧策略停止自动提交以免白耗花材。依据 `work/cyclic-story-config.mjs`。
+
+- 候选动作：`getAutoSubmitCyclicStoryActions` 只取活动、phase=2、batchId 存在、ready 且 orderIdx 非空；普通模式按当前顺序切片至多 3；仅高经验模式排序取首；实际每轮循环再受 `min(3, 经验额度)` 与已尝试键去重。依据 `work/cyclic-story-state.mjs`、`work/garden-cyclic-story-line.mjs`。
+
+### 4.2 轮回便签
+
+- 常量：`CYCLIC_NOTE_ACTIVITY_TYPE=4002`、`CYCLIC_NOTE_SCORE_ITEM_ID=1107`、`CYCLIC_NOTE_MAX_TASK_SLOTS=3`、活动阶段 2。接口：`gs.actCyclicNote.enter {batchId}`、`gs.actCyclicNote.recvTaskRwd {batchId,taskId}`。见 `work/cyclic-note-config.mjs`、`work/automation-game-contract.mjs`。
+
+- 旧处理要求服务器时间 `timeTrusted=true`、活动存在且 in-period、正的安全 batchId；每次 enter 后要求权威任务槽恰好 3 个并逐槽校验，以 `recvMap` 判断可领。领奖后旧代码再次 enter 查 `recvMap`，确认才记 `receivedActions`，否则 `recv-task-rwd-unconfirmed` 并停下。依据 `work/cyclic-note-state.mjs`、`work/cyclic-note-task-slot.mjs`、`work/cyclic-note-line.mjs`。
+
+- 旧配置注释称存在 `$refreshCost:[[1,2]]` 的付费刷新点，但现有模块只登记 enter/recvTaskRwd，无刷新接口；这不能证明 enter 无成本或无自然推进副作用。该点未核实。
+
+## 5 默认值、开关、依赖与排序
+
+- **默认**：`work/automation-settings-defaults.mjs` 中 `autoSubmitCyclicStoryOrders:false`、`cyclicStoryOnlyHighestExperienceOrder:false`；`work/automation-settings-normalize.mjs` 也只接受显式 `===true`。`autoHandleCyclicNote` 未列在该默认对象，但规范化为显式 true 才开；`autoCompleteCyclicNoteHighestRewardTask` 同样默认 false。相关 UI 默认投影在 `work/system/profile-settings-defaults.mjs`。
+
+- **轮回便签实际门控**：`autoHandleCyclicNote` 与 `autoCompleteCyclicNoteHighestRewardTask` 是两个不同开关。旧 `getCyclicNoteNaturalCompletionSetting` 要求配置 `autoHandleCyclicNote===true` 且运行环境 `AUTO_HANDLE_CYCLIC_NOTE!=="0"`；另选最高奖励任务由第二个开关控制。不要把两者混成一个“领奖开关”。依据 `work/automation-settings-readers.mjs`。
+
+- **故事实际门控**：是否自动提交只读 `autoSubmitCyclicStoryOrders` 显式 true；仅最高经验是独立显式 true 的排序/上限模式，不自行开启提交。依据 `work/automation-settings-readers.mjs`。
+
+- **旧循环**：`work/automation-settings-defaults.mjs` 列 `cyclicStory`/`cyclicNote` 间隔各 2 分钟；来源是账户调度常量，不能替代额度门控，也不意味着开启后每 2 分钟必须请求。
+
+- **故事顺序**：先刷新权威状态 → active/phase/batch → 经验额度/每轮上限 → 普通 ready 切片或仅最高经验排序 → 逐单尝试 → 每次失败记录并避免同轮重复。**新顺序**：先恢复持久 pending/Unknown（若有）并阻断；只有无未决意图、无终止记录、资源预算允许时才写新意图。
+
+- **便签顺序（新）**：只读当前权威快照 → 活动/时间/严格槽位 → 可领且未尝试 → 评估不会推进任务/不触发其他写 → 写意图 → `recvTaskRwd` → 用独立只读证据确认。不得以再 enter 作为常规确认副作用；若只能靠 enter 确认，则该流程暂不自动化。
+
+## 6 失败、恢复、幂等
+
+- 【旧故事】循环最多 3 次，以 `batchId:orderIdx` 本轮去重；成功后刷新状态再选下一单。失败分类/是否跨轮冷却需看完整调用方。**旧实现没有等价于分享奖励的耐久 pending 账本**；不能保证请求中崩溃、超时或回包丢失后不重发。
+
+- 【旧便签】成功回包后依赖再次 enter 的 `recvMap` 确认；未确认记失败并停止。此机制在进程中断时没有持久 intent，重启后可能从同一个可领任务再次发起；自然推进分支还可能触发额外业务请求。两处均不能直接继承。
+
+- 【新实现要求】不论故事还是便签，均须先在每账号耐久账本写 attempt（接口、batchId、orderIdx/taskId、周期、唯一尝试号），提交成功后才能发送。超时、断线、崩溃、不可解析回包保留 Unknown；同键唯一约束禁止重发，宁可少领一次。
+
+- 【新实现要求】故事“成功”必须是可关联的奖励回执或后续权威状态显示该订单已提交/已领，不能只看 `ok`。记录消耗了哪些花材，资源变化绑定本次行动；若无法排除别的原因，则保持结果不确定并停止继续消耗。额度/经验是否到账同样以权威快照为准。
+
+- 【新实现要求】便签只接受权威 `recvMap`/任务槽的已完成且已领变化作为确认；普通请求失败不重试。若服务端允许重复领但返回“已领”，仍按已尝试终止到下一周期；错误文本仅诊断，不作跨版本稳定码。
+
+- 【新实现要求】扫描不越过已进入的下一阶段；故事结束兑换期不可自动领奖，便签时间不可信必须停。跨日/周期以服务器时间或明确周期标识解封，不能以本机时钟回拨/改日期清账本。
+
+## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+- 资产/模型：独立 `CyclicStoryActivity` 与 `CyclicNoteActivity` 资料模型；仅编译确认存在的配置表，保存版本和字段缺口。不要做能运行任意活动的通用解释器。
+
+- 只读投影：由同步快照解析活动阶段、batchId、订单 ready/冷却/预计经验、经验额度、任务槽与 recvMap；形状不符生成诊断，不生成写命令。
+
+- 策略：`StoryOrderPolicy` 默认 `Disabled`，显式启用后先检查额度与只读候选；`NoteRewardPolicy` 默认 `Disabled`，与“自然推进”分立为不同能力。自然推进不在 MVP 动作目录。
+
+- 持久化/动作：SQLite 每账号存活动实例周期、意图、回执、终止与 Unknown；写前原子提交。Fake 世界用于验证 3 个订单/3 个槽边界和崩溃恢复；生产组合不注册写动作，直到单独实机验收。
+
+## 8 验收要求
+
+1. 默认关：缺设置、空设置、损坏设置、非布尔 true、环境关（便签）均零写请求；故事两个开关与便签两个开关互不串联误开。
+
+2. 故事筛选：非进行期、非 4003、缺 batchId、非 ready、orderIdx 缺失不发；普通模式最多 3；经验剩余为 0 不发，为 1/2/3 时本轮上限分别收紧为 1/2/3；经验额度未知时新实现零提交；仅最高经验排除冷却/倒计时/经验未知，按经验降序再 orderIdx 升序取首。
+
+3. 便签资格：活动非 4002、时间不可信、槽位不等于 3、重复任务 ID、recvMap 不可读或任务未可领，零请求；不得通过“自然完成”或付费刷新达成。
+
+4. 幂等故障：在意图写入前/后、请求发送后回包前、回包确认后落盘前断电；两次启动与并发调度中，同订单/任务至多一次 RPC。Unknown 不因再次 enter 的可领快照被自动清除。
+
+5. 副作用：便签在无可领任务时零 enter、零自然推进、零种收/浇/订单/雇佣请求；故事资源预算不足或经验额度为 0 时零提交，失败不自动换更便宜订单重复消耗。
+
+6. 确认：仅 `ok` 不记成功；权威状态未显示目标已变必须显示“已派发/待确认”，不继续下一个消耗动作。日志不泄隐私。
+
+7. 以上以 Fake 回放/契约测试验收；在完成真实协议、活动开放与到账核验前，两个活动均保持默认关闭。
+
+## 9 未验证与待确认
+
+- 两种活动当前是否在期、具体可领奖励数量、道具 1107/1108 的用途、故事订单所需花材及预计经验计算、便签任务类型与完成条件均未实机确认。
+
+- 故事“自然结束/自动提交是否其实只是领奖”及 `recvOrderRwd` 是否同时提交并领奖，源码命名与注释不足以完全澄清；须以客户端协议与实机回执确认。
+
+- 便签 `enter` 是否必然自然推进、触发哪些业务写操作、是否有资源成本、`$refreshCost` 是否可达均未确认；旧读码注释提示风险，不应当作正式规则。
+
+- 便签“最高奖励任务”如何判定、是否仅按奖励价值且与普通任务共享次数未知；旧实现还依赖再次 enter 验证到账，可能引入额外副作用。
+
+- 两个模块缺少分享类两阶段耐久账本；注释称用户要求防重不等同于当前实现已防住进程崩溃或超时。该缺口与自然推进分支【新实现不得直接继承】。
+
+- 本文未补写旧手册的玩法/奖励结论；任何后续实机结论须保留版本、证据来源并区分旧实测与新验收。

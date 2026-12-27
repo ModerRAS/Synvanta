@@ -1,0 +1,104 @@
+# VIP 与月花：玩法要求与限制
+
+## 1 玩法是什么
+
+这里涉及一种可消耗权益和一件高价元宝商品，二者仅因时点耦合，不是同一个功能。
+
+| 对象 | 【旧行为】 | 资源性质 |
+| --- | --- | --- |
+| 一日 VIP 特权卡 | 道具 `1008` 经 `gs.bag.use {iid:1008,num:1}` 使用；注释称立即激活约 24 小时 VIP | 消耗库存道具，可能来自活动、礼包或其他玩家持有时点选择；不是无成本开关 |
+| 每日 VIP 礼包 | VIP 生效且今日未领时 `gs.rchgCard.recv {type:1}` | 有效期内每日权益；不买卡、不续费、不花元宝 |
+| 月花只读扫描 | `planMonthFlowerScan` 从同步读取当前在售月度 VIP 花 | 只读，不产生业务请求 |
+| 月花购买 | 专用 `gs.monthFlower.buy`，元宝购买当前档一粒种子 | 真实扣元宝且限购；旧默认价格上限 `168` 元宝，不能以单价理论值代替余额证据 |
+| 立即激活型奖励的时点门 | `work/vip-flower-timing.mjs` 判断含 `1008` 的奖励何时可领；`work/vip-activation-bridge.mjs` 为实验接线 | 领奖会立刻占卡并可能用掉换档前旧花购买机会 |
+
+【旧行为】`work/vip-timing-state.mjs` 明写 `VIP_TIMING_DEFAULT_ENABLED=false`、`VIP_TIMING_REAL_MACHINE_VERIFIED=false`；旧月花自动包装器也声明是未实机验证的显式测试开关。二者不属于默认开启的成熟功能，更不许当成新实现默认真值。
+
+## 2 自动化范围与非目标
+
+- 范围：VIP 仅观察卡片库存和 `cardMap` 的生效状态；旧实现可在显式开启后用一张已有卡、再领当日礼包。月花仅观察报价、限购、余额和时点；获得授权并验证后才考虑购买当期一粒。
+- 非目标：不充值、不买 VIP 卡、不买返场花、不买其他商品、不购买多粒、不续费、不代领 1008 后直接套现、不绕过实名/地区/支付限制，不进行任何真实网络调用。
+- 【新实现要求】用卡、领 VIP 礼包、买月花分别默认关闭且各有独立审计；只读扫描可开发验证，但不得被当成自动购买已启用。激活奖励桥是实验路径，不是新实现默认能力。
+- 【待实机确认】“立即激活”的具体时长、起算时刻、到期边界、领奖发道具还是直接发权益、旧花是否仍可买，都必须实机取证；本地常量只是旧代码假设。
+
+## 3 要求与限制
+
+| 编号 | 要求或限制 | 级别 | 依据 |
+| --- | --- | --- | --- |
+| VT-01 | VIP 线写接口只允许 `gs.bag.use`（`iid:1008`、`num:1`）和 `gs.rchgCard.recv`（`type:1`）；不得改数量或类型探测 | 必须 | `work/vip-timing-line.mjs` 头注释；`work/vip-timing-state.mjs` 常量 |
+| VT-02 | 用卡须同时满足：开关显式开启、背包明确 `1008` 数量 `>0`、服务端 `cardMap` 明确无生效 VIP；任一未知不得用“大概过期了”推断 | 必须 | `work/vip-timing-state.mjs` 的用卡规则；`extractVipLedger` |
+| VT-03 | 默认用卡窗口为本地 `20:00`（含）至 `23:00`（不含），可用开始/结束分钟环境键覆盖；配置非法必须阻断而非回退后照常发 | 必须 | `work/vip-timing-state.mjs` 的 `VIP_TIMING_DEFAULT_WINDOW_START_MINUTE`、`VIP_TIMING_DEFAULT_WINDOW_END_MINUTE`、`resolveVipTimingUseWindow` |
+| VT-04 | VIP 每日礼包只发给权威状态明确生效且 `receiveTime` 可判定不在本地今天的账号；生效未知、已领、当日字段无法解析均零请求 | 必须 | `work/vip-timing-state.mjs` 头注释与礼包规则；【新实现要求】 |
+| VT-05 | 单轮最多 `1` 次 VIP 请求；同轮优先用卡，用卡成功后同轮不得并发或紧接着领礼包，必须下一轮取得新账本再判定 | 必须 | `work/vip-timing-line.mjs` 头注释与分派逻辑 |
+| VT-06 | 失败冷却 `30` 分钟；持久状态为 `use`、`gift` 分别记录未决、成功日、冷却至；留存的尝试记录上限 `50` 不是每日可用次数 | 必须 | `work/vip-timing-state.mjs` 的 `VIP_TIMING_FAILURE_COOLDOWN_MS`、`VIP_TIMING_MAX_ATTEMPTS_KEPT`、`createEmptyVipTimingState` |
+| VT-07 | 发前必须成功写入 `pending`；写盘失败不发。崩溃遗留 `pending` 只能恢复成未知并进入冷却，不能当失败重发 | 必须 | `work/vip-timing-line.mjs` 的 `executePlan`；`work/vip-timing-state.mjs` 的 `recoverVipTimingPending` |
+| VT-08 | 不得把本地保存的“24 小时有效”当作服务端到期事实；卡生效后以服务端权威状态判断礼包，持续未知就持续跳过 | 必须 | `work/vip-timing-state.mjs` 未实机声明；【新实现要求】 |
+| VT-09 | 用卡是不可逆时点选择；若另一条线正在等可为月花换档提供 VIP 的奖励，必须先做跨功能机会成本门，不能让两条线各自决定后同时消耗持有时点 | 必须 | `work/vip-flower-timing.mjs` 的事故约束；【新实现要求】 |
+| VT-10 | `vip-gift-only` 只能领礼包，不能调用用卡或其他 `gs.bag.use`；它仍要求显式 `AUTO_VIP_TIMING` 开启，并非默认安全外挂入口 | 必须 | `work/automation-settings-readers.mjs` 的 `resolveVipGiftOnlyAutoLoop`；【新实现不得直接继承宽松环境入口】 |
+| MF-01 | 月度花购买只允许专用 `gs.monthFlower.buy`；不携带其他商品、返场、多颗或自行构造的购买数量字段 | 必须 | `work/month-flower-gate.mjs` 的 `MONTH_FLOWER_BUY_IFACE`、`MONTH_FLOWER_MAX_PURCHASES` 与头注释 |
+| MF-02 | 仅当币种是元宝、报价在含上限内、商品在售、当前 `buyCount===0`、VIP 明确生效、元宝余额明确且不少于报价时才可买；可选期望商品 ID 不匹配即阻断 | 必须 | `work/month-flower-gate.mjs` 的 `planMonthFlowerBuy`、`MONTH_FLOWER_YUANBAO_ITEM_ID` |
+| MF-03 | 每个决策周期至多 `1` 次尝试；旧默认价上限 `168` 元宝。期望 ID 和价格上限环境键是旧测试配置，不是用户可无视的扣费授权 | 必须 | `work/month-flower-gate.mjs` 的 `MONTH_FLOWER_DEFAULT_MAX_PRICE`、`MONTH_FLOWER_MAX_PRICE`、`MONTH_FLOWER_EXPECTED_ID` |
+| MF-04 | 独立账本已确认当前 `flowerId` 不重买；任何非 `confirmed` 残留、锁忙或状态损坏时零请求 | 必须 | `work/month-flower-auto.mjs` 头注释；`work/month-flower-gate.mjs` 的 `MONTH_FLOWER_PHASES` |
+| MF-05 | 自动规划只接受调用方明确标记 `snapshotFresh=true` 的新登录完整同步，不能读旧循环合并值；规划输入为真实 `flowerId`、结束时间、`buyCount`、VIP、余额与上限 | 必须 | `work/month-flower-auto-plan.mjs` 头注释与输入约束；`work/month-flower-auto.mjs` |
+| MF-06 | 1008 立即激活安全门：当前档真实结束时间前 `4` 小时（含）到前 `30` 分钟（含）、VIP 明确未激活、假定 `24` 小时生效后至少覆盖换档后 `30` 分钟；任一字段缺失或非法跳过 | 必须 | `work/vip-flower-timing.mjs` 的 `VIP_FLOWER_WINDOW_BEFORE_END_MS`、`VIP_FLOWER_MIN_POST_SWITCH_MS`、`VIP_FLOWER_ACTIVATION_DURATION_MS` |
+| MF-07 | 该时点门只是必要非充分条件；实验激活桥还必须经月花自动规划、既有奖励资格门和独立幂等账本，同一 `windowEndMs` 至多一次激活尝试，不因等待改道购买其他商品 | 必须 | `work/vip-activation-bridge.mjs` 头注释；【待实机确认】接线是否启用 |
+
+## 4 协议与数据
+
+- VIP 请求：`gs.bag.use` 的 `iid=1008`、`num=1`；`gs.rchgCard.recv` 的 `type=1`。可观察字段是背包道具数和 `cardMap`（旧代码把 `isMain` 或 `invalidTime > now` 视为生效）；每日领取相关 `receiveTime` 只用于判定本地日，不把原始时间线落入日志。
+- VIP 账本：`use` 与 `gift` 两个桶分别有 `attempts`、`pending`、`lastSuccessDay`、`cooldownUntil`，状态版本 `1`。默认目录信息见 `work/vip-timing-state.mjs` 的 `VIP_TIMING_STATE_DIR`；日志只写动作、原因码、时间、结果类别和响应字段名，不写凭据。
+- 月花数据：同步中的 `monthFlower.flowerId`、`buyCount`、VIP 账本、元宝余额；在售与结束时间来自 `openMap.shop_item_5.ext` 的当前档报价。规划摘要保留阶段、原因码、价格上限、起止时点、所需 VIP 覆盖截止；不保存原始同步包。
+- 月花账本阶段为 `pending`、`in-flight`、`confirmed`、`rejected`、`delivery-unknown`；独立账本还可能附带白名单自动计划摘要和实验激活尝试，所有写入须保持现有字段并原子持久化。
+- 时间：VIP 窗口和 `lastSuccessDay` 使用本机本地时间；月花购买资格优先取登录同步的服务器毫秒 `$other.ms`，缺失才用调用方时间并标明来源；`resolveMonthFlowerEndTime` 只认当前档真实 Unix 起始/结束秒。服务端日切、活动档期与服务器时钟是否和本机一致未实测，新实现必须分清本地日程与服务器截止时间。
+
+## 5 默认值、开关、依赖与排序
+
+| 项目 | 【旧行为】 | 【新实现要求】 |
+| --- | --- | --- |
+| VIP 用卡与礼包 | `work/vip-timing-state.mjs` 默认 `false`；只有 `AUTO_VIP_TIMING` 为 `1/true/on/yes` 才开 | 默认关闭；账号设置唯一事实源，显式同意后才验证性开启 |
+| VIP 窗口与冷却 | 默认 `20:00–23:00`、冷却 `30` 分钟；开始/结束分钟可经环境覆盖 | 窗口是建议初值不是实机事实；非法配置阻断，不静默回退 |
+| 月花独立扫描 | `AUTO_ONLY=month-flower-scan` 且 `ACTION=auto-loop`、`MAX_CYCLES=1`；否则未启用，非单轮直接拒绝 | 只读诊断可保留同等严格边界，不生成任何写意图 |
+| 月花自动购买 | `MONTH_FLOWER_AUTO_ENABLED === "1"` 的验证期开关；默认关闭 | 默认关闭且用统一账号设置；旧验证环境变量不能开启新写路径 |
+| 月花价格上限 | 常量默认 `168` 元宝；环境键可覆盖，可选期望 ID | 新账号配置建议沿用 `168` 为硬上限初值，必须实读当前价与余额；提高上限属于新授权 |
+| 实验激活桥 | 依赖月花自动包装器显式 `MONTH_FLOWER_AUTO_ENABLED=1`、新登录快照和现有奖励账本 | 默认不接线；先验证同档不重复领与跨功能互斥，再单独评审 |
+
+依赖与顺序：账号写锁/停止旗标 → 总开关与资源预算 → 只读状态与时钟 → 跨功能时点门（若有 1008 奖励）→ 纯规则规划 → 耐久意图 → 单次请求 → 回执/刷新验证 → 结案。VIP 线先用卡或先领礼包不可并行决定；月花必须知道其他线是否刚消耗或即将领取 1008。实验奖励桥还依赖既有宝箱线账本，不能用本文件新增一套平行重复领取入口。
+
+### 5.1 关键默认值解读
+
+- 旧月花自动规划的 `168` 是价格上限而不是目标消费额；实际请求金额只能来自服务端报价。环境覆盖和期望 ID 是验证工具，不是给用户的默认推荐。
+- 旧 VIP 每日礼包顺延/窗口假设涉及立即激活卡，两个写动作间的新鲜读取是必要条件；不能因同一轮没有别的动作就复用陈旧余额。
+- 新实现的实际开关、时钟、授权与网关均由宿主注入以便 Fake 验证；默认关闭时纯状态展示仍可运行，但必须显示与运行行为一致。
+
+## 6 失败、恢复、幂等
+
+1. VIP 写前先落 `pending`；请求回包后写 `accepted/成功日` 或确认失败冷却。网络超时、进程退出、仅收到接受回执均不等于成功；恢复的遗留 `pending` 只标未知并冷却，禁止自动重卡或重领礼包。
+2. 用卡确认至少需要 `1008` 扣减与服务端生效状态变化相互印证；礼包确认需要当日领取状态或权益账本变化与本次动作关联。总量变化可能来自其他进程或奖励，不能单独归因。
+3. 月花购买使用共享锁和独立账本，先 `pending` 再 `in-flight`；明确拒绝才可结案为 `rejected`，超时或无法归因记 `delivery-unknown`，保留未决，任何非 `confirmed` 残留都阻断后续购买。不得用本地减元宝代替服务器扣款验证。
+4. 只有服务端权威证据证明未扣款、未得花或未收礼，且经过显式恢复处理，才可重新具备尝试资格；冷却到期、新周期开始、重启均不自动等于允许重试。
+5. 停止后不发新写请求。对账日志以占位符账号、动作 ID、白名单字段和原因码关联，绝不输出卡号、凭据、原始同步包或隐私标识。
+
+## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+- VIP：`VipEntitlement`、`VipCardInventory`、`VipUseWindow` 与 `VipActionPlanner` 纯函数；输入权威账本、开关、可注入时钟、持久未决状态，输出用卡/礼包/等待/阻断。礼包与用卡共享单轮预算对象。
+- 月花：`MonthFlowerOffer`、`MonthFlowerSnapshotFreshness`、`PurchaseAllowance`、`VipActivationWindow`、`MonthFlowerBuyPlanner`；纯计算只输出计划与原因，不读文件、不取系统时间。
+- 应用/持久化计划：`PurchaseIntentJournal` 用原子写与唯一尝试键实现两阶段落盘，锁与授权由宿主注入；`IReceiptClassifier` 把接受、明确失败、未知分开，未经关联验证不产生 `Confirmed`。
+- 跨功能协调：由同一账号的权益预算/时点协调器持有“近期是否可能消耗 1008”的事实，VIP 线与月花线均只读该协调状态，实际算法待实机建模。
+
+## 8 验收要求
+
+- VIP 用卡 Fake 时钟：本地 `19:59:59`、`23:00:00` 零请求，`20:00:00` 仅在显式开启、库存 `>0`、明确未激活时得到一次 `gs.bag.use`；开始与结束分钟非法时不回退执行。
+- Fake 状态依次为生效未知、已生效且今日未领、今日已领：分别得到零请求、至多一次 `gs.rchgCard.recv`、零请求；同轮用卡成功后不能再出现礼包请求，下一轮新快照才重新规划。
+- 注入写盘失败、回包前进程终止、超时三种故障：均无第二次用卡或礼包请求；重启读取到未知残留并冷却 `30` 分钟，未知取消或过期不能直接恢复写权限。
+- 月花规划表驱动覆盖：非元宝、价格 `169>168`、报价 `168` 且余额足够、`buyCount=1`、VIP 未激活/未知、余额未知、停售、期望 ID 不符；仅在全部允许时产生一个预算为 `1` 的购买计划，默认上限是 `168`。
+- 月花账本已有当前档 `confirmed`、任意非确认残留、锁忙、未标记新鲜快照时，网关收到的请求数为零；`pending` 写盘失败不发；发送后超时保留未知且不重发。
+- 1008 时点门在 `end-4h`、`end-30m` 边界、提前 1 毫秒、过晚 1 毫秒、已激活、结束时间非法、覆盖不足换档后 `30` 分钟时给出预期结果；激活桥同一 `windowEndMs` 并发两次只有一次尝试。
+- 单元/Fake 测试证明各写开关默认关闭、无法由只读扫描或另一个功能的开关激活；真实 VIP 时长、扣款与到账未经真实环境验证前，不把 Fake 通过写成旧游戏实测通过。
+
+## 9 未验证与待确认
+
+- 【待实机确认】使用 `1008` 后即时激活还是延迟生效、真实到期时间与到期边界、与已生效 VIP 叠加规则、设备时区对每日礼包的影响。
+- 【待实机确认】`gs.bag.use` 对已生效 VIP 是拒绝还是顺延、超时后服务端是否已消耗卡、同步 `cardMap` 何时收敛；旧代码只是按未实测注释防护。
+- 【待实机确认】月花 `168` 元宝默认上限、实际当前报价和限购、VIP 是否购买的硬性前置、返场/换档时序、旧花是否只能在成为旧款前购买，以及发奖是种子还是其他权益。
+- 【待实机确认】奖励道具 `1008` 的宝箱资格、发奖是否即时改变背包或 VIP、试点门假设的精确 `24` 小时和换档后 `30` 分钟余量是否与服务器一致；实验激活桥未完成真实闭环验证。
+- 【待确认】旧计划/笔记中的事故复盘与用户决定是二手资料，旧测试验证的是规则实现而非生产行为；在授权实机验证前全部保持关闭。

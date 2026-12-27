@@ -1,0 +1,90 @@
+# 花升级：玩法要求与限制
+
+> 状态：Draft（重写需求，未实现）。依据：旧仓库（只读）`work/flower-upgrade-state.mjs`、`work/flower-upgrade-guard.mjs`、`work/flower-upgrade-guard-ledger.mjs`、`work/flower-upgrade-line.mjs`、`work/flower-upgrade-only-gate.mjs`、`work/flower-level-config.mjs` 及 `work/flower-upgrade-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
+
+## 1. 玩法是什么
+
+【旧行为】花升级是消耗金币（`gold`）与对应花的"精华"类道具（旧代码称 `elite`，按花的 `eliteId` 计）把一种花的培育等级提升一级，从而改变该花的产出/售价相关数值。同步源为 `cultivateTot.cultivateMap`（或 `cultivate.cultivateMap`、`cultivateMap`）下按 `flowerId` 的 `lvl/level/lv`。等级需求来自静态配置 `c_flowerLevel`（由 `work/flower-level-config.mjs` 的 `loadFlowerLevelConfig`、`getFlowerUpgradeRequirement` 读取）。
+
+旧程序把花升级视为**消耗金币与精华的付费性成长投资**，因此加了守卫（guard）：只在白名单花、库存/可下种、单步"每滴增产"、双口径回本天数、升级后仍守住金币/精华底线、轮/日额度全部成立时才升级一次。
+
+## 2. 自动化范围与非目标
+
+**范围内**：派生升级候选（当前等级、下一级费用 `gldCost`/`eliteCost`、可升级性）；在 guard 模式下执行至多一次升级并经权威观察确认。
+**非目标**：
+- 不买金币、不买精华、不卖花换金币来凑升级；不花元宝。
+- 不做旧 `legacy`（无守卫）路径的自动升级——新实现**不得直接继承**旧路径。
+- 不领取升级相关分享奖励（见分享文档）；不做花升级之外的任何培育/合成。
+
+## 3. 要求与限制
+
+| 编号 | 要求或限制 | 级别 | 依据 |
+|---|---|---|---|
+| U-01 | 只有`gs.cultivate.upgrade` 一个升级接口，参数 `{ flowerId }`；不得传等级、费用或次数 | 必须 | `work/flower-upgrade-only-gate.mjs`（`FLOWER_UPGRADE_ONLY_IFACE`）、`work/flower-upgrade-line.mjs` |
+| U-02 | 升级候选必须读自权威同步 `cultivateMap`，下一级费用与需求来自配置表；配置缺失或候选不完整时不发请求（fail-closed） | 必须 | `work/flower-upgrade-state.mjs`、`work/flower-level-config.mjs` |
+| U-03 | 总开关旧四态：未设置/空 = 旧路径（无守卫）；`"0"` = 全关；`"guard"` = 新闸门；其它值 = 未知模式，**fail-closed** 不发请求 | 必须 | `work/flower-upgrade-guard.mjs`（`classifyFlowerUpgradeGuardMode`） |
+| U-04 | 【新实现要求】只实现 guard 语义且默认关闭；旧 `legacy` 默认放行与未知值回落均属【新实现不得直接继承】；新开关只有"关/开（guard）"两态，非法配置视为关 | 必须 | 旧默认 `legacy` 无守卫；通用规则 |
+| U-05 | guard 默认门槛：保留金币 `minGold = 10000`、保留精华 `minEssence = 10`、每轮最多 `maxPerRun = 1`、每日最多 `maxPerDay = 1`、每日金币花费上限 `maxGoldPerDay = 10000`、最长回本 `maxPaybackDays = 3`、估算参数 `waterDropsPerDay = 720`、`sellPriceRate = 0.45` | 必须 | `work/flower-upgrade-guard.mjs`（`FLOWER_UPGRADE_GUARD_DEFAULTS`） |
+| U-06 | 判定合取项：花在白名单 `FLOWER_UPGRADE_GUARD_WHITELIST` 内 ∩ 当前可下种（种子/解锁条件满足）∩ 单步每滴增产为正 ∩ 双口径回本天数合格（金币+精华成本按日产水滴、售价折算）∩ 升级后金币仍 >= `minGold`、精华仍 >= `minEssence` ∩ 轮额度、日额度、日金币上限均未满 | 必须 | `work/flower-upgrade-line.mjs` 注释与 `work/flower-upgrade-guard.mjs` |
+| U-07 | 守卫拒绝（任一条件不满足）时产生 0 次写请求；拒绝原因可记录，不得"重试到通过" | 必须 | `work/flower-upgrade-guard.mjs`、`work/flower-upgrade-guard.test.mjs` |
+| U-08 | 通过后走两阶段落盘（pending → dispatched/结果），**恰好发 1 次** `gs.cultivate.upgrade {flowerId}`；无论回包成功、业务拒绝还是结果未知，本次调用立即结束，**不回退旧候选循环**、不换下一个候选花再试 | 必须 | `work/flower-upgrade-line.mjs`（第 118–120 行注释）、`work/flower-upgrade-only-gate.mjs` |
+| U-09 | 回包为业务拒绝（`errMsg`）后进入拒绝冷却，默认 `FLOWER_UPGRADE_REJECTION_BACKOFF_MS = 5 * 60 * 1000`（5 分钟，可被配置覆盖为 0）；冷却期内不发升级请求 | 必须 | `work/flower-upgrade-line.mjs` |
+| U-10 | 结果不确定（超时/断线）时不得重发、不得换候选；只做权威回读/等待同步确认 | 必须 | 通用规则 |
+| U-11 | 成功至少要有其一：等级上升（`afterLevel - beforeLevel > 0`）、金币扣减 >= `gldCost`、精华扣减 >= `eliteCost`；或单独权威回读确认等级提升。旧证据布尔为三者 OR，更严格新实现不得仅凭金币/精华扣减就认定升级成功（可能是其它消耗），须优先等级变化 | 必须（新实现更严） | `work/flower-upgrade-line.mjs`（`buildFlowerUpgradeEvidence`） |
+| U-12 | 权威观察次数受限：旧 only-gate 说明"拒绝/异常/无成功壳零回读"，至多取 1 次权威 after（`gs.usr.lazySync`）；回读本身是读请求，受读取节流 | 必须 | `work/flower-upgrade-only-gate.mjs` 文件头注释 |
+| U-13 | 日/轮计数台账必须有 pending 态与确认态，崩溃恢复只读账本与同步；pending 未被证实前占额度且阻塞重发 | 必须 | `work/flower-upgrade-guard-ledger.mjs`、`work/flower-upgrade-guard.test.mjs` |
+| U-14 | 新实现默认关闭花升级（消耗金币+精华且旧默认路径无守卫）；完成新程序真实验证并通过产品确认后才开放 guard 模式 | 必须 | 通用规则；旧默认开启结论【待实机确认】 |
+
+## 4. 协议与数据
+
+| 用途 | 接口 | 参数 | 依据/验证 |
+|---|---|---|---|
+| 升级 | `gs.cultivate.upgrade` | `{ flowerId }`（正整数，来自候选） | `work/flower-upgrade-line.mjs`、`work/flower-upgrade-only-gate.mjs` |
+| 权威回读（读） | `gs.usr.lazySync`（旧封装 `refreshLazySync`） | 无业务参数 | 仅 that-gate 流程使用，最多 1 次 |
+
+**同步/配置字段**：`cultivateTot.cultivateMap[flowerId]` 的 `lvl`（旧兼容 `level`/`lv`）；金币来自 `garden-state.mjs` 的 `getGardenResourceStatus(sync).gold.count`；精华来自背包 `getItemCount(sync, eliteId)`；候选对象含 `flowerId, eliteId, gldCost, eliteCost` 及守卫计算所需产量/售价配置（`work/flower-upgrade-state.mjs`、`work/flower-upgrade-line.mjs`）。环境变量：`AUTO_HANDLE_FLOWER_UPGRADE`、`FLOWER_UPGRADE_GUARD_WHITELIST`、`FLOWER_UPGRADE_GUARD_MIN_GOLD`、`FLOWER_UPGRADE_GUARD_MIN_ESSENCE`、`FLOWER_UPGRADE_GUARD_MAX_PER_RUN`、`FLOWER_UPGRADE_GUARD_MAX_PER_DAY`、`FLOWER_UPGRADE_GUARD_MAX_GOLD_PER_DAY`、`FLOWER_UPGRADE_GUARD_MAX_PAYBACK_DAYS`、`FLOWER_UPGRADE_REJECTION_BACKOFF_MS`。
+
+## 5. 默认值、开关、依赖与排序
+
+- 旧总开关默认值：未设置 = `legacy`（无守卫自动升级，【新实现不得直接继承】）；`"guard"` 才启用上述门槛。默认门槛数值见 U-05。
+- 轮/日金额计数以守卫账本为准（`work/flower-upgrade-guard-ledger.mjs`）；日切规则沿用旧账本的日键实现，具体日窗时区列入待核实。
+- 候选来源：白名单在配置可用时优先；候选按旧 `getFlowerUpgradeCandidates` 枚举，但 guard 模式下**一次调用只评估到"首个通过"或"全部拒绝"为止，最多一次发送**。
+- 排序依赖：先读权威同步与配置 → 成本与门槛估值（纯函数）→ 守卫判定 → 账本 pending → 发送 → 回读/同步确认 → 更新账本。花升级与分享奖励是两条独立链，升级成功不触发自动分享（分享另见文档）。
+
+## 6. 失败、恢复、幂等
+
+- **业务拒绝**：退出本次调用，记拒绝时间进入 5 分钟冷却；不尝试其它候选。
+- **超时/断线/崩溃**：保留 pending/dispatched 不确定，不重发；重启后先读权威同步确认是否已升级及扣费，再决定解除阻塞；账本中未落定的 pending 计入当日额度。
+- **重复同步**：等级已升且扣费已发生 → 记为已确认，不再次触发。
+- **拒绝冷却**：仅业务拒绝进入；不确定不进入"冷却后重试"，而是保持不确定直到证据到位。
+- **幂等键**：一次调用至多一个 `flowerId`，至多一个在途请求；不允许同轮改选其它花。
+
+## 7. 在 Synvanta 里的纯 C# 落点（计划）
+
+- 领域纯函数：`FlowerUpgradeCatalog`（读配置得到需求表）、`FlowerUpgradeCandidatePolicy`（候选枚举与可升级判断）、`FlowerUpgradeGuard`（门槛/回本/额度合取，返回允许或拒绝理由）、`FlowerUpgradeEvidence`（前后等级、金币、精华对比）。
+- 协议：`gs.cultivate.upgrade` 请求 `{flowerId}` 与回包；读 `gs.usr.lazySync` 只用于确认。
+- 动作：`UpgradeFlowerOnceAction`（两阶段意图 + 单次发送 + 可选一次权威回读）。
+- 账本：`FlowerUpgradeDailyLedger`（日期键、轮/日计数、日金币、pending、拒绝冷却时间），迁移旧 JSON 仅作参考、不直接复用格式。
+- 依赖：金币/精华资源读取器、时间权威、引擎动作槽、验证器。
+
+## 8. 验收要求
+
+1. **候选与门槛**：金币 `9999`（< 10000）或精华 `9`（< 10）时请求数为 0；升级后金币或精华会跌破底线的候选被拒；`maxPerRun`/`maxPerDay`/`maxGoldPerDay` 任一已满时请求数为 0；白名单外、不可下种、每滴增产非正、回本超 3 天的候选被拒（逐项用例）。
+2. **单次发送**：构造多个可升级候选，单次调用只发 1 次请求；首个候选业务拒绝后不再尝试第二个。
+3. **未知模式 fail-closed**：总开关为非法字符串（如 `"true"`）时请求数为 0；`"0"` 时请求数为 0；新实现无 `legacy` 放行分支。
+4. **拒绝冷却**：业务拒绝后 5 分钟内再次调用，请求数为 0；不传/传 0 覆盖时按配置生效。
+5. **成功确认**：回包成功但前后等级、金币、精华都无变化 → 不记成功，保持不确定并以 0 次额外写请求等待同步；等级 +1 或扣减达标但有其它模棱两可变化时，新实现以等级变化为确认依据。
+6. **不重发**：模拟超时后重启，只读同步不重发；账本 pending 计入额度。
+7. **回读上限**：guard 拒绝或异常路径不产生任何回读；允许路径至多 1 次权威回读。
+8. **默认关闭**：新程序未验证前开关默认关且唯一事实来源。
+9. **数值单测**：默认门槛常量与旧源码一致（10000/10/1/1/10000/3/720/0.45），5 分钟拒绝冷却常量一致。
+
+## 9. 未验证与待确认
+
+- **回本天数"双口径"的具体公式**（金币口径与水滴口径、`sellPriceRate 0.45`、`waterDropsPerDay 720` 如何折算）未逐行核对【待核实】；新实现须在配方文档化后再启用。
+- **"可下种"判定的具体来源**（种子库存、解锁等级还是配置表字段）未逐行核对【待核实】。
+- **旧 `legacy` 默认路径**的确切选择规则（是否升级全部候选、是否有其它默认上限）未逐行核对；它无守卫、属【新实现不得直接继承】。
+- **升级后实际收益/产出关系**：仅知旧守卫以配置估算；服务端是否还有其他升级前置（任务、道具种类）【待实机确认】。
+- **旧证据 OR 判定**（扣费或等级任一为真）可能把其它消耗误判为升级成功，属旧实现缺陷倾向，新实现已收紧为等级变化优先。
+- **日切时区**：旧守卫账本的日键实现未核对，【待实机确认】。
+- **旧默认启用/实机验证状态**：旧文档/测试可能声称实测通过，属二手证据；新程序未验证，默认关闭。
