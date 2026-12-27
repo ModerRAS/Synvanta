@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round172）顾客订单拒单冷却显式FileStore：Missing/Valid/Invalid Snapshot读出、目录目标Invalid read-failed；Write经严格Codec、同目录临时无BOM UTF8/flushToDisk/原子Move并清temporary；可选非等待合作.lock不自动参与读写；不自动记录失败/拒单/清过期/改坏文件。3新Game真实临时目录测试；本轮完整实跑Rules606+Game181=787零警告错误。仅存储无协调器/真实账号/发送。
+> 2026-12-28（round173）顾客拒单失败冷却显式协调器：合作租约下Inspect按npc/now读阻断且不写；RecordExplicitRejectCallFailure仅显式失败事实经Rules10min饱和延长→写→结构读回Applied；只影响该NPC，届满即不阻但保留，无效参数拒/保守Inspect，坏/占用不可用，只读写失败不Applied。3新Game真实临时目录测试；本轮完整实跑Rules606+Game184=790零警告错误。无自动拒单/失败分类/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1475,3 +1475,14 @@
 - 非法输入：构造空白/null Write/bad Snapshot/重复NPC/非正NPC或until抛异常且不建目录；坏JSON账本Read Invalid/null schema并保留原文，后续非法Write不覆盖；覆盖为not-json再读json-invalid保留原样；合法Write Empty恢复Valid；数据路径目录Invalid read-failed；无tmp。租约两实例互斥/同实例重复拒绝/持有期间仍可写正确快照/Dispose幂等释放可重取/lock删除。
 - 本轮分别实际完整跑Rules606（无规则改动、重跑）与Game181（178+3真实临时目录），总计787，0警告0错误。
 - 限制：单文件显式路径与进程内门，原子tmp/fsync/Move尽力无目录fsync掉电恢复实测/迁移；可选租约无自动读保护；无协调器/回读确认/账号账本绑定/真实10分钟失败来源/重复调用分类/自动过期清理策略；未接任何自动拒单流程/订单API/主机发送，默认关闭。Valid或Recorded不是失败发生或动作授权。
+
+## 本轮新增（goal round 173）
+
+- 新 `Game/CustomerOrders/CustomerOrderRejectCooldownCoordinator.cs`：状态Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified/Inspected；结果`(Status,Reason,Snapshot?,Blocked?)`。构造store null用ArgumentNullException.ThrowIfNull。仅单文件显式路径协调冷却快照，不做账号认证/实际账号范围隔离（由调用方选择对应路径）。
+- `Inspect(npcId,nowUnixMs)`在TryAcquireExclusiveLease租约下只读Read；Missing→Rules.Empty、Invalid→Unavailable(codec原因)/null、结构校验通过后调用既有`IsBlocked(snapshot,npcId,now)`。正npc和正now时blocked→Inspected/`customer-order-reject-cooldown-blocked`，否则not-blocked；对零负参数仍conservative Blocked true并返`...arguments-invalid-conservative`不抛不写。过期条目只判不阻不删；其它npc互不阻断（租约会在缺失路径创建瞬态父目录/.lock，不写数据文件）。
+- `RecordExplicitRejectCallFailure(npcId,nowUnixMs)`只接收调用方明确输入，不解析错误/不推断调用失败、不执行拒单：租约读Missing→Empty，非法/损坏→Unavailable原文件不动；验证通过后调`CustomerOrderRejectCooldownRules.RecordRejectCallFailure`。参数无效返回Rejected+`customer-order-reject-cooldown-arguments-invalid`+原快照、不写；Accepted后新/更新NPC直到now+600000ms饱和，绝不缩短该NPC旧until，其它NPC保留，按NPC升序。结构比较Same逐条目NpcId/until相等；相同则Applied recorded不写，变化才_store.Write(next)，IO/权限→PersistenceFailed reason `customer-order-reject-cooldown-persist-failed`/Snapshot null/Blocked null；回读Valid且Same才Applied recorded+next，否则PersistenceUnverified null。
+- 删除/清理策略、真实账号范围/时间源、失败分类、自动拒单调用与成功回执、策略默认开关接线均未实现；Blocked仅为调用方快照读取，不是对其他NPC请求放行或允许拒单的授权。
+- 新增3项Game真实临时目录测试：缺失Inspect Inspected空/不阻断不建数据文件→显式失败NPC5 Now持久Now+600000且Blocked null；新实例Now+599999阻/Now+600000不阻仍保留值，别NPC不阻；加NPC2按ID有序，NPC5较早失败不减旧until，较晚失败延长至Now+601000；双NPC写回新实例仍各自正确、无tmp/lock。
+- 无效：null store构造ArgumentNull；npc0/-1或now0/-1 Record Rejected arguments-invalid原快照不写；Inspect同参数conservative Blocked true arguments-invalid-conservative。覆盖坏JSON只读Unavailable schema-invalid/nulls原样，空文件json-empty不覆盖无tmp/lock。租约持有期间两操作Unavailable lock-busy nulls且释放后Empty；合法Empty设只读后真实Record→PersistenceFailed/null，只读Inspect仍不阻且Empty不修改无tmp/lock，恢复可写后Record Applied正确until。
+- 本轮分别实际完整跑Rules606（无规则改动重跑）与Game184（181+3），总计790，0警告0错误。PersistenceUnverified分支沿用模式，尚无确定性故障注入实测。
+- 限制：仅单文件合作协调，租约非强制；无跨文件/多NPC原子事务、目录fsync/掉电恢复/迁移；无真实账号绑定/API失败分类/自动拒单/发送/Host策略。冷却记录/Blocked/Applied均本地状态事实，不代表实际拒单发生、成功或授权。

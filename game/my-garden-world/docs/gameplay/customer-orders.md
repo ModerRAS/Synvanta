@@ -134,3 +134,8 @@
 
 - 新增 `CustomerOrderRejectCooldownFileStore` 显式路径存储顾客拒单失败冷却快照：Missing/Valid/Invalid，目录数据路径Invalid；Write经Codec验证、临时UTF8无BOM/flushToDisk/原子覆盖并清临时，按NPC升序规范JSON。可选非等待合作.lock租约不自动参与读写。
 - 3新Game真实临时目录测试；本轮完整实跑Rules606+Game181=787，零警告错误。仍无持久协调器/账号绑定/真实失败或10min时间源/自动过期清理，不自动拒单或发请求；存储成功不等于发生过拒单失败或动作授权。
+
+## 当前实现进度（round173）
+
+- 新增 `CustomerOrderRejectCooldownCoordinator`：合作租约下Inspect按NPC与显式now只读判断阻断；RecordExplicitRejectCallFailure只记录调用方明确失败事实，沿用10分钟max饱和不缩短规则，写后结构值回读等值才Applied；无效拒、损坏/占用不可用、IO失败PersistenceFailed，不自动删过期。
+- 3新Game真实临时目录测试；本轮完整实跑Rules606+Game184=790，零警告错误。仅本地冷却协调，无真实失败采集/自动拒单/账号认证/回执/发送/Host策略；Recorded/Blocked/Applied不是执行或授权证明。
