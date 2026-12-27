@@ -210,3 +210,8 @@
 
 - 新增`CyclicNoteRewardConfirmationRules.Evaluate`纯确认规则：仅对InFlight尝试，以同批次前后两态可信快照核对目标前态已完成/可领/未领、后态已完成/已领，并按TaskId独立于槽序匹配；后态可领字段消失不阻止已领确认。独立只读证据、排他归因与两态无自然/其他写为显式前提，不采用错误文本，不把未确认当业务拒绝。
 - 4新Rules测试及本轮重建完整实跑Rules643+Game211=854零警告。仍为纯分类未接协调器/真实只读管线，不自动Settle或Resolve Unknown；无真实周期、权威回执或奖励到账证明，非重试许可或授权。
+
+## 当前实现进度（round193）
+
+- `CyclicNoteAttemptCoordinator`新增`ConfirmInFlightFromEvidence`：同一合作租约内读实际账本→纯确认规则；仅真实InFlight且完整正向证据才写为Confirmed并经结构回读核实，成功`cyclic-note-attempt-confirmed`。未证实Rejected保留原InFlight和原文，不写也不推断业务拒绝；不确认Pending/Unknown/终态、不自动Resolve、不发送或自然推进。
+- 3新Game真实临时目录测试验证真实Admit→InFlight→证据Confirmed闭环、确认后旧模型整批碰撞而纠正模型可预检下一候选、缺证保InFlight、租约占用、缺失/仅Pending不确认、真实ReadOnly写失败不伪Confirmed且恢复重试成功、坏账本不可用。本轮重建完整实跑Rules643+Game214=857零警告错误。仍仅本地证据确认，无真实独立只读管线/权威回执/奖励到账，非重试许可或授权。

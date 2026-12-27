@@ -68,6 +68,33 @@ public sealed class CyclicNoteAttemptCoordinator
         return Persist(current, change);
     }
 
+    /// <summary>
+    /// Under one cooperative lease, verifies independent authoritative claim evidence against the actual InFlight
+    /// entry in the note ledger. Only a Confirmed evidence decision settles that entry as Confirmed and persists it
+    /// with structural readback. Any unproven evidence is rejected without writing and is not a business rejection.
+    /// This never confirms Pending/Unknown/terminal entries, resolves Unknown, resends, enters or observes rewards.
+    /// </summary>
+    public CyclicNoteAttemptCoordinatorResult ConfirmInFlightFromEvidence(
+        long attemptId,
+        CyclicNoteRewardReadModel? before,
+        CyclicNoteRewardReadModel? after,
+        bool evidenceIndependentOfClaim,
+        bool attributionExclusiveToThisAttempt)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-note-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var confirmation = CyclicNoteRewardConfirmationRules.Evaluate(current, attemptId, before, after,
+            evidenceIndependentOfClaim, attributionExclusiveToThisAttempt);
+        if (!confirmation.Confirmed)
+            return new(CyclicNoteAttemptCoordinatorStatus.Rejected, confirmation.Reason, current);
+        var change = CyclicNoteAttemptRules.SettleInFlight(current, attemptId, CyclicNoteAttemptOutcome.Confirmed);
+        if (!change.Accepted) return new(CyclicNoteAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
         Execute(state => CyclicNoteAttemptRules.Reserve(state, attemptId, key));
 

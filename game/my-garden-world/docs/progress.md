@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round192）轮回便签奖励确认纯规则：只对InFlight尝试，以同批次前后可信快照验证目标从“已完成、可领、未领”变为“已完成、已领”，要求独立只读证据、归因排他且两态无自然或其他写；未确认不等于业务拒绝，不写账本不发送。4新Rules测试；本轮重建完整实跑Rules643+Game211=854零警告。
+> 2026-12-28（round193）轮回便签证据核实确认接线：协调器`ConfirmInFlightFromEvidence`在同一合作租约读实际账本再调用纯确认规则。仅真实InFlight且证据全足才写为Confirmed并结构回读，成功原因confirmed；证据不足为Rejected并保留原InFlight与原文，不当作业务拒绝。不确认Pending/Unknown/终态，不自动Resolve或发送。3新Game真实目录测试；本轮实际重建完整Game214+Rules643=857零警告。仅为本地确认，不是奖励到账或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1691,3 +1691,14 @@
 - 新4项纯Rules测试：①InFlight且前态目标可领未领→可信后态完成且已领返回Confirmed、账本仍原InFlight；后态可领No/Unknown仍确认，其他槽位改变及顺序变化无影响，后态No/Unknown未领不确认。②null/结构非法账本、缺失尝试、Pending、Confirmed、BusinessRejected与Unknown终态不确认，只有实际InFlight可进入确认。③独立证据或排他归因各自false有对应原因；null及活动缺失/错类型/错阶段/缺batch/0batch/时间不可信/非权威快照/未排除自然或其他写/recvMap不可读/槽数非3/重复ID/非法Fact等前后态均snapshot-not-trusted；BatchId不匹配无论前后均batch-mismatch；仅SessionAndGuardAllows false（其他可信）仍可确认。④前态目标已领、未完成或不可领→baseline-not-claimable，前后任一缺目标→target-missing，后态未完成/未知→completion-unconfirmed，未领/未知→claimed-state-unconfirmed，无变化不确认；检查负例未改账本；反射确认规则仅一个声明静态方法Evaluate，无Send/Settle方法，结果仅Confirmed与Reason。
 - 本轮实际Release重建最终Rules与Game二进制：完整Rules643项（639+4）与Game211项全过，共854项，零警告零错误。测试期间修正空账本辅助参数的默认值覆盖、前后态无效矩阵的批次字段覆盖及CA1861分析器触发的数组写法；最终全通过。
 - 限制：仅纯规则，尚未接入Coordinator/Game预检/回执观察管线；不会把Confirmed自动Settle或把Unknown自动Resolve。尚无真实独立只读采集、前后态持久基线、奖励回执、真实周期与凭证验证；前后模型只证明规则要求的声明形状。调用方必须真实采集并保证evidenceIndependent与attributionExclusive属实，不能把本决策当奖励到账证明、业务拒绝码、重试许可或领取授权。
+
+## 本轮新增（goal round 193）
+
+- 扩展`Game/CyclicStory/CyclicNoteAttemptCoordinator.cs`：新增`ConfirmInFlightFromEvidence(long attemptId, CyclicNoteRewardReadModel? before, CyclicNoteRewardReadModel? after, bool evidenceIndependentOfClaim, bool attributionExclusiveToThisAttempt)`返回既有协调结果。没有调用方账本参数：方法在同一合作租约内TryAcquireExclusiveLease→ReadState实际账本，调用`CyclicNoteRewardConfirmationRules.Evaluate`对该实际账本与调用方证据分类；不释放租约另取锁。
+- 仅纯确认返回Confirmed=true时调用CyclicNoteAttemptRules.SettleInFlight(current,attemptId,Confirmed)，再走共享Persist写盘与结构等值回读，成功Applied原因`cyclic-note-attempt-confirmed`、Ledger为唯一确认后的next。任何未证实（原因沿用`cyclic-note-confirmation-*`）返回Rejected+该原因+实际未变current，不写盘；未确认不是业务拒绝、不推断Unknown。该API仅真实InFlight可被确认，Pending、Unknown、Confirmed、BusinessRejected均不转换；不自动Resolve Unknown、不自动重发或续选、不改周期、无自然/enter/recvTaskRwd/奖励观察/发送。
+- 坏/结构非法实际账本或合作租约占用原本在ReadState/拿租约阶段返回Unavailable/null，不进入证据确认，不修改坏文件。已确认项重调仅Rejected not-inflight并原样返回；证据不足在写入前拒绝，不能绕过实际持久状态。写盘IO/权限失败仍PersistenceFailed persist-failed/null，不返回伪Confirmed；回读Valid且结构值Equals next才成功，未确定性故障注入的PersistenceUnverified分支沿用共享Persist。
+- 新`CyclicNoteEvidenceConfirmationCoordinatorTests`共3项真实临时目录Game测试（211→214）。测试一：从缺失账本经真实`AdmitAndReserveFirst(7,On,Before,Period)`→MarkInFlight得id7 Pending→InFlight，前态候选[11,33]只预留11；调用ConfirmInFlightFromEvidence(7,正向前后态,true,true)→Applied `cyclic-note-attempt-confirmed`，唯一id7条目Key(99,Period,11)终态Confirmed；新store/协调器Inspect回读Observed值相同。已Confirmed再调有效证据→Rejected confirmation-attempt-not-inflight，返回done且原文不变；旧Before模型仍将已领11声明可领，实际预检→Rejected target-already-recorded零候选并保留done观测；纠正为After模型排除已领11后→Candidate仅33并观测done，原文不变，只attempts.json无lock/tmp。
+- 测试二：真实InFlight文件先快照原文，再顺序以未领After=Before→claimed-state-unconfirmed、后态Completed No→completion-unconfirmed、独立证据false→evidence-not-independent、排他false→attribution-unproven、前态null→snapshot-not-trusted、前态BatchId100→batch-mismatch、不存在id8→attempt-not-found、实际id7但前态无目标11的可信快照→target-missing、前态已领After作前态→baseline-not-claimable，全Rejected并返回实际InFlight；文件原文与Inspect仍InFlight不变。真实外部持有租约时→Unavailable lock-busy/null原文不变，释放后仍InFlight。另一missing.json缺失账本正向证据→Rejected attempt-not-found、Ledger Empty且不创建文件。另建pending.json仅Reserve id1 Pending后传正向证据→Rejected confirmation-attempt-not-inflight并保留Pending原文；最终仅attempts.json与pending.json，无lock/tmp。
+- 测试三：真实InFlight文件SetAttributes ReadOnly后正向调用→PersistenceFailed persist-failed/null，原文保持、store.Read仍Valid且等于InFlight、目录仅attempts.json无lock/tmp，不伪记成功；恢复Normal同参数重试→Applied confirmed唯一条目Confirmed。另将坏schema写入broken.json后以正向证据调用→Unavailable schema-invalid/null，坏原文不变、无lock/tmp。未强制制造回读时另一内容失败。
+- 本轮实际Release重建Game并完整跑Game214（211+3全过），未改Rules重跑643全过，总计857，零警告零错误。夹具修正：不存在的尝试应期望attempt-not-found，而目标缺失须用真实InFlight配合可信但不含目标11的前态；最终测试全通过。
+- 限制：仅本地证据分类到Confirmed的显式接线，仍需调用方主动提供真实独立只读观察与真实排他归因；规则并不验证这些声明来源或前后态确实来自两次独立采集。无权威服务器回执/period证明、无真实recvMap/奖励到账，不自动写业务拒绝、不解决Unknown、不自动续选或在途回滚。Applied仅本地结构确认，不是奖励已到账、任务真实完成、可重试许可或授权；无Host/RPC/实机。
