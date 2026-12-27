@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MyGardenWorld.Game.SignIn;
+using MyGardenWorld.Host;
 using MyGardenWorld.Rules.SignIn;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Actions;
@@ -22,7 +23,6 @@ namespace MyGardenWorld.Game.Tests;
 public sealed class SignHostIntegrationTests
 {
     private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(20);
-    private static readonly SignConfig Config = new([7, 14, 28]);
     private static readonly SignClaimSettings Enabled = new(EnableDailySign: true, EnableGradeRewards: true);
 
     [Fact]
@@ -35,7 +35,8 @@ public sealed class SignHostIntegrationTests
         var databasePath = Path.Combine(Path.GetTempPath(), $"mygarden-sign-{Guid.NewGuid():N}.db");
         try
         {
-            using (var host = BuildSignHost(databasePath, world, clock, calendar))
+            var configuration = MyGardenWorldHostComposition.CreateSignConfiguration(SignTestStaticConfig.ValidNode(), Enabled, calendar, clock);
+            using (var host = BuildSignHost(databasePath, world, configuration))
             {
                 await host.StartAsync(TestContext.Current.CancellationToken);
 
@@ -55,7 +56,7 @@ public sealed class SignHostIntegrationTests
             }
 
             // Restart with the same database and already-signed external state: the engine must not send again.
-            using (var restarted = BuildSignHost(databasePath, world, clock, calendar))
+            using (var restarted = BuildSignHost(databasePath, world, configuration))
             {
                 await restarted.StartAsync(TestContext.Current.CancellationToken);
                 await Task.Delay(500, TestContext.Current.CancellationToken);
@@ -71,12 +72,40 @@ public sealed class SignHostIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task Host_with_missing_sign_configuration_does_not_dispatch_even_when_settings_are_enabled()
+    {
+        var now = new UtcInstant(new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.Zero));
+        var clock = new FixedTestClock(now);
+        var calendar = new FixedOffsetSignBusinessCalendar(TimeSpan.Zero);
+        var world = new TestSignWorld(clock, calendar);
+        var configuration = MyGardenWorldHostComposition.CreateSignConfiguration(
+            System.Text.Json.Nodes.JsonNode.Parse("{}"), Enabled, calendar, clock);
+        var databasePath = Path.Combine(Path.GetTempPath(), $"mygarden-sign-noconfig-{Guid.NewGuid():N}.db");
+        try
+        {
+            Assert.False(configuration.Config.IsValid);
+            using (var host = BuildSignHost(databasePath, world, configuration))
+            {
+                await host.StartAsync(TestContext.Current.CancellationToken);
+                await Task.Delay(600, TestContext.Current.CancellationToken);
+                Assert.Equal(0, world.DispatchCalls);
+                await host.StopAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            TryDelete(databasePath);
+            TryDelete(databasePath + "-wal");
+            TryDelete(databasePath + "-shm");
+        }
+    }
+
     private static IHost BuildSignHost(
         string databasePath,
         TestSignWorld world,
-        FixedTestClock clock,
-        FixedOffsetSignBusinessCalendar calendar) =>
-        HostApplication.BuildWithGame(
+        SignHostConfiguration configuration) =>
+        MyGardenWorldHostComposition.BuildSignHost(
             [
                 "--database", databasePath,
                 "--instance-name", "mygarden-sign-integration-test",
@@ -86,22 +115,12 @@ public sealed class SignHostIntegrationTests
                 "--strategy-interval", "00:00:00.100",
                 "--recovery-interval", "00:00:00.100",
             ],
-            builder =>
+            configuration,
+            services =>
             {
-                var services = builder.Services;
                 services.AddSingleton(world);
                 services.AddSingleton<IObservationSource>(world);
                 services.AddSingleton<IActionExecutor>(world);
-                services.AddSingleton<IClock>(clock);
-                services.AddSingleton<ISignBusinessCalendar>(calendar);
-                services.AddSingleton(Config);
-                services.AddSingleton(Enabled);
-                services.AddSingleton<IGameStateSchema, SignGameSchema>();
-                services.AddSingleton<IObservationNormalizer, SignObservationNormalizer>();
-                services.AddSingleton<IActionCatalog, SignActionCatalog>();
-                services.AddSingleton<IPreconditionEvaluator, SignPreconditionEvaluator>();
-                services.AddSingleton<IActionVerifier, SignVerifier>();
-                services.AddSingleton<IStrategy, SignStrategy>();
             });
 
     private static async Task<ActionStatus?> WaitForActionStatusAsync(IUnitOfWork unitOfWork, ActionId actionId, ActionStatus expected, CancellationToken cancellationToken)
