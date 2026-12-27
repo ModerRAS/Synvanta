@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round209）轮回便签三条归档编排入口统一覆盖保护：确认后归档、Unknown解决后归档新增可选显式同意参数（默认false）并复用共享策略尾部，与确认证据修复入口一致拒绝覆盖损坏旧包或未同意的不同有效包，账本已持久转换不回退。2新Game工作流测试更新两套既有回归；最终完整Rules669+Game254=923零警告。仅本地协作式检查，非跨文件事务、防篡改或授权。
+> 2026-12-28（round210）轮回便签归档协作锁加固：三条归档编排入口在策略读取→写入→回读核实的共享尾部持有证据旁车可选独占租约；租约忙/不可用返回ConfirmedArchiveFailed（lock-busy/lock-unavailable）且不写，有序入口账本转换已先前持久不回退，释放后经ArchiveConfirmedEvidence可恢复。1新真实目录测试循环各入口；最终完整Rules669+Game255=924零警告。仍可选协作锁、非跨文件原子/强制锁或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1874,3 +1874,12 @@
 - 新`CyclicNoteArchivePolicyWorkflowTests`2项Game工作流测试（重复循环覆盖confirm/unknown两入口及多分支）：①默认保护4组合（入口×已有有效不同旧包/损坏非JSON旧包）：返回ConfirmedArchiveFailed与对应different-existing/invalid-existing-preserved，结果和实际store账本均为真实Confirmed，旧包原bytes保持不变；随后即使传true重试也被阶段拒绝（not-awaiting-confirmation/not-unknown），账本与旧包均不变，只存在账本与旁车文件，无lock。②显式true面对有效不同旧包→Archived并实际写入新包，账本Confirmed持久；另将相同证据旁车设ReadOnly后以默认调用两入口→Archived no-op，原bytes与Confirmed账本正确证明未写。
 - 本轮Release重建Game零警告零错误；完整Rules669全部通过（未改Rules，回归重跑）+完整Game254全部通过（252→254，两新Fact），合计923，无失败跳过。
 - 限制：三条入口仍仅纯本地内容保护，Read→Evaluate→Write非跨文件原子/非保留文件描述符锁定，无法阻止外部并发写者；不是防篡改审计、历史版本或真实性验证。终端有序入口失败后的恢复依赖已确认账本与显式同意的修复入口/人工处置损坏文件，不可通过重复原领取动作自动重试。无Host/RPC、真实账号、发送重发授权或奖励到账声明。
+
+## 本轮新增（goal round 210）
+
+- 加固round208/209归档保护的真实并发协调边界：证据旁车store已有可选`TryAcquireExclusiveLease`此前只被存储自身测试使用，三个归档编排入口均未持有。现在共享尾部`PersistPolicyGuardedArchive`在任何策略Read前通过`using var evidenceLease = evidenceStore.TryAcquireExclusiveLease(out var evidenceLeaseError)`取得同一旁车的可选独占兄弟锁，并持有至策略读取/判断、可选写入、回读核实全部完成再释放；AlreadyExact不写也需先取得租约，策略拒绝同样在租约内，避免与协作写入者交叉。TryAcquire不等待。
+- 租约忙（`cyclic-note-evidence-file-lock-busy`）或不可用（`cyclic-note-evidence-file-lock-unavailable`）时共享尾部在策略/写入之前返回ConfirmedArchiveFailed+该原因，保留传入终态账本/证据且不写旁车。有序确认/Unknown解决入口的确认或解决账本已先持久，故锁忙仍是ConfirmedArchiveFailed且实际账本Confirmed不回退；调用方/操作者释放旁车租约后可用ArchiveConfirmedEvidence按真实已确认账本归档（空位→Archived）。ArchiveConfirmedEvidence遇到租约忙也返回ConfirmedArchiveFailed/lock-busy（而非Unavailable），它是只读账本检查后的旁车持久化结果，账本/旧旁车不动。
+- 低层store.Read/Write仍不自动加锁，直接调用store者不参与协作，仍可有外部写者；锁只覆盖归档协调器的Check/Write序列，账本兄弟锁和证据兄弟锁并非跨文件事务，均非阻塞式并发保护（失败可重试/恢复），不提供强制访问控制或防篡改历史。
+- `CyclicNoteArchivePolicyWorkflowTests`新增1项真实目录Fact（Game由254增至255：Round209两Fact加本轮1，现总255），循环confirm与unknown两入口：先由测试真实持有旁车独占租约→调用有序归档返回ConfirmedArchiveFailed/lock-busy、证据旁车仍不存在、结果和store账本已Confirmed且相同；释放租约后ArchiveConfirmedEvidence(evidence,archive)成功Archived并读回规范证据，无遗留lock/tmp；再对已手动确认但未归档的实际账本持租约调用ArchiveConfirmedEvidence→ConfirmedArchiveFailed/lock-busy、账本原bytes和空位旁车不变；释放后默认ArchiveConfirmedEvidence→Archived且账本bytes不变。未改既有测试断言。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改Rules，回归重跑）+完整Game255全部通过，合计924，无失败跳过。
+- 限制：可选协作文件租约依赖所有写入方自觉参与，直写store或不加锁外部工具仍可能绕过；操作中途崩溃后依赖操作系统释放文件句柄但无租约恢复协议，需要调用方重新观察真实账本/旁车；仍不触Host/RPC、不重发、不授权、不到账、不验证真实来源，不是生产审计锁。

@@ -295,3 +295,8 @@
 
 - 将覆盖策略推广至`ConfirmInFlightFromEvidenceAndArchive`和`ResolveUnknownFromEvidenceAndArchive`，两者增可选`allowOverwriteExistingDifferentEvidence=false`并与`ArchiveConfirmedEvidence`共用私有持久化尾部。默认拒绝不同有效旧包或损坏旧包，保留旧旁车bytes；相同包只读旁车仍Archived no-op；仅显式同意才替换有效不同包。
 - 确认/解决账本先持久，归档被策略拒绝返回ConfirmedArchiveFailed但不回滚Confirmed；重复有序入口被阶段规则拒绝，恢复用已确认修复入口/人工处置。低层store.Write仍无条件写原语。2新Game工作流测试（两入口，覆盖默认保护、同意覆盖、只读同包no-op）及旧回归更新；最终完整Rules669+Game254=923，零警告错误。仍本地非原子保护，无历史/防篡改/Host/RPC/授权。
+
+## 当前实现进度（round210）
+
+- 三条归档编排入口共享尾部现在从策略读取到可选写入及回读核实全程持有证据旁车可选独占兄弟租约，串行化协作调用者。租约忙/不可用返回ConfirmedArchiveFailed（lock-busy/lock-unavailable）且不写；有序入口账本已Confirmed不回退，释放租约后可经ArchiveConfirmedEvidence恢复；低层store直接读写仍不参与锁。
+- 新1项真实目录租约占用/释放恢复测试循环confirm/unknown与修复入口；最终完整Rules669+Game255=924，零警告错误。仍可选协作锁，非跨文件事务/强制锁/历史或真实性证明/授权。

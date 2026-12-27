@@ -350,7 +350,9 @@ public sealed class CyclicNoteAttemptCoordinator
     /// Shared sidecar-only persistence tail after the caller has already durably applied its ledger transition.
     /// Re-reads the explicit sidecar and applies the pure overwrite policy before any write. A corrupt existing
     /// bundle is always preserved; a different valid bundle needs explicit consent. Exact content is a no-op success.
-    /// This helper never decides truth, mutates a ledger or rolls one back. Its file checks are not a cross-file lock.
+    /// This helper never decides truth, mutates a ledger or rolls one back. It holds the evidence store's optional
+    /// cooperative sibling lease for the complete policy-read/write/read-back sequence; a busy or unavailable lease
+    /// fails without writing. Direct store readers/writers need not honor it and the ledger is not in that lock.
     /// </summary>
     private static CyclicNoteRewardEvidenceArchiveResult PersistPolicyGuardedArchive(
         CyclicNoteRewardClaimEvidence? evidence,
@@ -358,6 +360,10 @@ public sealed class CyclicNoteAttemptCoordinator
         CyclicNoteAttemptLedger ledger,
         bool allowOverwriteExistingDifferentEvidence)
     {
+        using var evidenceLease = evidenceStore.TryAcquireExclusiveLease(out var evidenceLeaseError);
+        if (evidenceLease is null)
+            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
+                evidenceLeaseError ?? "cyclic-note-evidence-file-lock-unavailable", ledger, evidence);
         var policy = CyclicNoteRewardEvidenceArchivePolicy.Evaluate(
             evidence, evidenceStore.Read(), allowOverwriteExistingDifferentEvidence);
         if (!policy.Allowed)
