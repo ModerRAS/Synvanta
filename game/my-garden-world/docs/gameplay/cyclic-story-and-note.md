@@ -149,4 +149,4 @@
 ## 当前实现进度（round180）
 
 - 新增 `CyclicStoryAttemptCoordinator`：合作租约下Inspect读取当前账本；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown仅显式应用纯规则，写后结构值回读一致才Applied；拒绝不写，坏/占用不可用，写入IO失败PersistenceFailed，未核实分支单独状态。
-- 不自动推进或跨周期重置，未知只能显式解决，同目标终态不重试；PeriodKey仍无权威来源。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules620+Game193=813，零警告错误。仅本地协调无REST/RPC/回执/Host，尚未接默认策略或候选层，非实机授权。
+- 不自动推进或跨周期重置，未知只能显式解决，同目标终态不重试；PeriodKey仍无权威来源。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules620+Game193=813，零警告错误。仅本地协调无RPC/回执/Host，尚未接默认策略或候选层，非实机授权。
