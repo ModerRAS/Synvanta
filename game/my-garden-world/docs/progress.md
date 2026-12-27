@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round107）土地收获只读预检组装到 Game：新增 `GardenLandHarvestPreflight.Evaluate(rawSyncJson?, nowUnixMs, maxHarvestCount, evaluateExperienceGuard?)`。先 `ReadJson` 严格输入（原字符串/递归重复键/坏shape），再 `Summarize` 显式时钟与数值分类，最后按1..16有序成熟候选逐块调用调用方经验决策；返回 Evaluated/Reason/Error/Summary/Selection。仅合成重构串联已写纯规则，不接真实同步/经验证据/动作/账本/Host。3新Game测试，Game完整112本轮通过（109+3），Rules未改沿用上轮488，共600已有证据。
+> 2026-12-27（round108）新开 VIP 时点纯规则域 `MyGardenWorld.Rules.VipTiming`：`VipTimingWindowRules.Evaluate(policy?, localMinuteOfDay)`，Policy默认Enabled=false/本地窗口20:00含至23:00不含；先验null/范围/start<end策略无效，再验日分钟0..1439，关闭一律disabled；显式开才判断左闭右开窗口，窗内仅InConfiguredWindow/EnabledForFurtherChecks内部线索。3新Rules测试，本轮Rules完整491+Game完整112实际通过=603。仅纯时机，不读取环境/时钟/背包/VIP状态/账本，不检查冷却/机会成本/经验/回执或发任何VIP请求。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -846,6 +846,14 @@
 - 新增3项Game合成测试：有效raw JSON含state3及state2到期、state1生长、空对象→rows排序、Empty[4]/Mature[2,5]，上限2通过调用方Allowed返[2,5]仅回调2次；guard第二块Blocked只[2]/停3且后续5不调用；max0不回调保留Mature[2,3,5]但Selection拒；null guard拒；坏JSON/重复键/missing map/坏行/零时钟在评估或选择前失败无候选且guard不调用。
 - 本轮完整Game112项通过（109+3）；Rules未改，沿用上轮实际完整488项，共600项已有通过证据。测试仅合成raw字符串/显式整型时间/手造ExperienceGuardDecision，不是实机/网络/配置。
 - 限制：仍是只读合成函数链，仅已解码字符串非原始字节，时间ISO近似与可信度未确认；调用方给的经验决策不是实际经验估算/服务器证据，guard回调可任意构造。无真实账号同步适配、IStrategy/Host运行循环、收获命令/预算执行/结果确认/错误重试/意图耐久/回执/冷却/实机。Evaluated表示内部完成评估、Selection候选/Allowed均不是动作或游戏授权。
+
+## 本轮新增（goal round 108）
+
+- 新开 `Rules/VipTiming/VipTimingWindowRules.cs`：`VipTimingUseCardPolicy(bool Enabled=false,int WindowStartMinute=1200,int WindowEndMinute=1380)`、`VipTimingWindowDecision(InConfiguredWindow,EnabledForFurtherChecks,Reason)`与常量DefaultStart1200/DefaultEnd1380/MinutesPerDay1440。对应文档VT-03默认本地20:00含至23:00不含。
+- Evaluate先验policy null、Start<0、End>1440或Start>=End→window-policy-invalid（即使Enabled=false也先拒坏配置，不静默回退默认）；再验localMinuteOfDay 0..1439否则local-minute-invalid；Enabled=false→use-card-disabled且两个bool false；显式开才判断 local>=Start && local<End，窗内true/true/inside-window-for-further-checks，窗外false/false/outside-window。纯整数分钟，不解析环境变量/字符串、不读取真实时钟/时区。
+- 新增3项Rules测试：默认Disabled与常量、null/负/超1440/空或反向窗口invalid（含disabled坏配置优先）、负/1440/极值分钟invalid；显式Enabled默认窗口1200/1379为真、1199/1380/0为假，窗内仍只是进一步检查线索；自定义0..1440仅配置边界有效、单分钟[10,11)左闭右开、disabled即便合法窗口仍false。
+- 本轮完整Rules491项通过（488+3），重建并实际运行Game112项通过，共603项本轮实际通过。
+- 限制：仅VIP用卡的纯本地窗口时机，不能单独证明可用卡；未实现开关/窗口原始设置读取与验证标记、背包1008数量明确>0、服务端cardMap明确无生效VIP、其他线机会成本/实时时钟、未知/冷却/pending/持久账本/恢复、赠礼规则/单轮1次/失败30分钟、月花扫描购买或任何Game/Host/请求/发送/实机。Enabled字段不是生产开关，窗内true不授权用卡或任何VIP动作；默认关闭。
 
 ## 已知边界
 
