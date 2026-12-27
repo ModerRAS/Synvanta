@@ -190,3 +190,8 @@
 
 - 新增 `CyclicNoteAttemptCoordinator`：合作租约下Inspect只读账本；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown显式应用纯规则，写后结构读回一致才Applied；拒原账本不写，坏/占用Unavailable，IO失败PersistenceFailed，Unknown仅显式解决、同目标终态不重试。
 - 不提供自然完成/enter/最高奖励方法，不自动推进或改周期。3新Game真实临时目录/只读故障测试；本轮重建完整实跑Rules635+Game205=840，零警告错误。仅本地协调，未接便签奖励候选或真实recvMap/账本发送/Host/RPC；非领取授权或到账。
+
+## 当前实现进度（round189）
+
+- 新增 `CyclicNoteRewardAdmissionRules` 纯组合：先沿用默认关的便签奖励候选选择；通过后才验证独立尝试账本和显式不透明周期。任一未决全局阻断；任一拟领任务同批次/周期已在账本终态则整批拒零候选；无碰撞返回原候选顺序与further-checks，不预留不写文件。
+- 新增4项Rules测试；本轮Release重建完整实跑Rules639+Game205=844，零警告错误。仍无真实recvMap/奖励回执、自然推进、最高奖励选择、付费刷新、协调器候选接线、RPC/Host；通过仅可进入更多检查，不是领取授权或到账。

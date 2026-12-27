@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round188）轮回便签尝试显式协调器：合作租约Inspect只读；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown纯规则→写→结构读回Applied；拒原态、坏/占用不可用、IO失败PersistenceFailed，Unknown仅显式解且同目标终态不重试。无自然/enter方法。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules635重跑+Game205=840零警告错误。仅本地无RPC/授权/到账。
+> 2026-12-28（round189）轮回便签奖励准入纯规则：先默认关/候选选择，再要求合法尝试账本、非空不透明周期、无任何未决；任一拟领目标已有任何终态即整批拒零候选；空/无关终态原候选顺序放行但仅further-checks，不预留/不发送。4新Rules测试；完整实跑Rules639+Game205=844零警告。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1648,3 +1648,14 @@
 - 只读权限真实失败：合法Pending文件SetAttributes ReadOnly后MarkInFlight→PersistenceFailed persist-failed/null；Inspect仍Pending（不自动推进）文件原内容不变，无tmp/lock；恢复Normal后Mark Applied。PersistenceUnverified仍仅实现未确定性故障注入。
 - 本轮实际完整跑Rules635（无规则改动重跑；首轮工具进程卡住已取消，新进程实跑通过）与Game205（202+3，重建），总计840，0警告0错误。
 - 限制：单文件合作协调，可选租约非强制；无强制锁/跨文件多进程事务/目录fsync掉电恢复实测/迁移；无真实recvMap/最高奖励/自然/付费刷新/奖励到账/权威周期；无候选协调接线/Host/RPC。Applied仅本地状态落盘核实，不是可领取、成功奖励或动作授权。
+
+## 本轮新增（goal round 189）
+
+- 新 `Rules/CyclicStory/CyclicNoteRewardAdmissionRules.cs`：不可变`CyclicNoteRewardAdmissionDecision(bool Eligible, string Reason, ImmutableArray<CyclicNoteRewardCandidate> Candidates)`及纯静态`Evaluate(policy, model, ledger, periodKey)`。没有状态、存储或发送能力；不调用活动enter、recvTaskRwd、自然推进、付费刷新或奖励确认。
+- 组合顺序：先调用`CyclicNoteRewardCandidateRules.Evaluate(policy,model)`；默认关、模型/阶段/batch/可信标志/槽形/事实非法或无可领任务等任一连带原拒绝原因且零候选，不先检查账本或周期。只有候选选择通过才检查：账本null或以`CyclicNoteAttemptRules.IsValid`判非法→`cyclic-note-attempt-state-invalid`；periodKey null/空白→`cyclic-note-admission-period-invalid`。
+- 全局未决限制：有效账本中任一条目Pending/InFlight/Unknown，无论目标是否在当前候选或批次/周期内，均拒`cyclic-note-attempt-unresolved-blocks`零候选。已显式解决的Confirmed/BusinessRejected为终态不阻塞无关任务；不自动清理或解决Unknown。
+- 已记录目标不得再次拟领：任何当前拟领候选的TaskId与账本同BatchId、同不透明PeriodKey条目（任何终态，含Confirmed或BusinessRejected）发生目标碰撞，则整批拒`cyclic-note-admission-target-already-recorded`零候选。不是仅过滤那一项。其他批次/其他周期/非拟领任务的终态不算碰撞；periodKey精确保留前后空白和大小写语义，本轮不定义真实周期来源。
+- 通过仅返回Eligible true、`cyclic-note-admission-further-checks-candidates`及候选选择的原不可变候选，保留声明槽顺序。Eligible不是发放授权、奖励到账、自然完成或可成功预留的保证；调用方仍需反映已记录任务并重新选择新候选、真实周期与权威奖励回执验证。
+- 新增4项Rules测试：空账本/无关终态放行，单候选仅11而账本仅有任务22终态时仍放行，不把非候选误判为碰撞，三候选[11,22,33]保序；默认关与各种候选选择失败先于null/坏账本和空白周期；合法绿却null/结构非法账本、空或tab周期拒；Pending/Unknown全局阻断，显式解决Unknown后可放行；任一拟领任务11/22/33存在Confirmed或BusinessRejected记录时均使整批零候选，错误批次/周期无碰撞；实际终态字节结构不变，纯规则无Reserve/Send/Natural/Enter方法，奖励策略仍默认关仅单RewardClaimEnabled属性无自然/最高奖励。
+- 本轮实际完整跑Rules639（635+4，Release重建）与Game205（仅重建重跑，无Game测试新增），总计844，零警告零错误。未新增或更改Game生产文件。
+- 限制：仅纯Rules快照组合，无周期解析/权威证明、无真实recvMap/奖励回执、无最高奖励选择、无自然完成/付费刷新、无候选到协调器接线、无预留/写文件/RPC/Host或实机验证。独立候选可能过时、调用方声明事实不因通过就被证明；终态碰撞只防本账本重试不防回拨或外部已完成，不能当作授权。
