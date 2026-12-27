@@ -144,3 +144,8 @@
 
 - 新增 `CustomerOrderRejectAdmissionRules`：独立拒单策略默认双关闭，需显式启用且用户确认不可逆；再要求会话/保护允许、安全可拒精确为是、无pending或不确定尝试、调用方声明冷却账本可写、真实合法冷却快照且当前NPC不在冷却中。任何未知/坏输入拒绝，全过仅further-checks候选。
 - 3新Rules测试；本轮重建完整实跑Rules609+Game184=793，零警告错误。纯规则无真实分类/不可逆确认UI/文件可写性测试/自动拒单/冷却记录/发送；候选不是拒单或实机授权。
+
+## 当前实现进度（round175）
+
+- 新增 `CustomerOrderRejectAdmissionFilePreflight` 只读预检：策略未启用/未确认/无证据时先拒且不访问文件；启用后在实际冷却文件租约下读取快照，强制覆盖调用方提供的Cooldowns再跑纯拒单准入。坏/忙状态CooldownStateUnavailable。
+- 纯准入通过后额外拒绝已存在且ReadOnly属性的数据文件；文件缺失或其它可写性未实测，声明可写仍是调用方事实，不能把Candidate当可执行授权。3新Game真实临时目录测试；本轮完整实跑Rules609+Game187=796，零警告错误。不写冷却、不执行拒单、不发送；无真实证据/分类/Host。

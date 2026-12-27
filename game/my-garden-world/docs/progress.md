@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round174）顾客拒单纯准入默认关开始：独立RejectPolicy需AutoRejectEnabled且用户明确确认不可逆；Evidence需正NPC/now、会话guard允许、安全可拒精确Yes、无pending/不确定、调用方声明冷却账本可写、有效cooldown快照且该NPC未到阻断。坏/缺/未知全拒，全过仅further-checks候选。3新Rules测试；本轮重建完整实跑Rules609+Game184=793零警告错误。不自动拒单/写冷却/发送。
+> 2026-12-28（round175）顾客拒单只读冷却文件预检：默认关/未确认先于IO拒；启用后只读协调器Inspect真实快照覆盖调用方Cooldowns，纯准入仍须安全/guard/无pending/声明可写；坏/忙不可用，候选还须现有数据文件非ReadOnly（发现并加固只读绕过）；不写冷却/不拒单/不发送。3新Game真实临时目录测试；本轮完整实跑Rules609+Game187=796零警告错误。仅本地只读视图，非授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1495,3 +1495,15 @@
 - 新增3项Rules测试：默认双false，null policy/关闭/未确认/证据null，全明确通过候选；零负npc/now、guard false、安全Unknown/No/非法枚举、pending true、writable false均原因为对应阻断；真实由Rules生成的冷却快照仅对应NPC在截止前阻，到截止或其它NPC可候选；with null及重复NPC非法快照unavailable；long.MaxValue饱和失败截止，在max-1受阻，max时刻不阻，Empty不修改。
 - 本轮重建并分别实际完整跑Rules609（606+3）与Game184（重跑），总计793，0警告0错误。所有逻辑仅纯Rules，无真实拒绝/写账本/网络/回执。
 - 限制：尚无Game读文件预检把真实冷却文件接此Rule、无真实策略配置/用户不可逆确认采集/可拒分类器/账本可写性实测、无pending/不确定性持久源/会话/经验保护来源；不调用拒单接口、不写冷却、不发送、无Host接线。Candidate只是进一步内部候选，不是拒单、到账或实机授权；默认关闭。
+
+## 本轮新增（goal round 175）
+
+- 新 `Game/CustomerOrders/CustomerOrderRejectAdmissionFilePreflight.cs`：`CustomerOrderRejectAdmissionFileStatus Candidate=0/Rejected=1/CooldownStateUnavailable=2`；结果`(Status,Reason,ObservedSnapshot?)`。构造store null用ArgumentNullException.ThrowIfNull，内部建同store的RejectCooldownCoordinator与保存路径。只读预检未来候选，不写文件/不记录失败/不拒单/不发送。
+- 默认关先行：policy null、AutoRejectEnabled false、UserExplicitlyConfirmedIrreversibleReject false或evidence null直接调用纯Admission仅取拒绝原因，返回Rejected+原因+ObservedSnapshot null，不触碰store/不创建目录或lock（因此不会因关闭态查询损坏账本）。仅启用且明确不可逆确认且有evidence才进入真实冷却读取。
+- 启用后先`coordinator.Inspect(evidence.NpcId,evidence.NowUnixMs)`在合作租约下读取实际文件：仅Inspected+Snapshot非null才继续，否则CooldownStateUnavailable+coordinator原因+null（租约忙、坏/空账本等）。随后`evidence with { Cooldowns = inspected.Snapshot }`覆盖调用方提供的Cooldowns，调用纯RejectAdmissionRules；调用方谎报Empty不能绕过真实已记录的该NPC冷却，调用方谎报active也不能压制实际到期。返回真实ObservedSnapshot。
+- 其它安全/guard/pending/writable声明和纯准入顺序不变：纯拒绝直接返回Rejected原因+实际快照。纯通过后额外检查：若数据文件已存在且FileAttributes.ReadOnly标志被设置，返回Rejected `customer-order-reject-cooldown-file-readonly`+实际快照（不再Candidate）；GetAttributes IO/权限异常→CooldownStateUnavailable `customer-order-reject-cooldown-file-attributes-unavailable`保留已读快照；文件不存在则不做属性读取（不使用File.GetAttributes吞缺失），由调用方声明可写继续。
+- 测试过程发现初版只信调用方Writable声明：真实只读合法账本+调用方true仍Candidate；已加固为上述ReadOnly属性直接阻断并调整测试，绝不将该场景称可写。此检查仍只是明确只读属性负向线索，不测试创建临时文件/rename/ACL/剩余空间/掉电，不能证明可写；WritableConfirmed仍是调用方必须提供的显式事实，缺失false一律拒。文件缺失且父目录不可写仍可能被标Candidate，调用方必须负责实际写闸门与写失败停止。
+- 新增3项Game真实临时目录测试：默认关/未显式确认/policy null/evidence null（启用途）/缺省关闭无任何目录；enabled confirmed无文件返回Candidate+Observed empty且无data/lock。Coordinator先记录NPC5失败后调用方仍传Empty被Rejected cooldown-active带实际until；到截止或NPC6变Candidate且原JSON不变/无lock。
+- 无效/不可用：enabled后npc0/now0→arguments-invalid（实际已读empty），guard false/safetyUnknown/pending true/writable false→对应Reasons且无data文件；真实有效NPC5已冷却、外部租约占住→CooldownStateUnavailable lock-busy/null原文件不变；合法文件设ReadOnly后writable true→Rejected file-readonly实际Snapshot保留值且原字节不变，writable false→ledger-not-writable；恢复可写再覆写坏JSON，enabled→Unavailable schema-invalid/null不覆盖；默认关即使坏文件仍Rejected disabled。
+- 本轮分别实际完整跑Rules609（无规则改动重跑）与Game187（184+3），总计796，0警告0错误。
+- 限制：纯本地只读候选检查+负向只读属性线索，无真实拒单分类器/不可逆确认采集/策略配置来源/会话与保护权威/账本可写性实测，无原子读判与后续写入，无自动拒单/冷却记录/成功回执/Host发送；Candidate不是动作授权，Blocked/CooldownStateUnavailable均只是只读视图。
