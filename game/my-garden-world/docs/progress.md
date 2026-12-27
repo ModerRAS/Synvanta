@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：协议 schema 编译器、schema 驱动的响应解码器（含文本混淆还原）。响应解码器有合成/仿真实字段测试，仍未连接真实游戏。
+> 2026-12-27 本轮新增：schema 驱动的响应解码器（含文本混淆还原）与静态配置表解码器。两者有合成测试；静态配置解码器另与旧 JS 在 17 份历史配置上逐值一致。仍未连接真实游戏。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -12,8 +12,9 @@
 | 游戏项目图通用规则 | engine main `c008d54`/`74b7e0f`，已 cherry-pick 到游戏分支 `7096610`/`fa61a0f` | 架构测试 12 项；加入游戏项目后引擎全量 175 项通过 | — |
 | 玩法要求与索引：27 个领域 + 跨玩法规则 + 索引 | `docs/gameplay/`，游戏提交 `7a62d16` | 文档结构/标题/索引链接只读检查；未连接游戏 | 各篇第 9 节未验证项保持未验证 |
 | 协议 schema 资料编译器（纯 C#） | `src/MyGardenWorld.Rules/Protocol/` | 4 项单测通过；另用临时工具对旧仓库 `work/game-pkg-latest/tar/game.js` 实测编译出 1,594 个 `mo.DS.setSingle` schema（约 12 ms），核对 `IArg_sign` 的 `patchDay:0`、`IArg_recvGradeRwd` 的 `gradeIdx:0`，临时工具已删除，未入库 | 版本/兼容审计尚未实现 |
-| 协议响应解码器（纯 C#） | `src/MyGardenWorld.Rules/Protocol/ProtocolResponseDecoder.cs`、`GameTextCodec.cs` | 新增 15 项测试；规则项目 78 项、游戏方案全量 93 项通过。覆盖嵌套类型解析、Date 毫秒到 ISO、map/数组、未知类型保持、`d` 混淆字段、仿 `G.ISign` 实际声明形状；文本编解码与旧 JS 参考向量一致 | 只用合成数据/实际 schema 声明核对，未用真实网络响应；响应错误语义、配置解码与登录会话未接 |
-| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：93 项通过（规则 78 + 适配/闭环 15）；引擎全量 175 项通过（加入响应解码器后未改引擎/包引用） | 真实会话/字段白名单适配、官方配置编译、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
+| 协议响应解码器（纯 C#） | `src/MyGardenWorld.Rules/Protocol/ProtocolResponseDecoder.cs`、`GameTextCodec.cs` | 新增 15 项测试，规则项目累计 85 项。覆盖嵌套类型解析、Date 毫秒到 ISO、map/数组、未知类型保持、`d` 混淆字段、仿 `G.ISign` 实际声明形状；文本编解码与旧 JS 参考向量一致 | 只用合成数据/实际 schema 声明核对，未用真实网络响应；响应错误语义与登录会话未接 |
+| 静态配置表解码器（纯 C#） | `src/MyGardenWorld.Rules/Configuration/GameDataTableDecoder.cs` | 新增 7 项测试；游戏方案全量 100 项通过（规则 85 + 适配/闭环 15）。另用临时工具与旧 JS 逐值对照旧仓库全部 17 份 `work/g-data.*.text`：5,375 张表、10,182,554 个叶子值，0 差异；临时工具/输出已删除，未入库 | 仅数据解码，尚未在其上实现签到配置读取；配置版本选择与真实文件来源尚未接入新程序 |
+| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：100 项通过（规则 85 + 适配/闭环 15）；引擎全量 175 项通过（未改引擎/包引用） | 真实会话/字段白名单适配、官方配置编译、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
@@ -30,6 +31,8 @@
 - 新增纯 C# `ProtocolResponseDecoder`：按编译出的 schema 还原响应字段名、递归解码子 schema、映射/数组/Date，未声明或不支持的字段原样保留；`GameTextCodec` 用旧 key `smallaitt` 还原响应的 `d` 字段。
 - 新增 15 项测试，含旧 JS 参考编码向量、非对象/缺失 schema 保持、`G.ISign` 字段形状。完整游戏方案 93 项全部通过。
 - `DecodeFrame` 只产生解码数据对象，不含网络发送、请求签名、登录或重试行为。
+- 新增纯 C# `GameDataTableDecoder`：解密表名/列映射/字段，按行 ID 与列哈希做反向差值还原，处理数组/对象递归、默认值块、负行号公式标记和 1/3/4 列类型；不读取旧仓库、不发网络请求。
+- 静态配置解码器新增 7 项测试；完整游戏方案 100 项通过。对旧仓库 17 份历史配置与旧 JS 逐值对比：5,375 张表、10,182,554 个叶子值，0 差异；发现并修复了非数字行 ID 误用数字前缀作为行差值的问题（旧实现回退为 0），已补回归测试。
 
 ## 已知边界
 
