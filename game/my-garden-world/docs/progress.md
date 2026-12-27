@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round157）特殊订单缺货冻结纯规则：显式正身份/完成次数/时间/需求花ids指纹+缺货花+错误时观察库存的记录；仅同一指纹且当前库存仍不高于错误值维持冻结，未知/非法保守冻结，库存严格回升或指纹任何分量/需求集合变化即释放。3新Rules测试；本轮重建实际完整Rules582+Game160=742，零警告错误；仅纯内存规则无持久化/回包解析/发送。
+> 2026-12-28（round158）特殊订单共享订单板纯预算：显式调用方快照BoardCompleted/FlowerOrdersToday/VideoUsed/SatinCompleted/DecorateCompleted+可配置Satin/Decorate日上限(默认120)、花单日目标(默认200,0关)、视频轮上限(默认3最大5)。仅板当前恰49/99全阻；花目标或各kind达上限只阻相应花单；视频used>=cap只阻视频预算；坏/负/不一致全阻。3新Rules测试；本轮重建完整实跑Rules585+Game160=745。仅事实评估非预留/授权，未接真实计数或视频奖励。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1321,3 +1321,14 @@
 - 新增3项Rules Facts覆盖构造校验/去重排序/非法越界；记录归属/非负与损坏记录拒绝；各指纹分量分别改变、旧库存相等/更低/仅高1回升/未知负值、非法记录/未知当前；long.MaxValue边界。
 - 本轮构建并实际完整跑Rules582（579+3）和Game160，总计742，0警告0错误。
 - 限制：纯内存函数值，无冷却存储/版本迁移/缺货冻结耐久账本/恢复、无真实库存快照与原子预留或后续扣减、无服务响应/缺货码分类、无视频冷却、无共享板或经验证据；尚未组合进交花资格或Host，仍无发送/授权/到账。
+
+## 本轮新增（goal round 158）
+
+- 新 `Rules/SpecialOrders/SpecialOrderSharedBoardRules.cs`：`SpecialOrderSharedBoardFacts(BoardCompletedCount,FlowerOrdersCompletedToday,VideoCandidatesUsedThisRound,SatinCompletedToday,DecorateCompletedToday,SatinDailyLimit=120,DecorateDailyLimit=120,FlowerDailyTarget=200,VideoCandidateCap=3)`；返回三族各自`CandidateAllowed`与原因，只有全部明示事实，不读真实状态。
+- 明示输入校验：五个计数非负、kind限额非负、FlowerDailyTarget仅0..1000、VideoCandidateCap仅0..5且used不大于cap；null/坏/不一致三族全拒`shared-board-facts-invalid`。默认限额/目标/视频轮上限是待核实可配置规划门控，不是服务端事实，不构成绕过。
+- 共享停止点：板完成计数仅恰49或99时三族均拒`shared-board-stop-point`；48/50/98/100等不因该纯规则冻结（不推断此前如何到达、更不补偿外部跨点）。该检查优先，视频预算也受它约束，不只看每轮上限。
+- 花类目标与天花板：FlowerDailyTarget=0关闭花单日目标；否则FlowerOrdersCompletedToday>=目标时仅拒Satin7/Decorate8并`flower-daily-target-reached`；各限额=0表示该种被配置禁用（disabled），否则各自Completed>=对应Limit只拒该种（satin/decorate-daily-limit-reached）；未达上限且未被日目标约束为该类further-checks。
+- 视频仅预算：used>=cap拒绝`video-round-cap-reached`（cap0同样只阻视频），else `video-candidate-further-checks`。视频不占花单目标/kind完成额度，花单日目标或kind限额达界也不自动阻视频预算。这个布尔不实现、不启用任何视频奖励/分享路径，视频动作仍无合规实现。
+- 新3项Rules测试：默认与板恰49/99全阻、48/50/98/100边邻及long边界；花目标200/199/0、satin/decorate 120/119/0分别阻断、视频used0..5与cap0及花/视频隔离、long上限邻界；null与各负值/目标1001/视频cap6/used>cap全阻。
+- 本轮重建后分别实际完整跑Rules585（582+3）和Game160，总计745，0警告0错误。
+- 限制：仅纯函数评估单次调用方快照，无每日重置/时序、真实cntMap或订单板来源、真实服务端上限核对；不保留/推进计数、不跨并发统一预留或记账、不保证多个候选顺序执行合计不跨点；无视频冷却/分享/奖励，无连接交花资格/Host/耐久账本/发送/到账。
