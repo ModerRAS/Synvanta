@@ -185,3 +185,8 @@
 
 - 新增 `CyclicNoteAttemptFileStore` 显式路径存储便签奖励尝试账本：Missing/Valid/Invalid读取、目录数据路径Invalid；Write经Codec严格验证、无BOM UTF8临时文件WriteThrough/flushToDisk/原子Move覆盖并清tmp，周期字符串保真；可选非等待合作.lock不自动用于读写。
 - 不自动推进状态/清终态/改周期/改坏文件。3新Game真实临时目录测试；本轮重建完整实跑Rules635+Game202=837，零警告错误。仅存储无协调器/回读确认/恢复/迁移/真实recvMap/自然推进/奖励回执/RPC/Host，不是领取授权。
+
+## 当前实现进度（round188）
+
+- 新增 `CyclicNoteAttemptCoordinator`：合作租约下Inspect只读账本；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown显式应用纯规则，写后结构读回一致才Applied；拒原账本不写，坏/占用Unavailable，IO失败PersistenceFailed，Unknown仅显式解决、同目标终态不重试。
+- 不提供自然完成/enter/最高奖励方法，不自动推进或改周期。3新Game真实临时目录/只读故障测试；本轮重建完整实跑Rules635+Game205=840，零警告错误。仅本地协调，未接便签奖励候选或真实recvMap/账本发送/Host/RPC；非领取授权或到账。

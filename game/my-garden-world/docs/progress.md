@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round187）轮回便签尝试账本显式FileStore：Missing/Valid/Invalid，数据路径目录Invalid read-failed；Write经Codec验证、无BOM UTF8临时WriteThrough/flushToDisk/原子Move覆盖清tmp；可选非等待合作.lock不自动用于读写；不自动推进/改周期/清终态/改坏文件。3新Game真实临时目录测试；本轮完整实跑Rules635重跑+Game202=837零警告错误。仅存储无协调器/回执/RPC/奖励或授权。
+> 2026-12-28（round188）轮回便签尝试显式协调器：合作租约Inspect只读；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown纯规则→写→结构读回Applied；拒原态、坏/占用不可用、IO失败PersistenceFailed，Unknown仅显式解且同目标终态不重试。无自然/enter方法。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules635重跑+Game205=840零警告错误。仅本地无RPC/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1636,3 +1636,15 @@
 - 租约测试：同store/另一store实例再次获取busy/null；持有租约期间Write和Read正常值Equal；Dispose两次幂等lock消失；释放后可重取再释放lock消失。
 - 本轮重建后分别实际完整跑Rules635（无规则改动、重跑）与Game202（199+3），总计837，0警告0错误。
 - 限制：仅显式单文件存储/进程内门/可选合作租约，无协调器/回读确认/强制锁/目录fsync掉电恢复实测/迁移/临时文件恢复；无真实recvMap/自然推进/最高奖励/付费刷新/回执到账/真实周期防回拨/Host/RPC。Valid仅结构合法，不是奖励领取或动作授权。
+
+## 本轮新增（goal round 188）
+
+- 新 `Game/CyclicStory/CyclicNoteAttemptCoordinator.cs`：状态Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified/Observed；结果`(Status,Reason,Ledger?)`；store null用ArgumentNullException.ThrowIfNull。只协调独立便签奖励尝试账本文件，不进入活动、不调用enter/recvTaskRwd、不做自然推进或奖励观察。
+- `Inspect()`在TryAcquireExclusiveLease合作租约下_store.Read：Missing→CyclicNoteAttemptLedger.Empty、Invalid→Unavailable原因/null、有效结构校验后Observed reason state-observed+ledger。只读不推进、不改周期、不删除Unknown或终态、不执行自然完成。
+- 四显式写操作`Reserve(attemptId,key)`、`MarkInFlight(attemptId)`、`SettleInFlight(attemptId,outcome)`、`ResolveUnknown(attemptId,outcome)`：租约→读→CyclicNoteAttemptRules transition→拒则Rejected规则原因+原current不写→next.Equals current则Applied不写→_store.Write(next)（IO/权限→PersistenceFailed `cyclic-note-attempt-persist-failed`/null）→再_read Valid且结构Equals next才Applied原因+next，否则PersistenceUnverified `cyclic-note-attempt-persist-unverified`/null。
+- 明确不实现自然完成/最高奖励/付费刷新/recvMap解析；测试反射确认公开方法不含Natural/Enter/Complete。协调器自身不检查CyclicNoteRewardPolicy或候选真实性，仅按显式调用工作，尚未接候选层与任何发送。目标Key仍调用方BatchId+Opaque PeriodKey+TaskId，不防本机回拨或证明真实周期。
+- 新增3项Game真实临时目录测试：缺失Inspect Observed空无data文件→Reserve id1 K(batch99,day-1,task11) Applied reserved-in-memory Pending→新实例读回Equal仍Pending；同目标id2拒target-already-recorded、无改文件；id2另一task22拒unresolved-blocks；MarkInFlight Applied/重复Mark not-pending原样；Confirmed后同目标仍永不可再记，新batch100/day-2/task22 id4 Pending形成[1 Confirmed,4 Pending]；id4 Mark→Unknown阻断新task33，ResolveUnknown显式BusinessRejected后新协调器读回一致，错误再解not-unknown、同目标终态仍拒；无tmp/lock。
+- 无效：null store ArgumentNull；attemptId0或key null/batch0负/task0负/period空或tab由Rules拒且不建数据文件；不存在id各操作not-found；InFlight非法Outcome99 outcome-invalid原InFlight保持不变；坏schema账本Inspect/写全Unavailable schema-invalid/null原文不变，空文件json-empty保持，不修坏文件。持有外部有效租约时Inspect/Mark/Reserve均Unavailable lock-busy/null，释放后Pending仍在原文件。
+- 只读权限真实失败：合法Pending文件SetAttributes ReadOnly后MarkInFlight→PersistenceFailed persist-failed/null；Inspect仍Pending（不自动推进）文件原内容不变，无tmp/lock；恢复Normal后Mark Applied。PersistenceUnverified仍仅实现未确定性故障注入。
+- 本轮实际完整跑Rules635（无规则改动重跑；首轮工具进程卡住已取消，新进程实跑通过）与Game205（202+3，重建），总计840，0警告0错误。
+- 限制：单文件合作协调，可选租约非强制；无强制锁/跨文件多进程事务/目录fsync掉电恢复实测/迁移；无真实recvMap/最高奖励/自然/付费刷新/奖励到账/权威周期；无Coordinator候选接线/Host/RPC。Applied仅本地状态落盘核实，不是可领取、成功奖励或动作授权。
