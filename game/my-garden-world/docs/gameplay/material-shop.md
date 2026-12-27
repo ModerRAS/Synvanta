@@ -100,7 +100,8 @@
 - round37 新增 `MaterialShopConfigReader` 严格只读 c_shop_cultivate：元数据 $frTimes/$autoRefreshCd 非负整数（缺失/坏/重复不捏造额度，FreeRefreshTimes=null）；正唯一 shopId 行、奖励/金币成本正数、bLimit只接受非负整数文本或数值、可选 unlock_lvl/sort非负。坏行整体 invalid。17份历史解码配置只读核对17/17成功（各63行、免费3、自动刷新9000秒；临时探针未入库）。
 - round38 新增 `MaterialShopBoardReader`：只读 canonical shopCultivate.infoMap/bRecord，按静态配置验证店铺/限购，显式实时成本不 fallback；坏行隔离并记原因，CanBuy 由剩余量>0、金币11与正价派生；输出行可直接交给默认禁用购买预检。
 - round39 新增 `MaterialShopResourceReader`：仅 canonical $usrTot.data.gld/dmd 非负整数（或显式属性缺失时 data.bag[11]/[1] 非负整数回退），非法显式值不回退/不归零；输出余额/来源/问题原因，可显式传入购买预检与刷新报价。
-- 未实现：账号/环境设置事实源、数据新鲜度/账号绑定校验、进店/购买发送/库存更新/回执/停止、失败冷却/耐久意图、refresh 发送/账本确认/预算执行、Game/Host 或实机；配置/窗口/余额/报价与购买预检尚未自动串成策略。
+- round40 新增 `MaterialShopCyclePlanner.Preflight`：默认关闭的总策略输入，显式分线开关；只在启用时组合静态配置/动态货架/余额/显式时区窗口/购买贪心预检/刷新只读报价并返回各子报告与关键原因。顶层 ready 仅代表有只读候选，固定不写入，无进入/刷新/购买动作执行。
+- 未实现：账号/环境设置事实源、数据新鲜度/账号绑定校验、进店/购买发送/库存更新/回执/停止、失败冷却/耐久意图、refresh 发送/账本确认/预算执行/成功后重读、Game/Host 或实机。
 
 ## 9 未验证与待确认
 

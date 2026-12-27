@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：材料商店金币/元宝余额严格只读投影——仅 `$usrTot.data` 的 `gld`/`dmd` 非负整数或缺失时显式整数 bag 回退（11/1），非法显式值不回退或当0；余额与来源可显式传入只读报价/购买预检。**仍无真实进店/发送/回执/GameHost/实机，余额投影非预算授权**。
+> 2026-12-27 本轮新增：材料商店完整纯快照预检组合——把严格静态配置、动态货架、金币/元宝余额、显式时区窗口、默认禁用购买贪心预检与刷新只读报价串成一个 Preflight 报告；各子报告保留原因/候选但固定不写入。**仍只是纯函数，无 enter/buy/refresh发送、回执、Game/Host或实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -307,6 +307,14 @@
 - 显式属性缺失(null/absent)才尝试 data.bag 的 `"11"`/`"1"` 非负整数回退并记来源；缺/坏记原因 unknown。结果 `MaterialShopResourceBalances(GoldKnown,Gold,GoldSource,YuanbaoKnown,Yuanbao,YuanbaoSource,Issues)` 不保留账号标识或原始同步。
 - 独立测试证明可把 Balance 显式传给 `MaterialShopPurchasePlanner`/`MaterialShopRefreshQuotePlanner`；没有自动串联为策略或授权。新增 `MaterialShopResourceReaderTests` 3 项（canonical 正/零值；bag fallback；非法显式值不回退及坏根 unknown）；Rules完整228项通过。
 - 未实现：数据新鲜度/账号绑定/快照一致性检查、data.usr或其它旧别名兼容、进店/购买/刷新实际发送、扣预算或回滚、付费/免费结果账本核对、持久意图/冷却、Game/Host/实机。
+
+## 本轮新增（goal round 40）
+
+- 新增 `MaterialShopCyclePolicy(Enabled,PurchasesEnabled,RefreshEnabled,MaxYuanbaoCost,WindowStart?,WindowEnd?)` 与 `MaterialShopCyclePlanner.Preflight(sync,config,policy,now,tz)`。总开关默认调用方关闭；配置不可用/关闭返回 cycle-blocked 且不做分量投影。
+- 启用后仅读一次静态配置、动态货架、余额/显式时区窗口，并在各自显式 PurchasesEnabled/RefreshEnabled 下调用默认禁用购买预检/刷新只读报价。Purchases禁用显式 blocked purchase-disabled；Refresh禁用显式 blocked refresh-disabled；窗口无效直接 blocked 原因保留；Refresh启用时把 Board.MrCount（无效按-1阻断）、config.FreeRefreshTimes、余额/上限传入 Quote，不捏造额度。
+- 顶层 cycle-preflight-ready 仅当任一启用子项有购买候选或报价 eligible；无候选但账本已知 idle；账本未知 blocked。保留 Board/Balances/Window/Purchases/Refresh 原报告及顶层关键 reasons；固定 PreflightOnly=true/WritesSupported=false。候选只是贪心预览，不进入窗口时间竞态校验或每轮一次执行。
+- 新增 `MaterialShopCyclePlannerTests` 3 项：总开关禁用/坏配置零投影；完整快照7400金币购买两行+免费刷新报价/开放窗口；禁用购买、无效窗口以及余额4000只买首行/未启用刷新 blocked。Rules 完整 231 项通过；Game 重新构建 54 项通过，共 285 项。
+- 未实现：任何真实 enter/buy/refresh 参数构造或发送、逐动作耐久意图/预算串行/刷新后重读与结果核对、未知结果停止、异常分类/冷却、窗口到期重验、账号设置单一事实源、Game/Host/一致快照新鲜度或实机。
 
 ## 已知边界
 
