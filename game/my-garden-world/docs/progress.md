@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round189）轮回便签奖励准入纯规则：先默认关/候选选择，再要求合法尝试账本、非空不透明周期、无任何未决；任一拟领目标已有任何终态即整批拒零候选；空/无关终态原候选顺序放行但仅further-checks，不预留/不发送。4新Rules测试；完整实跑Rules639+Game205=844零警告。
+> 2026-12-28（round190）轮回便签奖励只读准入预检：默认关闭或候选选择失败不访问存储；有候选才通过协调器合作租约读取真实账本并执行纯准入。缺失视为空账本；损坏、业务非法或锁占用返回不可用；真实终态碰撞或未决拒绝并保留观测快照。永不预留、写入或发送。3新Game真实临时目录测试；本轮完整实跑Rules639+Game208=847零警告；仅本地只读检查，不是领取授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1659,3 +1659,14 @@
 - 新增4项Rules测试：空账本/无关终态放行，单候选仅11而账本仅有任务22终态时仍放行，不把非候选误判为碰撞，三候选[11,22,33]保序；默认关与各种候选选择失败先于null/坏账本和空白周期；合法绿却null/结构非法账本、空或tab周期拒；Pending/Unknown全局阻断，显式解决Unknown后可放行；任一拟领任务11/22/33存在Confirmed或BusinessRejected记录时均使整批零候选，错误批次/周期无碰撞；实际终态字节结构不变，纯规则无Reserve/Send/Natural/Enter方法，奖励策略仍默认关仅单RewardClaimEnabled属性无自然/最高奖励。
 - 本轮实际完整跑Rules639（635+4，Release重建）与Game205（仅重建重跑，无Game测试新增），总计844，零警告零错误。未新增或更改Game生产文件。
 - 限制：仅纯Rules快照组合，无周期解析/权威证明、无真实recvMap/奖励回执、无最高奖励选择、无自然完成/付费刷新、无候选到协调器接线、无预留/写文件/RPC/Host或实机验证。独立候选可能过时、调用方声明事实不因通过就被证明；终态碰撞只防本账本重试不防回拨或外部已完成，不能当作授权。
+
+## 本轮新增（goal round 190）
+
+- 新 `Game/CyclicStory/CyclicNoteRewardAdmissionFilePreflight.cs`：枚举`CyclicNoteRewardAdmissionFileStatus`值Candidate/Rejected/AttemptStateUnavailable；不可变结果`(Status, Reason, CyclicNoteAttemptLedger? ObservedLedger, ImmutableArray<CyclicNoteRewardCandidate> Candidates)`；构造接CyclicNoteAttemptFileStore，null用ArgumentNullException.ThrowIfNull，内部只建CyclicNoteAttemptCoordinator。
+- `Evaluate(policy,model,periodKey)`先纯调用`CyclicNoteRewardCandidateRules.Evaluate`；若!Eligible立刻Rejected保留选择原原因、ObservedLedger为null、零候选，候选筛选失败或默认关闭均不访问存储或租约。只有有候选才`_coordinator.Inspect()`；Inspect非Observed或ledger null返回AttemptStateUnavailable及检查原因/null/零候选，非Observed或ledger为null时返回AttemptStateUnavailable并保留检查原因、null账本、零候选，实际覆盖损坏、语义非法或合作租约占用等；缺失账本按Observed空账本继续准入，不修坏文件也不强行拿锁。
+- Inspect成功后以实际回读的账本快照调用`CyclicNoteRewardAdmissionRules.Evaluate`，不信任调用方账本：纯准入拒绝→Rejected其原因+该ObservedLedger+零候选（如空白周期、任何未决、拟领目标已记录）；通过→Candidate、`cyclic-note-admission-further-checks-candidates`、实际ObservedLedger和原序候选。只读取，不Reserve、不Settle、不写/创建路径、不删Unknown、不自然完成、不enter/recvTaskRwd。
+- 新`CyclicNoteRewardAdmissionFilePreflightTests`共3项真实临时目录测试（Game205→208）。测试一：null构造抛ArgumentNull；默认关、null policy/model、非活动phase、不可读recvMap或无可领任务等拒绝原因前置且临时目录都不创建；Green三候选[11,22,33]缺失账本时Inspect得到Observed与空账本，结果Candidate保留三候选且不创建账本或lock；空白周期在实际读到的合法空账本上Rejected period-invalid，保留Observed空账本且不写文件；磁盘已有坏schema时默认关仍先于读取Rejected disabled、null账本，坏原文不动。
+- 测试二：真实协调器持久Confirmed id1(task22)后预检Green三候选→Rejected target-already-recorded且Observed等于confirmed、零候选、文件原文不变；将不透明周期改为other-day或批次改为100→Candidate三条原序、Observed仍confirmed；仅候选11的模型→Candidate11，终态22不是拟领任务，不构成碰撞；新增真实Pending id2(task88)→全局unresolved-blocks，Observed两有序条目Confirmed+Pending且原文件不变；MarkInFlight id2→Settle Unknown→仍unresolved-blocks；显式ResolveUnknown id2 Confirmed写入后才Candidate（仅候选33）Observed为两Confirmed已解决值，之后无lock，不自动清理或标记。
+- 测试三：坏schema读回AttemptStateUnavailable schema-invalid及null/零候选原文不变；外部真实持有有效合作租约时Inspect busy→AttemptStateUnavailable `cyclic-note-attempt-file-lock-busy` null/零候选；释放后写入真实Confirmed task88，把文件设ReadOnly，合法One候选11绿→Candidate单11且Observed=confirmed、原文不变；Green候选11/22/33不因非候选88终态拒而Candidate三条；仅拟领88的合法三槽模型候选→Rejected target-already-recorded并Observed confirmed、零候选原文不变；恢复属性后store.Read.Read等值且无tmp/lock。这验证预检在ReadOnly真实文件上仍可只读通过；预检不尝试写入，故不据此声称可写或发生写入失败。
+- 本轮实际Release重建Game并完整跑Game208（205+3全部通过），未改Rules重跑Rules639，总计847，零警告零错误。测试夹具使用合法三槽、无可领任务槽与候选碰撞组合，经实际运行通过。
+- 限制：只读本地预检不预留/不写，Candidate仅表示可进一步检查，不是领取授权或到账；不改已有账本权限、不阻止外部并发写；Inspect合作租约不是强制锁，TOCTOU下需后续写协调器再验，但Candidate本身不调用写。仍无真实recvMap/奖励回执/权威周期/最高奖励选择/自然完成/付费刷新/资源验证/RPC/Host/实机；无跨文件事务/掉电恢复。

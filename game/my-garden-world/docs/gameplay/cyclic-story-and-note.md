@@ -195,3 +195,8 @@
 
 - 新增 `CyclicNoteRewardAdmissionRules` 纯组合：先沿用默认关的便签奖励候选选择；通过后才验证独立尝试账本和显式不透明周期。任一未决全局阻断；任一拟领任务同批次/周期已在账本终态则整批拒零候选；无碰撞返回原候选顺序与further-checks，不预留不写文件。
 - 新增4项Rules测试；本轮Release重建完整实跑Rules639+Game205=844，零警告错误。仍无真实recvMap/奖励回执、自然推进、最高奖励选择、付费刷新、协调器候选接线、RPC/Host；通过仅可进入更多检查，不是领取授权或到账。
+
+## 当前实现进度（round190）
+
+- 新增`CyclicNoteRewardAdmissionFilePreflight`只读预检：默认关或候选选择失败不访问存储，保留原拒绝原因和null账本；有候选才由协调器合作租约Inspect真实本地账本，再用回读快照执行纯准入。返回Candidate/Rejected/AttemptStateUnavailable，携带实际ObservedLedger与零或原序候选。
+- 真实临时目录验证缺失不创建、坏/占用不可用、真实Confirmed碰撞整批拒绝、其他批次周期与非候选终态放行、实际Pending/Unknown阻断、显式解决后重新可候选；只读文件允许成功读取但预检从不预留/写文件/发送。3新Game测试；本轮完整实跑Rules639+Game208=847，零警告错误。仍只是本地只读进一步检查，不保证可领取/到账，无真实recvMap/周期/奖励回执/自然完成/最高奖励/付费刷新/RPC/Host。
