@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round112）VIP用卡实验激活时点门 `VipActivationTimingRules`：默认关，显式开且VIP事实明确未生效、正时间且未结束、距结束余量含30分钟至含4小时、假定24小时覆盖结束+30分钟可计算才necessary-gate-candidate；null/未知/已生效/窗内外/过期/溢出不可证明皆拒。3新Rules测试，本轮Rules完整503+Game112实际通过=615。仅必要纯时间门，非激活授权，无配置/桥/请求/发送。
+> 2026-12-27（round113）月花尝试纯状态 `MonthFlowerAttemptRules`：内存空态Reserve一次消费周期、MarkInFlight仅Pending、Settle仅InFlight；显式Confirmed记当前花并清pending，BusinessRejected消费次数保留、Unknown残留pending阻止再留/推进/滚动；坏状态/非法枚举拒。仅内存转移，无自动恢复/持久/证据/发送。3新Rules测试，本轮Rules完整506+Game112实跑=618。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -898,3 +898,12 @@
 - 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
 - 邮件目前有本地字段结构清单、只读排除、c_mail/c_rwd 模板投影、过期/估算线索与默认禁用纯快照预检（排序、无状态经验保护、预算剪裁）；仍不默认开启且不是派发许可：没有每封/全局失败冷却、持久尝试、写入前意图、发送/回执/到账确认、动态经验重查、Game/Host 或实机。
 - 珍珠目前有每日免费的默认禁用纯预检（显式时区/日期、至多一个空参数建议）与无状态纯账本日期回执核验；无持久尝试/防重发、发送/配对 lazySync 流程、奖励库存核对、冷却、Game/Host 或实机，地块收取/雇佣/视频三条写线均未实现。
+
+## 本轮新增（goal round 113）
+
+- 新增 `VipTiming/MonthFlowerAttemptRules.cs`：`MonthFlowerPendingPhase None/Pending/InFlight/Unknown`；`MonthFlowerAttemptOutcome Confirmed/BusinessRejected/Unknown`；`MonthFlowerAttemptState(AttemptsThisCycle,ConfirmedFlowerId?,PendingFlowerId?,PendingPhase)`；`Transition(Accepted,Reason,State)`与静态`Empty`。仅纯内存状态机，不发送/不证明任何服务端事实。
+- IsValid：次数非负；ConfirmedFlowerId null或正；无pending时phase必须None；有pending须正ID、AttemptsThisCycle精确1且phase Pending/InFlight/Unknown。不验证ConfirmedFlowerId与原本pending的因果，由调用方提供可信结果。
+- Reserve：有效/正花ID，先PendingPhase阻（pending-blocks）再次数精确0阻（cycle-limit），已确认同花阻（already-confirmed-current）；ConfirmedOther允许下一花并保留Confirmed至新结果；消费一次并写Pending目标。MarkInFlight仅Pending→InFlight。Settle仅InFlight且合法结果：Confirmed置该Pending为ConfirmedFlowerId/清pending；BusinessRejected清pending但保留次数1与旧确认；Unknown保留目标与次数改phase Unknown；非法outcome拒且原state不变。
+- RollToNextCycle：仅有效且无pending/phase None才Accepted清空为该模块Empty，可释放上周期确认与次数；Pending/InFlight/Unknown一律pending-prevents-roll。坏状态各入口state-invalid；空态MarkInFlight/非InFlight Settle均拒。所有失败返回Accepted=false与未改变的state（null以Empty呈现）。
+- 3新Rules测试覆盖空态有效/Confirmed清pending/同周期阻/显式滚周期可再买；BusinessRejected消费保留但可滚，Unknown无论Reserve/Mark/Settle/Roll都阻；非法targets/次序/inconsistent pending/非法outcome与确认换花。本轮重建并实际完整通过Rules506（503+3）+Game112=618，0警告0错误。
+- 限制：仍未实现真实月花请求/发送意图、证据读取与结果分类、耐久账本/独占锁/崩溃恢复或跨设备并发、时间周期来源与刷新重置、确认后实际到账/价格/VIP校验。Unknown是保守残留，不自动清理；内存Reserve不是发送授权。
