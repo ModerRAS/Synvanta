@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round220）故事规范化参数非零订单测试：生产规则不变，新增真实目录Fact让Admit先选OrderIdx=1并受保护InFlight，再以4参数新鲜Prepare→Ready、BatchId99/OrderIdx1，ToDocumentedArgumentJson精确输出{"batchId":99,"orderIdx":1}，原单参数惰性视图同参数且账本bytes不变；证明JSON取实际账本Key而非样例硬编码。完整Rules669+Game265=934零警告。仍本地惰性投影，无签名/发送/授权或到账。
+> 2026-12-28（round221）故事惰性参数严格JSON解析器：新增CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson，只接受对象中唯一数值batchId>0/orderIdx>=0两字段，允许属性重排，拒绝空白/坏JSON/数组/缺字段/额外字段/重复字段/非数值/越界并给稳定原因；纯解析不授权不发送不触文件。新Game真实测试混合roundtrip与10坏输入；完整Rules669+Game266=935零警告。仍本地惰性codec，无Host/RPC/签名/发送/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1969,3 +1969,11 @@
 - 随后4参数新鲜PrepareRewardClaimArgument→Ready，Argument的BatchId=99、OrderIdx=1，ToDocumentedArgumentJson精确输出`{"batchId":99,"orderIdx":1}`；原单参数惰性视图也返回相同参数。两调用前后账本原bytes不变、只存在attempts.json且无lock。该回归证明JSON来自真实账本Key字段而非常量0样例。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game265=934通过，无失败跳过。
 - 限制沿用前一Round：只本地惰性参数文本，不验证真实协议额外字段或服务器接受，不签名/入队/发送/结算；无Host/RPC/回执/授权或到账。
+
+## 本轮新增（goal round 221）
+
+- 新`Game/CyclicStory/CyclicStoryRewardClaimArgumentCodec.cs`：纯静态`TryParseDocumentedArgumentJson(string? json,out CyclicStoryRewardClaimArgument? argument,out string? error)`。只接受单一JSON对象、仅batchId与orderIdx两字段、各恰一次且值必须JsonValueKind.Number并可TryGetInt64；batchId>0、orderIdx>=0；允许属性顺序互换，成功后build同一惰性record并error=null。
+- 失败稳定原因（argument=null）：空白null/空串→`cyclic-story-argument-json-empty`；语法坏JsonException含尾逗号/注释关闭→`cyclic-story-argument-json-invalid`；非Object→`...-object-required`；batch字段重复或非数值/非整数/≤0→`...-batch-invalid`；order字段重复或非数值/非整数/<0→`...-order-invalid`；未知字段→`...-unexpected-field`；缺任一键→`...-field-missing`。仅本地解析，不反向调用游戏/不改账本/不签名/不入队/不发送/不验证服务器授权。
+- 测试在CyclicStoryGuardedInFlightTests新增1 Fact（Game265→266）：合法重排属性`{"orderIdx":1,"batchId":99}`→record(99,1)/error null且序列化回规范`{"batchId":99,"orderIdx":1}`；10种坏输入null/空白/坏JSON/数组/缺order/额外字段/重复batchId/order字符串/batch0/order-1均false/null argument/精确原因。实现首轮对字符串order用TryGetInt64抛InvalidOperationException被测试捕获，已加JsonValueKind.Number检查并重跑全部通过。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game266=935通过，无失败跳过。
+- 限制：仅局部惰性参数结构解析，不证明真实服务器字段/范围/额外签名字段或实际协议接受；输出只可用于本地校验/后续待审设计，当前没有调用方会据此发送；无Host/RPC或到账。

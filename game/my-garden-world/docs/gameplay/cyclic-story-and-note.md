@@ -350,3 +350,8 @@
 
 - 无生产规则变更；新增1项真实临时目录测试：真实预留/受保护InFlight的OrderIdx=1后，4参数新鲜参数Ready且惰性JSON精确为`{"batchId":99,"orderIdx":1}`，原单参数视图同参数、账本bytes不变且无lock/tmp，证明投影取实际Key非硬编码。
 - 本轮Release重建Game零警告；完整Rules669+Game265=934通过。仍本地惰性文本，无签名/发送/授权或到账。
+
+## 当前实现进度（round221）
+
+- 新增纯本地`CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson`：严格解析仅两字段的惰性参数JSON对象，batchId必须正整数、orderIdx非负整数，属性可重排；空白/语法错/非对象/缺字段/额外字段/重复字段/错类型/越界分别返回false、null参数和稳定原因，不读写文件不发送不授权。
+- 1项Game真实测试覆盖合法重排roundtrip及10种坏输入；实现初测发现字符串数值需先查JsonValueKind后已修正重跑。最终完整Rules669+Game266=935，零警告错误。仍仅本地惰性codec，非真实服务端接受证明；无Host/RPC/签名/发送/到账。

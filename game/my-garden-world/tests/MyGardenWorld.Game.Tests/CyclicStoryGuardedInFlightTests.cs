@@ -165,4 +165,18 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Documented_argument_json_roundtrips_with_reordered_properties_but_rejects_unexpected_or_wrong_shapes()
+    {
+        Assert.True(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson("{\"orderIdx\":1,\"batchId\":99}", out var parsed, out var error)); Assert.Equal(new CyclicStoryRewardClaimArgument(99, 1), parsed); Assert.Null(error); Assert.Equal("{\"batchId\":99,\"orderIdx\":1}", parsed!.ToDocumentedArgumentJson());
+        var invalid = new (string? Json, string Reason)[]
+        {
+            (null, "cyclic-story-argument-json-empty"), ("  ", "cyclic-story-argument-json-empty"), ("{broken", "cyclic-story-argument-json-invalid"), ("[]", "cyclic-story-argument-json-object-required"),
+            ("{\"batchId\":99}", "cyclic-story-argument-json-field-missing"), ("{\"batchId\":99,\"orderIdx\":0,\"extra\":1}", "cyclic-story-argument-json-unexpected-field"),
+            ("{\"batchId\":99,\"batchId\":99,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":99,\"orderIdx\":\"0\"}", "cyclic-story-argument-json-order-invalid"),
+            ("{\"batchId\":0,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":99,\"orderIdx\":-1}", "cyclic-story-argument-json-order-invalid"),
+        };
+        foreach (var c in invalid) { Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(c.Json, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal(c.Reason, reason); }
+    }
 }
