@@ -2,8 +2,9 @@ using System.Text.Json.Nodes;
 
 namespace MyGardenWorld.Rules.GardenWater;
 
-/// <summary>Explicit opt-in required. No forced-midnight or video-skip policy exists in this slice.</summary>
-public sealed record WaterwheelPreflightPolicy(bool Enabled = false, long WaterThreshold = 16, bool AllowOrdinaryBucketReceive = false);
+/// <summary>Explicit opt-in required. Midnight flush applies to ordinary buckets only; no video-skip policy exists.</summary>
+public sealed record WaterwheelPreflightPolicy(bool Enabled = false, long WaterThreshold = 16, bool AllowOrdinaryBucketReceive = false,
+    bool AllowOrdinaryMidnightFlush = false, long FlushBeforeResetMinutes = WaterwheelMidnightFlushRules.DefaultWindowMinutes);
 
 public sealed record WaterwheelPlannedRequest(string Interface, long BucketNo)
 {
@@ -20,7 +21,8 @@ public sealed record WaterwheelPreflightReport(
     WaterwheelBucketGenerationState? NextLocalState,
     long? CandidateBucketNo,
     bool CandidateIsVideo,
-    WaterwheelPlannedRequest? PlannedRequest)
+    WaterwheelPlannedRequest? PlannedRequest,
+    WaterwheelMidnightFlushWindow? FlushWindow = null)
 {
     public const string PhaseBlocked = "waterwheel-preflight-blocked";
     public const string PhaseReady = "waterwheel-preflight-ready";
@@ -67,14 +69,20 @@ public static class WaterwheelPreflightPlanner
             return Blocked("waterwheel-ordinary-receive-not-enabled", server, quota, nextLocal, candidate);
         if (waterAuthority is not { CanConfirmReceipt: true, Count: >= 0 } authority)
             return Blocked("waterwheel-authority-unavailable", server, quota, nextLocal, candidate);
-        if (authority.Count.Value >= policy.WaterThreshold)
-            return Blocked("waterwheel-water-sufficient", server, quota, nextLocal, candidate);
+        WaterwheelMidnightFlushWindow? flush = null;
+        if (policy.AllowOrdinaryMidnightFlush)
+        {
+            flush = WaterwheelMidnightFlushRules.Evaluate(nowUnixMs, timeZone, policy.FlushBeforeResetMinutes);
+            if (!flush.Valid) return Blocked("waterwheel-flush-window-invalid", server, quota, nextLocal, candidate, flush: flush);
+        }
+        if (authority.Count.Value >= policy.WaterThreshold && flush?.Active != true)
+            return Blocked("waterwheel-water-sufficient", server, quota, nextLocal, candidate, flush: flush);
         return new(true, false, WaterwheelPreflightReport.PhaseReady, null, server, quota, nextLocal, candidate, false,
-            new WaterwheelPlannedRequest(WaterwheelPlannedRequest.RecvInterface, candidate));
+            new WaterwheelPlannedRequest(WaterwheelPlannedRequest.RecvInterface, candidate), flush);
     }
 
     private static WaterwheelPreflightReport Blocked(string reason, WaterwheelServerStateRead? server = null,
         WaterwheelQuotaProjection? quota = null, WaterwheelBucketGenerationState? nextLocal = null,
-        long? candidate = null, bool isVideo = false) =>
-        new(true, false, WaterwheelPreflightReport.PhaseBlocked, reason, server, quota, nextLocal, candidate, isVideo, null);
+        long? candidate = null, bool isVideo = false, WaterwheelMidnightFlushWindow? flush = null) =>
+        new(true, false, WaterwheelPreflightReport.PhaseBlocked, reason, server, quota, nextLocal, candidate, isVideo, null, flush);
 }

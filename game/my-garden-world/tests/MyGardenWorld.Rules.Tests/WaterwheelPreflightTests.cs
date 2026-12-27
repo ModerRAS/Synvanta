@@ -83,6 +83,43 @@ public sealed class WaterwheelPreflightTests
     }
 
     [Fact]
+    public void Opt_in_midnight_flush_bypasses_only_water_sufficiency_for_ordinary_authoritative_candidate()
+    {
+        var late = T0 + 41_400_000;
+        var policy = new WaterwheelPreflightPolicy(true, 16, true, AllowOrdinaryMidnightFlush: true);
+        var ready = Plan(policy: policy, authority: LowWater(100), now: late);
+        Assert.True(ready.Ready); Assert.Equal("gs.waterwheel.recv", ready.PlannedRequest!.Interface); Assert.False(ready.WritesSupported);
+        Assert.True(ready.FlushWindow!.Valid); Assert.True(ready.FlushWindow.Active); Assert.Equal(3_600_000, ready.FlushWindow.MillisecondsUntilReset);
+        var earlier = Plan(policy: policy, authority: LowWater(100), now: T0 + 37_800_000);
+        Assert.False(earlier.Ready); Assert.Equal("waterwheel-water-sufficient", earlier.Reason); Assert.False(earlier.FlushWindow!.Active); Assert.Null(earlier.PlannedRequest);
+        var lowOutside = Plan(policy: policy, authority: LowWater(10), now: T0 + 37_800_000);
+        Assert.True(lowOutside.Ready); Assert.False(lowOutside.FlushWindow!.Active); Assert.NotNull(lowOutside.PlannedRequest);
+        var beforeWindow = Plan(policy: policy, authority: LowWater(100), now: T0 + 39_600_000 - 1);
+        Assert.Equal("waterwheel-water-sufficient", beforeWindow.Reason); Assert.False(beforeWindow.FlushWindow!.Active);
+        var atWindow = Plan(policy: policy, authority: LowWater(100), now: T0 + 39_600_000);
+        Assert.True(atWindow.Ready); Assert.True(atWindow.FlushWindow!.Active); Assert.Equal(5_400_000, atWindow.FlushWindow.MillisecondsUntilReset);
+    }
+
+    [Fact]
+    public void Midnight_flush_never_enables_video_ordinary_switch_missing_authority_or_invalid_window()
+    {
+        var late = T0 + 41_400_000;
+        var flush = new WaterwheelPreflightPolicy(true, 16, true, AllowOrdinaryMidnightFlush: true);
+        var video = Plan(sync: Sync(2, 3), policy: flush, authority: LowWater(100), now: late);
+        Assert.Equal("waterwheel-video-bucket-skip-not-implemented", video.Reason); Assert.Null(video.PlannedRequest); Assert.Null(video.FlushWindow);
+        var noOrdinary = Plan(policy: new WaterwheelPreflightPolicy(true, 16, false, true), authority: LowWater(10), now: late);
+        Assert.Equal("waterwheel-ordinary-receive-not-enabled", noOrdinary.Reason); Assert.Null(noOrdinary.PlannedRequest);
+        var noAuthority = WaterwheelPreflightPlanner.Plan(Sync(), InitialLocal(), Config(), null, null, flush, late, Utc8);
+        Assert.Equal("waterwheel-authority-unavailable", noAuthority.Reason); Assert.Null(noAuthority.PlannedRequest); Assert.Null(noAuthority.FlushWindow);
+        var badWindow = Plan(policy: new WaterwheelPreflightPolicy(true, 16, true, true, -1), now: late);
+        Assert.Equal("waterwheel-flush-window-invalid", badWindow.Reason); Assert.False(badWindow.FlushWindow!.Valid); Assert.Null(badWindow.PlannedRequest);
+        var ignoredWhenOff = Plan(policy: new WaterwheelPreflightPolicy(true, 16, true, false, -1));
+        Assert.True(ignoredWhenOff.Ready); Assert.Null(ignoredWhenOff.FlushWindow);
+        var disabledFlush = Plan(policy: new WaterwheelPreflightPolicy(true, 16, true, true, 0), authority: LowWater(100), now: late);
+        Assert.Equal("waterwheel-water-sufficient", disabledFlush.Reason); Assert.False(disabledFlush.FlushWindow!.Active); Assert.Equal("waterwheel-flush-disabled", disabledFlush.FlushWindow.Reason);
+    }
+
+    [Fact]
     public void Invalid_config_or_unavailable_server_state_blocks_before_generation_and_never_fabricates_request()
     {
         var badConfig = Plan(config: WaterwheelStaticConfig.Invalid("x"));

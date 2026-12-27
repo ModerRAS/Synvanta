@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水车午夜临期窗口纯规则——显式时区计算下一个本地零点，距重置毫秒 <= 显式窗口分钟×60000 才 Active（默认90分钟即本地22:30起含边界）；0分钟显式关闭，负/过大窗口或坏时钟/时区计算失败 Valid=false。只判时间窗，不绕过视频凭证、不清空/领取/发送，也未接入预检或Game/Host。
+> 2026-12-27 本轮新增：显式启用普通午夜清桶预检分支——策略新增默认关闭 `AllowOrdinaryMidnightFlush` 与可配窗口；仅对普通桶、已验证本地桶/日配额/退避/显式普通桶开关/可信水滴权威仍必需时，活动午夜窗口可越过“水够不收”阈值抑制，仍只给 recv 只读线索；视频桶绝不跳过/不回退recv，无强制发送/持久/实机。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -434,8 +434,16 @@
 
 - 新增 `Rules/GardenWater/WaterwheelMidnightFlush.cs`：`WaterwheelMidnightFlushRules.Evaluate(nowUnixMs,timeZone,windowMinutes=90)` 返回不可变窗口观察 Valid/Active/Reason/WindowMinutes/LocalDayKey/MillisecondsUntilReset；固定 PreflightOnly=true、WritesSupported=false 常量。显式 TimeZoneInfo 必需，不依赖机器本地时区。
 - 使用现有 TryDayKey 验证正时钟/本地日；本地日期 AddDays(1) 后按注入时区 ConvertTimeToUtc 得下一本地零点；剩余毫秒非负且 <= checked(windowMinutes*60000) 才 Active（起边界含）。窗口0 为显式禁用 Valid=true Active=false reason flush-disabled，剩余null；负数或乘毫秒溢出窗口 invalid-window。坏 now、越界日期、无效/歧义转换异常均 fail-closed clock-invalid（不含猜测回退或默认开启）。
-- 范围严格仅时间窗资格：不检查本地是否生成/存储桶、服务端 count/advList、水滴权威或退避；不意味着强制清桶、可跳过视频/广告、可绕凭证或可发送；现有 WaterwheelPreflight 尚未使用此窗口，仍无强制午夜清桶分支。
+- 范围严格仅时间窗资格：不检查本地是否生成/存储桶、服务端 count/advList、水滴权威或退避；不意味着强制清桶、可跳过视频/广告、可绕凭证或可发送；round56时尚未接入；round57见下，仅以显式普通桶选项接入预检，仍非自动发送/视频清桶。
 - 新增5项测试：默认窗口UTC+8本地22:30含边界/前1ms不活动/内1ms活动；0关闭/负/超大窗口；同一瞬间UTC+8已跨日本地零点而UTC仍12/31且后续窗口；自定义窗口边界含；坏时钟0/负/long.Max 全部 fail-closed。未测试夏令时特殊切换并声明未验证。Rules完整312项、Game完整63项共375项通过（Game仅兼容重跑）。
+
+## 本轮新增（goal round 57）
+
+- `WaterwheelPreflightPolicy` 末尾向后兼容追加 `AllowOrdinaryMidnightFlush=false` 与 `FlushBeforeResetMinutes=90`。`WaterwheelPreflightReport` 末尾追加可空 `FlushWindow`，只在策略明确启用午夜分支后才评估/返回，便于诊断；原策略/报告调用不改变默认禁用与低水行为。
+- 仍按原顺序先检查配置/完整服务端状态/配额/本地生成/日配额/本地估算桶/退避/视频阻断/显式普通桶开关/可信水滴权威；随后若显式启用午夜分支，调用 strict WaterwheelMidnightFlushRules 用同一注入 now、时区与显式窗口；窗口无效 fail-closed `waterwheel-flush-window-invalid`，不给请求。
+- 窗口 Active 时仅免除低水抑制（即使权威余额>=阈值也可 Ready）；仍不解除退避、不绕过普通桶显式开关、不需要低水但必须有可信 ServerAuthoritative 水滴余额、本地估算桶与服务端配额。窗口关闭(0)/未到窗口且水够维持原 water-sufficient，水低仍正常低水预检；策略关闭时不评估/不使用窗口，即使传入负分钟也不影响旧行为。
+- 范围刻意收窄：只有普通低水桶的强制清桶例外。视频桶仍 `waterwheel-video-bucket-skip-not-implemented`，即使午夜也不 skip/不回退 recv；不看服务端是否有真实桶，不执行循环次数上限、在途阻断、刷新、持久化或实际发送。Ready仍固定 PreflightOnly=true/WritesSupported=false，`BucketNo`仍仅关联线索。
+- 新增2项综合测试（活动窗口包含边界/前1ms、高水普通可Ready、窗外高水阻断/水低Ready、0禁用；视频午夜阻断、普通未开、权威缺失、坏窗口、关闭功能忽略坏窗口）；Rules完整314项、Game完整63项共377项通过。
 
 ## 已知边界
 
