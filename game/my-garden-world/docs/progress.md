@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round124）培育双链冷却显式文件存储 `CultivationCooldownFileStore`：显式路径，Read Missing/Valid/Invalid保具体codec/读取错误；Write先严格验证再写同目录临时文件（WriteThrough+Flush true）后Move覆盖，坏文件不自动覆盖；可选OS独占.lock合作租约TryAcquireExclusiveLease/Dispose，Write本身不取锁。2新Game真实临时目录测试；本轮Game完整125实际通过（Rules521未改未重跑），总646，零警告错误；无协调/证据/发送。
+> 2026-12-27（round125）培育冷却租约协调 `CultivationCooldownCoordinator`：显式RecordBusinessRejection(chain,now)/RecordAuthoritativeSuccess(chain)在可选OS独占.lock内Read→仅修改指定Start或Recv→Rules→Write→回读；非法链先拒无目录、坏钟/无效转移不写、忙/坏文件Unavailable不覆盖，无变化不写（缺失+幂等成功不建文件），写后Equals才Applied，IO失败/回读不符不宣称成功。3新Game真实临时文件测试；本轮Game完整128实跑（Rules521未改未重跑），总649，零警告错误；仅显式调用非自动证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1007,3 +1007,13 @@
 - 新增2项Game真实临时目录测试：Missing独立域、仅Start保存/两链读回一致、权威清Start的解耦值写回读仍保留Recv；second坏版本Invalid具体错误不覆盖，非法Write在不存在时零目录/已有坏内容时原字节不变，空白路径拒；持lock时同/新实例busy、释放可取、Write在持锁期间依然能替换且有效，无.tmp/.lock残留。
 - 本轮构建并实际完整跑Game125通过（新2+原123）。Rules521未改动未重跑（上轮实跑），当前集合646；0警告0错误。
 - 限制：仅单文件冷却值存储；无双链独立锁/账本原子更新/掉电恢复/真实IO失败或并发压测；未接入CultivationCooldownRules业务拒/成功自动应用、实际业务错误提取或资格/冷却自动接线，无账号回归/证据、无GameHost策略/请求发送。文件里已有未来冷却仅是调用方保存的值，不代表真实业务拒绝。
+
+## 本轮新增（goal round 125）
+
+- 新增 `Game/Cultivation/CultivationCooldownCoordinator.cs`：状态`Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`；`CultivationCooldownCoordinatorResult(Status,Reason,Ledger?)`；构造需具体FileStore。公开RecordBusinessRejection(CultivationChainKind,long now)/RecordAuthoritativeSuccess(chain)。只显式业务失败/权威成功调用，不读取回包自动分类/不选钟/不重试/不发送。
+- 链非法（不在Start/Recv，含转型非法值）先Rejected chain-invalid/null无租约/无目录；其余用store可选TryAcquireExclusiveLease，失败Unavailable保留busy/unavailable且Ledger null。租约内Read：Invalid→Unavailable codec错误/null不覆盖；Missing→两条Empty；Valid用ledger再IsValid（cooldown-codec.IsValid），不合法不评估不写。选指定链current调用纯Rules转移。
+- 纯拒绝（例如非正钟）→Rejected原因、Ledger为加载/Empty原值，不Write；接受后只替换该链，另一链/其他字段保持。next与ledger Equals（如缺失或已清空时幂等成功）→Applied原因且不写，不留临时文件/不创建账本；有变化才Write→Read并须Status Valid且完整账本Equals next才Applied(changed.State原因，next ledger)。
+- Store IOException/Unauthorized→PersistenceFailed `cultivation-cooldown-persist-failed`/null ledger；写后Read Invalid/异常/不等→PersistenceUnverified `cultivation-cooldown-persist-unverified`/null ledger。均不自动重试，不宣称持久成功。退出释放租约；无fsync目录/掉电保证或自动恢复；IO失败/回读不符未注入真实故障测试。
+- 新增3项Game真实临时目录测试：跨新实例Start拒写→Recv拒写互不影响→Start更晚当前钟延长但不缩短→Recv到期查询不阻且原值保留→显式清Recv只清该链并回读一致；非法链无目录，钟0不写Missing，幂等Start成功不建文件，已写拒后显式成功会清且重写；坏版本两个操作均Unavailable保留原字节，缺文件时持外部租约busy不写，释放后可写Recv并经新Store回读。修正测试“更晚”时间值以匹配取更长时间规则。
+- 本轮重建并实际完整跑Game128通过（新3+原125）。Rules521未改动未重跑（上轮实跑），当前集合649；0警告0错误。
+- 限制：仅单文件两链冷却值协调，不实现按账号/活动命名空间、两独立账本并发调度或崩溃恢复；仅合作调用者锁和最佳effort Flush(true)，无掉电持久保证/高并发压力/IO故障注入。没有真实业务错误/权威成功证据提取或映射，不根据超时/Unknown更新冷却；未将冷却值自动注入Start/Recv资格，无持久尝试/每日窗口账本、GameHost策略、请求签发或发送。人工提供业务拒绝/成功仍需真实来源验证，Applied只是本地操作，不是真实结果或授权。

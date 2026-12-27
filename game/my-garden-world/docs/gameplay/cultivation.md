@@ -119,3 +119,7 @@
 ### round124 增补
 
 - Game纯存储 `CultivationCooldownFileStore`：显式路径读Missing/Valid/Invalid（codec错误保留，坏文件不覆盖），Write严格验证+CreateNew临时文件WriteThrough/Flush(true)后Move，可选合作.lock租约（Write不自动取锁/不强制互斥）。2新Game真实临时目录测试；本轮Game完整125实跑通过，Rules521未改未重跑（上轮实跑），总646。无自动协调/业务分类/资格接线/Host/发送或真实拒绝证据。
+
+### round125 增补
+
+- `CultivationCooldownCoordinator`显式调用业务拒/权威成功：可选OS独占.lock内读Missing=两空/Valid/Invalid不覆，按Start或Recv仅改指定链，纯拒绝不写，无变化不建文件，有变化Write→Readback完全相等才Applied；IO失败/回读不符Unavailable以外的不宣称成功状态，不重试。非法链无目录，忙/坏文件不写，过期不自清、仅显式成功清。3新Game真实临时FS测试；本轮Game完整128实跑通过，Rules521未改未重跑（上轮实跑）总649，零警告错误。仅显式调用非自动证据分类/资格接线/Host/发送；无掉电保证/故障注入。
