@@ -98,7 +98,8 @@
 - round35 新增 `MaterialShopRefreshWindowRules`：默认本地23:50:00–24:00:00、显式 TimeZoneInfo、严格HH:mm（24:00仅终点）、左闭右开，无效配置/时钟不开放。WindowValid/IsOpen 仍由调用方显式传给报价，不是持久授权。
 - round36 新增 `MaterialShopPurchasePlanner` 默认禁用纯预检：输入调用方已提取的行记录，严格正 ShopId/唯一行、canBuy、金币 itemId11、正整数价格与显式非负整数金币余额；贪心按输入序购买，缺钱仅跳行、不丢后续可负担项；坏价/缺价/非金币/重复不扣预算。只输出 ShopId/价格候选与剩余额，不构造真实 action 参数。
 - round37 新增 `MaterialShopConfigReader` 严格只读 c_shop_cultivate：元数据 $frTimes/$autoRefreshCd 非负整数（缺失/坏/重复不捏造额度，FreeRefreshTimes=null）；正唯一 shopId 行、奖励/金币成本正数、bLimit只接受非负整数文本或数值、可选 unlock_lvl/sort非负。坏行整体 invalid。17份历史解码配置只读核对17/17成功（各63行、免费3、自动刷新9000秒；临时探针未入库）。
-- 未实现：账号/环境设置事实源、shopCultivate.infoMap/bRecord 动态账本、实际金币/元宝读取、进店/购买发送/库存更新/回执/停止、失败冷却/耐久意图、refresh 发送/账本确认/预算执行、Game/Host 或实机；静态配置未自动接入报价或购买预检。
+- round38 新增 `MaterialShopBoardReader`：只读 canonical shopCultivate.infoMap/bRecord，按静态配置验证店铺/限购，显式实时成本不 fallback；坏行隔离并记原因，CanBuy 由剩余量>0、金币11与正价派生；输出行可直接交给默认禁用购买预检。
+- 未实现：账号/环境设置事实源、实际金币/元宝读取、进店/购买发送/库存更新/回执/停止、失败冷却/耐久意图、refresh 发送/账本确认/预算执行、Game/Host 或实机；静态配置/窗口/报价与购买预检尚未串成实际策略。
 
 ## 9 未验证与待确认
 

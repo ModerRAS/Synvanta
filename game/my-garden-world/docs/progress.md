@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：材料商店 `c_shop_cultivate` 严格只读配置投影——读取元数据免费刷新次数/自动刷新秒、店铺正ID唯一行、奖励与金币价格、限购/解锁等级/排序；缺坏元数据绝不捏造免费额度或间隔，坏行整体失败关闭。**仍无 shopCultivate 动态账本/进店/购买发送/回执/GameHost/实机**。
+> 2026-12-27 本轮新增：材料商店 `shopCultivate.infoMap/bRecord` 严格只读动态货架投影——仅 canonical 对象、按静态配置验证店铺ID/限购/已买数，显式实时成本解析（嵌套成本对），坏行隔离并记原因，不捏造成本或额度；输出可接入默认禁用购买纯预检。**仍无真实资源余额/进店/发送/回执/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -292,6 +292,14 @@
 - 数值解析对 decode 后 double-backed JSON、int/long 及 JsonElement 字符串兼容（首版只按 long/int 失败，探针实际发现 double backing 后修复）。临时只读探针逐一核对旧仓库17份 g-data：17/17 Available，均63个商品行、freeRefreshTimes=3、autoRefreshSeconds=9000；探针不入库。
 - 新增 `MaterialShopConfigTests` 3项（元数据/价格/限购/排序；缺失坏 meta 不捏造额度；坏奖励/价格/限购/排序/零ID/重复ID整体拒绝）。Rules完整222项通过；Game重新构建54项通过，共276项。
 - 未实现/未接线：静态奖励的语义/刷新奖品结果、shopCultivate.infoMap/bRecord/限购剩余量、动态金币/元宝、将 FreeRefreshTimes 自动传入 Quote、购买真实action构造、进店/购买/刷新写入与结果核对、持久意图/冷却、Game/Host/实机。
+
+## 本轮新增（goal round 38）
+
+- 新增 `MaterialShopBoardReader.Read(sync, config)`：静态配置必须 Available；仅接受 canonical `shopCultivate` 对象，`infoMap`、`bRecord` 都必须对象，否则整体 unknown 带原因；可选 mrCount 若存在必须非负整数，否则 MrCount=null 且 Issue。
+- 每个 infoMap 键必须正 shopId 且存在于静态配置，否则该行跳过记 issue；成本显式从实时 `[priceItemId,priceNum]` 或嵌套首对内层读取，整数（兼容 double-backed）解析；缺失/坏成本、bRecord 负/非整数不捏造 fallback，逐行拒绝并记 issue；其他健康行仍可进入预检。bRecord 缺键视为0已购。
+- 行 CanBuy 仅当剩余 limit-bought>0 且价格货币为金币11且价格>0；静态价格不回填缺失实时成本，旧 canBuyAll 未移植；行只输出 MaterialShopPurchaseRow 供已默认禁用的 `MaterialShopPurchasePlanner` 选择候选，不构造真实 action，不读取金币/元宝，不写。
+- 新增 `MaterialShopBoardReaderTests` 3 项：实时货币/成本与已买记录投影→购买预检、嵌套成本/已购跳过；坏整体映射 unknown 及行级隔离原因；非金币/零价/小数价不买且不回退静态价。Rules 完整 225 项通过；Game 重新构建 54 项通过，共 279 项。
+- 未实现：金币/元宝余额真实同步投影、实际 enter/buy/refresh 参数构造或发送、动态货架刷新结果核对、账本/回执/持久意图/冷却、窗口和 Quote/购买真正串成策略、Game/Host 或实机。
 
 ## 已知边界
 
