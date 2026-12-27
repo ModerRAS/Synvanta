@@ -157,7 +157,7 @@ public static class MailInventoryScanner
         return true;
     }
 
-    private static bool TryIdentity(JsonObject mail, out MailActionIdentity identity, out string? reason)
+    internal static bool TryIdentity(JsonObject mail, out MailActionIdentity identity, out string? reason)
     {
         identity = null!;
         reason = null;

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：邮件只读 c_rwd mail 分组附件投影、本地过期时间解析（服务端 eTime → 已读 rTime+readDelHours → cTime+c_mail.hours）与道具 id 2 经验估算。**过期/估算仅报告线索，尚无临期排序、经验保护联合、冷却、持久账或任何发送，`LocallyNotExcludedIdentities` 不是领取候选**。
+> 2026-12-27 本轮新增：邮件默认禁用的纯快照预检——按已知过期时间升序（未知最后）排序、逐封应用无状态 ExperienceGuard、临期绝不覆盖保护、最多 8 封仅产生 ProposedRequests 线索。**无持久意图/尝试账本、冷却、回执确认、Game/Host、发送或实机；ProposedRequests 不是派发许可**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -198,6 +198,13 @@
 - 新增 `MailExperienceEstimator.Estimate`：只累加有效正数道具 id 2，先 mail.items（`mail-items`），无正经验再由 c_rwd 模板同组累加（`c_rwd-mail-group`），否则 0/`none`。c_rwd 178 行无 [2,*] 只是旧注释；新实现按当次配置实际值估算，不声称服务端必发经验，不接 ExperienceGuard。
 - 新增 `MailReadHintsTests` 3 项（模板分组严格解析；过期优先级/显式非法时间/未知；内联与模板经验估算）；Rules 完整 194 项通过。Game 未改。仍未实现临期阈值/排序、单轮预算、冷却、经验保护联合、领取计划/回执/持久化/GameHost；全部纯规则/合成夹具。
 
+## 本轮新增（goal round 25）
+
+- 新增 `MailClaimPreflight.cs`：`MailClaimPreflightPolicy` 默认 Disabled，MaxActionsPerCycle 仅正数有效并上限 8（其余回退 8），ExpiringSoonHours 仅有限非负采用否则 24。`Plan(sync, config, policy, guardPolicy, currentExp, requiredExp, nowUnixMs)` 禁用优先零输出；模板不可用、时钟<=0、清单未知/结构坏、提取不一致一律 preflight-blocked。不生成真实请求，固定 PreflightOnly=true/WritesSupported=false/DurableIntentSupported=false/ClaimPermitSupported=false。
+- 仅对本地排除通过的清单逐封使用 expiry + experience estimate，按 expiresAt 升序、未知最后、同序稳定排序；临期≤阈值仅记录 ExpiringSoon/SecondsLeft，绝不跳过 ExperienceGuard。Guard Allowed 才标记 preflight-claimable；Blocked 标 defer/mail-experience-guard-deferred 并保留 Guard 原因（账户/需求未知也阻断）。ProposedRequests 只取已过 guard 的前 EffectiveMaxActionsPerCycle 条，且注明不是持久授权或发送计划。expiringSoonHours=0 仅到期剩余0秒算临期；过去到期时间 secondsLeft 归零且仅元数据，不自动判定可领/删过期邮件。
+- 新增 `MailClaimPreflightTests` 3 项：默认禁用/配置/时钟/清单阻断；排序（服务端 eTime、模板 hours、未知）、guard 允许/阻断、临期阻断不被放行、预算剪裁与 allId 归一；缺经验上下文让包括临期在内全部 defer 且 phase idle。Rules 完整 197 项、Game 重新构建 40 项，共 237 项通过。Game 无新适配。
+- 仍缺：每封/全局失败冷却与持久尝试、写前耐久意图、发送/回执/终态确认、经验保护动态重查/剩余容量结算、临期自动确认（明确非目标）、Game/Host。预检的输入经验与 now 由调用方提供，本次没有真实游戏状态或网络请求。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
@@ -206,4 +213,4 @@
 - 每日任务已有纯规则 + 仅单任务的 Game 适配器 + Host 本地 SQLite 临时库测试（默认禁用）；仍无真实发送/同步/回包错误提取、宝箱开关/动作、普通轮预算/冷却、独立分数估算或每日任务耐久账本；canonical 快照包装、uTime 时区/刷新语义与服务端真实回包仍待验证，四玩法注册不能共宿。
 - 活动奖励仅有为紫打call 的只读扫描/默认禁用纯预检，没有任何持久尝试、发送、回包/到账、Game/Host 或实机；显式 trustedPeriod/attempt state 由调用方给出，纯函数无法保证它们真实可信。
 - 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
-- 邮件目前有本地字段结构清单、只读排除、c_mail/c_rwd 模板投影、过期时间与经验估算线索，仍不缺省为可领取：没有临期阈值/排序、经验保护联合、预算冷却、发送/回执/持久账、Game/Host 或实机。
+- 邮件目前有本地字段结构清单、只读排除、c_mail/c_rwd 模板投影、过期/估算线索与默认禁用纯快照预检（排序、无状态经验保护、预算剪裁）；仍不默认开启且不是派发许可：没有每封/全局失败冷却、持久尝试、写入前意图、发送/回执/到账确认、动态经验重查、Game/Host 或实机。

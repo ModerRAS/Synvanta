@@ -1,6 +1,6 @@
 # 邮件：玩法要求与限制
 
-> 状态：部分实现（本地字段结构清单、去重、只读排除、c_mail/c_rwd 模板投影、退款模板筛查、过期时间多级回退与道具 id 2 经验估算线索纯规则；尚无临期阈值/排序、经验保护联合、预算冷却、领取计划、发送、Game/Host 或实机；`LocallyNotExcludedIdentities` 不可当可领取候选，估算不是到账/升级保证）。
+> 状态：部分实现（本地字段结构清单、去重、只读排除、c_mail/c_rwd 模板投影、过期时间与道具 id 2 经验估算线索，另加默认禁用纯快照预检：过期升序、临期标记但不越权、无状态 ExperienceGuard 逐封 defer、8 封预算剪裁 ProposedRequests；尚无持久尝试/冷却、写前意图、发送/回执/到账确认、动态经验重查、Game/Host 或实机；纯预检不是派发许可，估算不是到账/升级保证）。
 
 > 只读依据：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。主要事实来自 `work/mail-state.mjs`、`work/mail-line.mjs`、`work/automation-settings-defaults.mjs`、`work/automation-settings-normalize.mjs`、`work/automation-settings-readers.mjs`、`work/claim-terminal-ledger.mjs`。旧指南、旧测试和注释中的实测陈述仅作线索。
 
