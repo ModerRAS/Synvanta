@@ -147,6 +147,14 @@ public sealed class CyclicNoteAttemptCoordinator
     }
 
     /// <summary>
+    /// Explicitly terminates only an actual Pending intent after the caller confirms it was never dispatched.
+    /// Writes Abandoned with structural readback; it never changes other phases, retries, removes the sticky key,
+    /// clears an Unknown/InFlight, sends, enters or resolves any reward.
+    /// </summary>
+    public CyclicNoteAttemptCoordinatorResult AbandonPending(long attemptId, bool neverDispatchedConfirmed) =>
+        Execute(state => CyclicNoteAttemptRules.AbandonPending(state, attemptId, neverDispatchedConfirmed));
+
+    /// <summary>
     /// Read-only cooperative-lease view that materializes inert request fields only for an actual InFlight entry
     /// whose fresh policy/model/admission eligibility, batch, original opaque period and target still hold. It never
     /// writes the ledger, changes phase, sends anything or claims that a request was accepted or rewarded.

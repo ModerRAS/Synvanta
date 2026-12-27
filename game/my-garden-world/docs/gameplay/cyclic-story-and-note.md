@@ -235,3 +235,8 @@
 
 - 新增纯`CyclicNoteRewardClaimWireRules.BuildArgument`，复用准备资格，仅实际可领InFlight生成惰性接口名`gs.actCyclicNote.recvTaskRwd`及紧凑参数JSON，恰含batchId/taskId两整数键；本地AttemptId与PeriodKey不写入、不签名不加token、不发送不写盘。协调器`PrepareRewardClaimArgument`同合作租约只读实际账本返回Ready/Rejected/Unavailable及相应Ledger/本地Request/接口/参数，失败无接口或参数泄漏。
 - 3新Rules+3新Game真实临时目录测试覆盖精确JSON形状、重排、全部负例/外租约/坏账/Pending/终态不输出，以及ReadOnly可读出精确参数但真实证据确认仍写失败且恢复后才Confirmed。最终Release重建完整实跑Rules654+Game226=880，零警告错误。仍仅本地文档形状视图，不是签名请求帧或发送证明；无真实Host/RPC/响应/回执/到账，无授权。
+
+## 当前实现进度（round198）
+
+- 尝试账本新增终态`Abandoned=6`（v1 JSON写phase6，无迁移；旧构建不识别该值，不作向后兼容回滚）。纯`AbandonPending`仅对真实Pending且调用方明确确认neverDispatchedConfirmed=true才单向写终态；不是未决、不参与Outcome/Settle/Resolve，同Key永久粘滞，不可撤回可能已派发意图或清Unknown。协调器`AbandonPending`合作租约实际读→规则→写回读；拒绝保留原Pending，真实ReadOnly失败不伪终态，恢复后重试成功。
+- 准入仍对Confirmed/BusinessRejected碰撞整批拒绝，但永久过滤显式Abandoned目标；全候选被过滤则`no-unattempted-candidate`拒绝，其他批次周期不变，因此其他同批候选仍可门禁准备（但Abandoned自身永不复活）。3新Rules+3新Game真实临时目录测试覆盖phase6持久回读、无重新激活、过滤后实际协调器预留id8/task33、只读失败及坏账占用。最终完整实跑Rules657+Game229=886，零警告错误。仍只是显式本地放弃，不自动发生、不撤回外部请求，无Host/RPC/到账或授权。

@@ -5,7 +5,7 @@ namespace MyGardenWorld.Rules.CyclicStory;
 /// <summary>Caller-supplied batch/instance, authoritative period label and positive task ID. No server validation here.</summary>
 public sealed record CyclicNoteAttemptKey(long BatchId, string PeriodKey, long TaskId);
 
-public enum CyclicNoteAttemptPhase { Pending = 1, InFlight = 2, Confirmed = 3, BusinessRejected = 4, Unknown = 5 }
+public enum CyclicNoteAttemptPhase { Pending = 1, InFlight = 2, Confirmed = 3, BusinessRejected = 4, Unknown = 5, Abandoned = 6 }
 
 public enum CyclicNoteAttemptOutcome { Confirmed = 1, BusinessRejected = 2, Unknown = 3 }
 
@@ -61,7 +61,7 @@ public static class CyclicNoteAttemptRules
         {
             var entry = state.Entries[i];
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.Key is null || !IsValidKey(entry.Key)
-                || entry.Phase is < CyclicNoteAttemptPhase.Pending or > CyclicNoteAttemptPhase.Unknown) return false;
+                || entry.Phase is < CyclicNoteAttemptPhase.Pending or > CyclicNoteAttemptPhase.Abandoned) return false;
             if (!keys.Add(entry.Key)) return false;
             if (entry.Phase is CyclicNoteAttemptPhase.Pending or CyclicNoteAttemptPhase.InFlight or CyclicNoteAttemptPhase.Unknown) unresolved++;
             previousId = entry.AttemptId;
@@ -92,6 +92,21 @@ public static class CyclicNoteAttemptRules
         var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "cyclic-note-attempt-not-found");
         if (state!.Entries[i].Phase != CyclicNoteAttemptPhase.Pending) return Rejected(state, "cyclic-note-attempt-not-pending");
         return new(true, "cyclic-note-attempt-inflight", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = CyclicNoteAttemptPhase.InFlight }) });
+    }
+
+    /// <summary>
+    /// Explicitly terminates only a still-Pending local intent that the caller confirms was never dispatched.
+    /// Abandoned remains target-sticky and terminal forever; it is never counted as an outcome, confirmed or retriable.
+    /// The caller attestation is required; this pure rule cannot prove that no external send occurred.
+    /// </summary>
+    public static CyclicNoteAttemptTransition AbandonPending(CyclicNoteAttemptLedger? state, long attemptId, bool neverDispatchedConfirmed)
+    {
+        if (!IsValid(state)) return Rejected(state, "cyclic-note-attempt-state-invalid");
+        if (attemptId <= 0) return Rejected(state, "cyclic-note-attempt-id-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "cyclic-note-attempt-not-found");
+        if (state!.Entries[i].Phase != CyclicNoteAttemptPhase.Pending) return Rejected(state, "cyclic-note-attempt-not-pending");
+        if (!neverDispatchedConfirmed) return Rejected(state, "cyclic-note-attempt-abandon-dispatch-unconfirmed");
+        return new(true, "cyclic-note-attempt-abandoned", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = CyclicNoteAttemptPhase.Abandoned }) });
     }
 
     public static CyclicNoteAttemptTransition SettleInFlight(CyclicNoteAttemptLedger? state, long attemptId, CyclicNoteAttemptOutcome outcome)
