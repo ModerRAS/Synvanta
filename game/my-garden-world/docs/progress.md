@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round247）故事JSON规范化入口传播深度边界新增回归：生产不改，新Game Fact验证TryNormalizeDocumentedArgumentJson三层数组batchId→false/null/batch-invalid、四层→false/null/invalid、浅extra对象数组→unexpected-field，带空白重排合法→true且规范紧凑(99,4)/error null。实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试两程序集通过汇总947通过/0失败/0跳过。仍本地惰性codec，无Host/RPC/发送/授权/到账。
+> 2026-12-28（round248）故事JSON嵌套深度与未知字段优先级补测：生产不改，既有TryParse拒绝表增batchId/orderIdx合法但extra为四层嵌套数组→解析期invalid（深度先于字段白名单）；此前浅extra对象数组仍unexpected-field、合法包/各类错误保持。实际整游戏解决方案Release免还原重建Rules/Game/Host/Cli零警告错误，dotnet test --no-build两程序集均过汇总947成功/0失败/0跳过。仍本地惰性codec结构边界，无Host/RPC/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2159,3 +2159,9 @@
 - 生产代码未改；新增1项Game纯内存Fact（Game277→278，游戏总测试946→947）验证TryNormalizeDocumentedArgumentJson正确传播严格解析/白名单拒绝且无输出：batchId三层嵌套数组[[[1]]]→false/normalized null/error `cyclic-story-argument-json-batch-invalid`；四层嵌套[[[[1]]]]→false/null/`cyclic-story-argument-json-invalid`；含浅extra对象数组→false/null/`cyclic-story-argument-json-unexpected-field`；带外围空白和属性重排的合法(99,4)JSON→true/normalized规范紧凑`{"batchId":99,"orderIdx":4}`/error null。
 - 本轮实际完整游戏解决方案`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`成功0警告0错误（Rules/Game/Host/Cli）；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`两程序集Game.Tests/Rules.Tests均通过，汇总总计947成功947失败0跳过0。
 - 限制：只验证本地惰性JSON规范化传播边界，不证明真实服务端协议/认证/库存或授权，无Host/RPC/签名发送/到账。
+
+## 本轮新增（goal round 248）
+
+- 生产代码未改；在既有TryParseDocumentedArgumentJson拒绝表新增1坏输入（Game计数仍278，总游戏测试947）：合法batchId99/orderIdx0但额外字段extra为四层嵌套数组[[[[1]]]]→JsonDocument.Parse在深度检查阶段抛错，由Codec→false/null argument/error `cyclic-story-argument-json-invalid`，说明过深结构先于字段白名单拒绝。浅extra对象数组仍能解析后unknown key→unexpected-field；既有全部合法/拒绝/传播保持。
+- 本轮实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`成功0警告0错误覆盖Rules/Game/Host/Cli；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`两程序集Game.Tests/Rules.Tests均通过，汇总947成功/失败0/跳过0。
+- 限制：仅本地惰性JSON结构解析的深度/字段优先级回归，不证明真实服务端报文/认证/授权，无Host/RPC/签名发送/回执到账。

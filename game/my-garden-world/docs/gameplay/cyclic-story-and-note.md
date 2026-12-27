@@ -474,3 +474,8 @@
 
 - 无生产变更；新增1项Game Fact验证TryNormalizeDocumentedArgumentJson：三层嵌套数组batchId→false/null/batch-invalid，四层→false/null/invalid，浅extra对象数组→unexpected-field；重排带空白合法JSON→true(99,4)规范紧凑。
 - 本轮实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告，全测试汇总947通过0失败0跳过。仍本地惰性codec测试，无真实协议/授权/发送到账或Host/RPC。
+
+## 当前实现进度（round248）
+
+- 无生产变更；严格TryParse拒绝表补：合法两字段外extra为四层嵌套数组→解析阶段超深invalid（先于未知字段）；此前浅extra对象数组仍unexpected-field，其他合法/拒绝/传播保持。Game仍278。
+- 本轮实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试947通过0失败0跳过。仍本地惰性codec结构边界，不证明真实协议/授权，无Host/RPC/发送/到账。
