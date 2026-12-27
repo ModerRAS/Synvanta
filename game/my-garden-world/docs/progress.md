@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：福利宝箱只读纯规则基线——解析 c_benefitBox 元数据（缺失/非法回退上限8、间隔3600并标记来源），读取 canonical benefitBoxTot.benefitBox，用显式 now 在内存推算已积累/可领数、封顶、下一箱时间，不改服务端快照。**无领取计划/发送/冷却/持久账或现代礼包/旧免费礼包实现**。
+> 2026-12-27 本轮新增：福利宝箱默认禁用纯快照预检——复用只读积累摘要，按可用数与本轮上限（至多8）给出空参数 `gs.benefitBox.draw` 预检候选列表；调用方传入的未来冷却截止时间会阻断，但该函数不持久化冷却或轮次。**候选不是批量发送指令，必须每次成功刷新后再判断；无 Game/Host、发送或礼包实现**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -239,6 +239,13 @@
 - 新增 `MyGardenWorld.Rules/BenefitBox/BenefitBox.cs`：`BenefitBoxConfigReader.Load/Create` 只读 `c_benefitBox`，识别带 `$boxMax` 或 `$rwdType` 的 meta 行；`$boxMax/$boxCd` 正有限数向下取整至少1，否则分别回退 8/3600；`$rwdType` 有限数保留；缺失表/无 meta Available=false；实际旧配置临时探针可加载（未入库）。
 - 新增 `BenefitBoxStatus.cs`：`BenefitBoxStatusReader.Read(sync, config, nowUnixMs)` 只信 `benefitBoxTot.benefitBox.drawCnt/resetCntTime`，时间复用显式数值/ISO解析；非法时钟、账本缺失、drawCnt 非非负整数、reset 缺失坏值均 unknown 原因明确。按旧生成公式以显式 now 纯推算 available=min(drawCnt+floor(elapsed/cd), boxMax)，满箱不积累；报告有效 ResetAtUnixMs、NextBoxAtUnixMs、SecondsToNextBox、CappedAtMax。溢出/坏账本失败关闭，不改写同步 JSON。
 - 新增 `BenefitBoxRulesTests` 3 项（配置优先/默认回退；150秒积累2并封顶；缺坏账本/时钟零动作读报告）；Rules 完整 206 项通过；Game 重新构建 47 项通过，共 253 项。无 Benefit Box 计划、冷却、串行发送、持久意图、Game/Host 或礼包实现。
+
+## 本轮新增（goal round 31）
+
+- 新增 `BenefitBoxClaim.cs`：`BenefitBoxClaimPolicy` 默认 Disabled，MaxActionsPerCycle 正数有效并夹到上限8、其余回退8；`Plan(sync, config, now, policy, cooldownUntilUnixMs?)` 禁用先零输出，未知/坏账本阻断，调用方给定未来冷却截止时间>now 阻断 `benefit-box-failure-cooldown`，过去/null 只表示该输入不阻断，不代表无持久冷却。
+- 可用箱数>0 且允许时 phase preflight-ready，产生 min(Status.AvailableCount, EffectiveMaxActionsPerCycle) 条 `BenefitBoxPlannedDraw("gs.benefitBox.draw")` 空参数预检候选；无可用 phase idle。固定 PreflightOnly=true/WritesSupported=false/DurableIntentSupported=false；只是串行领取前的候选上限，不是批量授权，不修改同步，不经验保护，不持久冷却/意图/回执。
+- 新增 `BenefitBoxClaimTests` 3 项：默认禁用及 max 归一；按可用数/满箱/上限剪裁；未知状态、活跃冷却、无箱三路零候选与到期输入恢复。Rules 完整 209 项（原206+3），Game 重新构建 47 项，共 256 项通过。
+- 尚未实现：每接口失败冷却状态的持久记录/重启恢复、成功后逐次刷新与串行派发、经验保护/奖励估值、耐久意图/回执、Game/Host、现代视频礼包与旧免费礼包；无真实网络请求。
 
 ## 已知边界
 
