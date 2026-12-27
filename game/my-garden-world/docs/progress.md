@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round125）培育冷却租约协调 `CultivationCooldownCoordinator`：显式RecordBusinessRejection(chain,now)/RecordAuthoritativeSuccess(chain)在可选OS独占.lock内Read→仅修改指定Start或Recv→Rules→Write→回读；非法链先拒无目录、坏钟/无效转移不写、忙/坏文件Unavailable不覆盖，无变化不写（缺失+幂等成功不建文件），写后Equals才Applied，IO失败/回读不符不宣称成功。3新Game真实临时文件测试；本轮Game完整128实跑（Rules521未改未重跑），总649，零警告错误；仅显式调用非自动证据/发送。
+> 2026-12-27（round126）培育冷却只读资格组合 `CultivationCooldownReadOnlyPreflight`：EvaluateStart/Recv按命名链读显式冷却文件（缺失Empty，Invalid不评估/不覆写），以持久链截止覆盖调用方冷却事实后调用既有默认关纯资格；调用方声明不能绕过持久冷却。3新Game真实临时文件测试（默认关/缺失幂等、Start拒不影响Recv、到期不自动清、显式成功清、坏文件不评估）。本轮Game完整131实跑通过（Rules521未改未重跑），共652，零警告错误；只读非授权/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1017,3 +1017,12 @@
 - 新增3项Game真实临时目录测试：跨新实例Start拒写→Recv拒写互不影响→Start更晚当前钟延长但不缩短→Recv到期查询不阻且原值保留→显式清Recv只清该链并回读一致；非法链无目录，钟0不写Missing，幂等Start成功不建文件，已写拒后显式成功会清且重写；坏版本两个操作均Unavailable保留原字节，缺文件时持外部租约busy不写，释放后可写Recv并经新Store回读。修正测试“更晚”时间值以匹配取更长时间规则。
 - 本轮重建并实际完整跑Game128通过（新3+原125）。Rules521未改动未重跑（上轮实跑），当前集合649；0警告0错误。
 - 限制：仅单文件两链冷却值协调，不实现按账号/活动命名空间、两独立账本并发调度或崩溃恢复；仅合作调用者锁和最佳effort Flush(true)，无掉电持久保证/高并发压力/IO故障注入。没有真实业务错误/权威成功证据提取或映射，不根据超时/Unknown更新冷却；未将冷却值自动注入Start/Recv资格，无持久尝试/每日窗口账本、GameHost策略、请求签发或发送。人工提供业务拒绝/成功仍需真实来源验证，Applied只是本地操作，不是真实结果或授权。
+
+## 本轮新增（goal round 126）
+
+- 新增 `Game/Cultivation/CultivationCooldownReadOnlyPreflight.cs`：`CultivationCooldownPreflightResult(Evaluated,Error?,Chain,EffectiveCooldown?,Decision?)`、静态`EvaluateStart(policy,evidence?,store?)`与`EvaluateRecv(policy,evidence?,store?)`。只读组合显式双链冷却文件与默认关纯资格，不写、不取锁、不发送。
+- store null→Evaluated false/Error cultivation-cooldown-store-missing/Chain命名/无冷却与Decision。store.Read Invalid→false保留codec具体错误（如state-invalid），不覆写文件；Missing→两链Empty；Valid再Codec.IsValid兜底。以所命名链EffectiveCooldown为实际冷却值。
+- 对nonnull证据将FailureBlockedUntilUnixMs完全替换为Effective.BlockedUntilUnixMs（null=无历史冷却），调用既有Start/Recv纯资格；调用方伪造0/未来值不能改变持久冷却。Missing且幂等空不建目录/文件/.lock。policy默认关闭仍先由纯资格返回disabled；evidence null时传递null由纯资格missing。有效期/到期/显式权威成功清空按现有纯规则与协调器。
+- 新增3项Game真实临时FS测试：Missing时默认关disabled、伪造未来冷却在启用后忽略为空且仍候选、Recv同理、无目录无.lock；持久Start业务拒按正确截止（999000+1800000=2799000）挡Start即便调用方null，Recv不相关并忽略其伪造0→候选，等于截止到期不阻且文件原值保留，显式成功清Start后两链空且候选；坏语义文件state-invalid Start/Recv不评估且原字节不变、store null不可评估、缺证据仍Evaluated true/Effective空/evidence-missing不建文件。修正截止算术与其它链空值断言。
+- 本轮构建并实际完整跑Game131通过（新3+原128）；Rules521未改动未重跑（上轮实跑，仍为521），当前集合652；0警告0错误。
+- 限制：不持租约读取，可能与协调器更新并发产生单次旧/新快照；只读资格与后续尝试/预算/待处理持久动作仍不原子，无自动预留或请求签发。仅读取本地人工保存的冷却值，不证明真实业务拒绝/权威成功；不验证快照/订单/材料/成熟/时钟的权威来源，无每日开种窗口/每轮跨调用账本、无自动冷却成功应用、证据分类、恢复、GameHost策略或发送。默认关，候选非授权。

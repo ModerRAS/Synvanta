@@ -123,3 +123,7 @@
 ### round125 增补
 
 - `CultivationCooldownCoordinator`显式调用业务拒/权威成功：可选OS独占.lock内读Missing=两空/Valid/Invalid不覆，按Start或Recv仅改指定链，纯拒绝不写，无变化不建文件，有变化Write→Readback完全相等才Applied；IO失败/回读不符Unavailable以外的不宣称成功状态，不重试。非法链无目录，忙/坏文件不写，过期不自清、仅显式成功清。3新Game真实临时FS测试；本轮Game完整128实跑通过，Rules521未改未重跑（上轮实跑）总649，零警告错误。仅显式调用非自动证据分类/资格接线/Host/发送；无掉电保证/故障注入。
+
+### round126 增补
+
+- Game `CultivationCooldownReadOnlyPreflight.EvaluateStart/EvaluateRecv`只读组合显式双链冷却文件与默认关纯资格：Missing两空、Invalid不评估不覆写，以命名链持久值覆盖调用方失败冷却声明；各链独立，到期不自动清、显式权威成功才清。3新Game真实临时FS测试；本轮Game完整131实跑通过，Rules521未改未重跑（上轮通过）总652。读取不持锁非原子，仅本地保存值非真实业务事实；无自动预留/预算/证据分类/Host发送，候选非授权。
