@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级前后数值证据纯判定——只有等级严格上升才确认；等级不变即使金币或精华扣减达到/超过费用也只算旁证不确认；等级回退、未知/负余额、不足扣除不确认，坏等级/费用输入不可用。无权威标签/请求关联/持久尝试/回执确认/发送。
+> 2026-12-27 本轮新增：花升级单次尝试不可变生命周期——Pending→Dispatched 只允许一次；Dispatched→Uncertain 或 BusinessRejected；只有显式等级上升证据可到 Confirmed，未确认观察保持原在途相位不重派发；终态、重复派发、跳步确认全部拒绝。仍仅纯内存状态转换，无耐久写盘/账本/真实发送或回执来源。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -545,6 +545,14 @@
 - 等级优先确认：LevelDelta>0 才 Confirmed/ConfirmedLevelIncrease/reason level-increased；即使余额未知也成立，仅证明数值等级上升，不验证权威/来源。LevelDelta<0 为 LevelRegressed 永不确认，大额扣减只是诊断。LevelDelta==0：金币差>=GoldCost 或精华差>=EliteCost（相等也算）则 DeductionsWithoutLevelIncrease，明确不确认（无法排除其它消耗，即便扣减超费用）；否则 NotObserved。
 - 明确限制：没有多快照/等级/余额的服务器权威性验证、经验证Action关联、在途/per-action比较、重复观察处理或耐久账；扣除旁证不会转成确认或更新冷却/计数；无发送/回执接线/GameHost/实机。
 - 新增4项测试：等级+1/+2确认含余额未知；仅金币/仅精华/更大无关扣减均 collateral；不足/未知/负余额不确认；等级回退与坏输入不确认。Rules完整423项、Game完整63项（仅兼容重跑）共486项通过。
+
+## 本轮新增（goal round 71）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeAttemptRules.cs`：不可变 `FlowerUpgradeAttempt(AttemptId,FlowerId,FromLevel,Cost,Phase,DispatchedAtUnixMs?)` 与 `FlowerUpgradeAttemptPhase` Pending/Dispatched/Uncertain/Confirmed/BusinessRejected；`Create`严格正尝试ID/花ID/起始等级、正费用行且花ID/CurrentLevel一致，否则 invalid 不产状态。
+- 单次派发：只有 Pending 且显式正派发时间能 MarkDispatched 一次，记录派发时间并返回新状态，原Pending不变；Dispatched/Uncertain/Confirmed/BusinessRejected再次派发拒绝原状态。MarkOutcomeUnknown只允许 Dispatched→Uncertain（重复Unknown拒绝）；RecordBusinessRejection只允许已明确 Dispatched→BusinessRejected（Uncertain不当作明确拒绝、已终态拒绝）。
+- 确认规则：仅 Dispatched 或 Uncertain 可观察；只有 `FlowerUpgradeEvidence { Confirmed:true, Kind:ConfirmedLevelIncrease }` 同时成立才转 Confirmed。扣费旁证/未变化/伪造Confirmed但Kind非等级上升等均返回 accepted观察但状态引用不变，保持原在途相位，不重派发、不清空不确定。Pending不能直接确认，Confirmed/BusinessRejected终态拒绝后续观察/拒绝/派发。
+- 明确边界：纯内存转换，不负责真正落盘、启动恢复、并发/多个尝试互斥、每轮/日计数或冷却写账；注释明确“先持久再发送”由调用方保证，但本模块没有任何I/O/发送器/时钟读取/服务端响应来源。不能据此声称已在引擎中防重发或已接耐久行动。无Game/Host/实机。
+- 新增4项测试：创建输入/身份一致；单次派发/不确定/终态不能再次派发；只有等级上升确认且观察不确认保持Dispatched或Uncertain、伪造证据不确认；BusinessRejected只从Dispatched且终态封闭。Rules完整427项、Game完整63项（仅兼容重跑）共490项通过。
 
 ## 已知边界
 

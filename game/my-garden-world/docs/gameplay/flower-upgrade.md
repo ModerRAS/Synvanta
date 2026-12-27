@@ -96,7 +96,8 @@
 - round68 新增 FlowerUpgradeGuardPreconditions：组合白名单/SpendingPrecheck/种植库存/增产回本，全部实现前置通过才 Passed=true，否则保留组件原因；整报告关闭默认且不选择/发送。3测试，Rules416+Game63=479通过。验证前仍默认关闭；Passed不是发送许可。
 - round69 新增 FlowerUpgradeGuardSelector：仅消费前置合取报告，先校验无重复ID/假Passed/伪造通过状态，再按当前等级升序、花ID升序至多选第一个通过候选，输出全部通过/拒绝ID；全拒/未评估不选。仅只读选择，不写意图/预算/冷却、不调用派发、不防在途。3测试，Rules419+Game63=482通过。
 - round70 新增 FlowerUpgradeEvidenceEvaluator：仅等级上升Confirmed；等级不变时金币或精华扣减>=费用只记DeductionsWithoutLevelIncrease旁证不确认；回退/未知/负余额/不足不确认，坏输入Unavailable。4测试，Rules423+Game63=486通过。纯数值，无权威标签/请求关联/持久确认。
-- 未实现：耐久pending/dispatched状态机+在途锁、失败业务拒绝分类/冷却落账、权威关联回执确认/重复观察处理、日/轮账持久化、动作参数构造/发送、Game/Host 或实机。
+- round71 新增 FlowerUpgradeAttemptRules 不可变单次尝试生命周期：Pending仅一次→Dispatched→Uncertain/BusinessRejected，仅Dispatched/Uncertain经显式ConfirmedLevelIncrease证据→Confirmed，其余观察保持原相位；终态/重复派发/跳步确认拒绝。纯内存，无持久化/并发锁/自动防重发保证。4测试，Rules427+Game63=490通过。
+- 未实现：尝试状态持久化/重启恢复与真正耐久在途锁、失败业务拒绝冷却落账、权威关联回执确认/重复观察处理、日/轮账、动作参数构造/真实发送、Game/Host 或实机。
 
 ## 9. 未验证与待确认
 
