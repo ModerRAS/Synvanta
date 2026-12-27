@@ -160,6 +160,29 @@ public sealed class CyclicStoryAttemptCoordinator
     }
 
     /// <summary>
+    /// Read-only cross-check that strict documented argument JSON exactly names one actual local InFlight entry.
+    /// Parsing only proves the local two-field shape; Ready never proves server acceptance, signature or authority.
+    /// </summary>
+    public CyclicStoryRewardClaimArgumentResult ReviewDocumentedArgumentJson(long attemptId, string? json)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable,
+            leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
+        var current = read.Ledger;
+        if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
+        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
+        if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
+        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-inflight", null, current);
+        if (!CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(json, out var argument, out var parseError))
+            return new(CyclicStoryRewardClaimArgumentStatus.Rejected, parseError ?? "cyclic-story-argument-json-invalid", null, current);
+        if (argument!.BatchId != entry.Key.BatchId || argument.OrderIdx != entry.Key.OrderIdx)
+            return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-reward-claim-argument-mismatch", null, current);
+        return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-matched", argument, current);
+    }
+
+    /// <summary>
     /// Read-only cooperative-lease review of whether an actual local InFlight entry still passes the fresh
     /// caller-supplied continuation gate. It does not return arguments, write, sign, send, settle or authorize.
     /// </summary>

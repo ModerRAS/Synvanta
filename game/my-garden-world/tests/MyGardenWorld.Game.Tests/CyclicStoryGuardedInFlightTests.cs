@@ -203,4 +203,24 @@ public sealed class CyclicStoryGuardedInFlightTests
         var valid = new CyclicStoryRewardClaimArgument(1, 0); Assert.Throws<ArgumentOutOfRangeException>(() => valid with { BatchId = 0 }); Assert.Throws<ArgumentOutOfRangeException>(() => valid with { OrderIdx = -1 }); Assert.Equal(new CyclicStoryRewardClaimArgument(1, 0), valid);
         var fromParser = Assert.IsType<CyclicStoryRewardClaimArgument>(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson("{\"batchId\":7,\"orderIdx\":2}", out var parsed, out var error) ? parsed : null); Assert.Null(error); Assert.Equal(7, fromParser.BatchId); Assert.Equal(2, fromParser.OrderIdx);
     }
+
+    [Fact]
+    public void Review_documented_argument_json_matches_actual_inflight_key_only_and_rejects_parse_mismatch_phase_or_busy_without_writing()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); var pendingRaw = File.ReadAllText(path);
+            var early = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":0}"); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, early.Status); Assert.Equal("cyclic-story-attempt-not-inflight", early.Reason); Assert.Null(early.Argument); Assert.Equal(pendingRaw, File.ReadAllText(path));
+            Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var inflight = coordinator.Inspect().Ledger; var raw = File.ReadAllText(path);
+            var matched = coordinator.ReviewDocumentedArgumentJson(7, "{\"orderIdx\":0,\"batchId\":99}"); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, matched.Status); Assert.Equal("cyclic-story-reward-claim-argument-matched", matched.Reason); Assert.Equal(new CyclicStoryRewardClaimArgument(99, 0), matched.Argument); Assert.Equal(inflight, matched.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            var wrongOrder = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":1}"); Assert.Equal("cyclic-story-reward-claim-argument-mismatch", wrongOrder.Reason); Assert.Null(wrongOrder.Argument); Assert.Equal(inflight, wrongOrder.Ledger);
+            var wrongBatch = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":100,\"orderIdx\":0}"); Assert.Equal("cyclic-story-reward-claim-argument-mismatch", wrongBatch.Reason); Assert.Null(wrongBatch.Argument);
+            var malformed = coordinator.ReviewDocumentedArgumentJson(7, "{broken"); Assert.Equal("cyclic-story-argument-json-invalid", malformed.Reason); Assert.Null(malformed.Argument); var extra = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":0,\"extra\":1}"); Assert.Equal("cyclic-story-argument-json-unexpected-field", extra.Reason); Assert.Null(extra.Argument);
+            var missing = coordinator.ReviewDocumentedArgumentJson(99, "{\"batchId\":99,\"orderIdx\":0}"); Assert.Equal("cyclic-story-attempt-not-found", missing.Reason); var invalidId = coordinator.ReviewDocumentedArgumentJson(0, "{}"); Assert.Equal("cyclic-story-attempt-id-invalid", invalidId.Reason);
+            held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":0}"); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Argument); Assert.Null(busy.Ledger); held.Dispose(); held = null;
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+        }
+        finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

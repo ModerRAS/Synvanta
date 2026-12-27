@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round223）故事惰性奖励参数记录自校验：CyclicStoryRewardClaimArgument改显式构造+带校验init属性/私有后备字段，batchId<=0或orderIdx<0在new及with更新均抛ArgumentOutOfRangeException（用ThrowIfNegativeOrZero/ThrowIfNegative），确保本地视图永不能表示非法范围或将输出它的JSON。原匹配/规范JSON保持。新Fact覆盖有效边界、构造拒绝with拒绝与解析器正例；完整Rules669+Game268=937零警告。仍本地惰性数据不发送不授权。
+> 2026-12-28（round224）故事文档参数JSON与实际InFlight条目只读交叉复核：协调器新增ReviewDocumentedArgumentJson(attemptId,json)，协作账本锁内先校验实际节点InFlight再用严格Codec解析，仅当batchId/orderIdx精确等于实际条目Key.BatchId/OrderIdx返回Ready/matched及解析值原账本；错值mismatch、坏JSON/额外字段等原parse原因、Pending/not-found/id-invalid均Rejected，锁忙Unavailable，全程零写不签名不发送。1新Game真实目录Fact；完整Rules669+Game269=938零警告。仍本地结构匹配非服务器接受、授权或到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1993,3 +1993,11 @@
 - `CyclicStoryGuardedInFlightTests`新增1 Fact（Game267→268）：new(1,0)值相等、new(long.MaxValue,long.MaxValue)边界可构造；new(0,0)、new(-1,0)、new(1,-1)抛ArgumentOutOfRangeException；valid with非法BatchId或OrderIdx也抛异常且valid保持(1,0)；Codec合法JSON batch7/order2解析出对应值。既有JSON/就绪/拒绝/零写测试全部仍通过。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game268=937通过，无失败跳过。
 - 限制：仅本地惰性参数record的值域不变量，不代表服务器允许这些边界值/真实库存或收费；不改变网络/签名/发送/授权/到账缺失。
+
+## 本轮新增（goal round 224）
+
+- `CyclicStoryAttemptCoordinator`新增只读`ReviewDocumentedArgumentJson(long attemptId,string? json)`，返回既有CyclicStoryRewardClaimArgumentResult。在可选账本独占协作租约下读取实际有效账本：id<=0→Rejected/id-invalid附账本；找不到→not-found；非真实InFlight→not-inflight（均Argument null/原实际Ledger）。租约忙/不可用或坏账→Unavailable+原原因+null Argument/Ledger。
+- 实际InFlight时调用`CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson`，解析失败→Rejected+原稳定parse原因/null Argument/实际Ledger；解析成功但BatchId或OrderIdx任一不等于真实条目的Key.BatchId/OrderIdx→Rejected/`cyclic-story-reward-claim-argument-mismatch`/null Argument/实际Ledger。两者精确相等→Ready/`cyclic-story-reward-claim-argument-matched`/解析后的惰性Argument/实际Ledger。支持属性重排和外围空白由Codec既定规则决定。所有分支不写账本不签名不入队不发送不改变阶段。
+- `CyclicStoryGuardedInFlightTests`新增1项Game真实临时目录Fact（Game268→269）：Pending时合法JSON→not-inflight原bytes不变；真实MarkInFlight后属性重排合法JSON→Ready/matched/(99,0)/实际InFlight且bytes不变；order变1或batch变100→mismatch/null Argument/附实际账本；坏JSON→invalid；额外字段→unexpected-field；不存在id99→not-found；id0→id-invalid；真实持store租约→Unavailable/lock-busy/null Argument与Ledger；结束后bytes仍不变仅attempts.json。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game269=938通过，无失败跳过。
+- 限制：仅证明传入字符串符合本地严格两字段结构并匹配实际本地InFlight条目Key，不验证字符串来源/真实性/完整服务端协议或当前活动库存额度；不提供签名发送授权或到账，可选协作锁不防直接写者。

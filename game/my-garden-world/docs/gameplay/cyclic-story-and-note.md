@@ -365,3 +365,8 @@
 
 - 惰性`CyclicStoryRewardClaimArgument`改为显式构造和带校验init属性/私有后备字段：`BatchId>0`、`OrderIdx>=0`在new及with更新均强制，非法值抛ArgumentOutOfRangeException；有效record相等、规范化JSON及严格解析兼容不变。修正了自动属性初始化只护构造却被with绕过的缺口。
 - 新1项Game Fact覆盖有效/最大边界构造、三种非法构造、with非法赋值及解析器正例；最终完整Rules669+Game268=937零警告错误。仍本地惰性数据不变量，非真实协议授权，无Host/RPC/发送或到账。
+
+## 当前实现进度（round224）
+
+- 新增只读`ReviewDocumentedArgumentJson(attemptId,json)`：账本协作锁内先要求实际有效账本及条目InFlight，再严格解析既有JSON Codec；仅两字段精确匹配真实条目的BatchId/OrderIdx才Ready/matched返回解析Argument与原Ledger。值不符mismatch，parse错保留原稳定原因，Pending/缺失/非法id拒绝附实际账本，锁忙或坏账Unavailable/null。全程零写不签名不发送。
+- 1项Game真实目录测试覆盖重排合法JSON匹配、错order/batch、坏JSON/额外字段、Pending/不存在id/非法id、持真实租约与bytes保持；最终完整Rules669+Game269=938，零警告错误。仍本地结构/Key匹配，非服务器协议接受/授权或到账，无Host/RPC。
