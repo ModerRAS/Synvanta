@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round167）非视频交花尝试显式协调器：租约下Inspect只读；Reserve/MarkInFlight/SettleInFlight/ResolveUnknown把调用方明确事实经Rules→写→回读结构相等才Applied；拒绝保留现态不写，坏/不可用/IO失败/PersistenceUnverified独立状态；不自动推进、不推断回执、不重试或发送。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules600+Game172=772零警告错误。
+> 2026-12-28（round168）交花资格再组合尝试账本：先沿用资格/冻结/预算预检，后验合法ledger和有效currentFingerprint；同Kind+指纹任何阶段（含终态）不再准入，任一Pending/InFlight/Unknown全阻其它；缺/坏当前指纹保守拒。测试抓到无指纹时匹配绕过并已修复。3新Rules测试；本轮重建完整实跑Rules603+Game172=775零警告错误；纯准入非Reserve/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1422,3 +1422,13 @@
 - 无效构造null store ArgumentNull；invalid id/kind/null指纹由Rules拒且不创建数据文件；不存在id的操作拒；坏JSON账本Inspect与四写皆Unavailable+codec原因/null且原文件不变，空文件json-empty不覆盖。持有外租约期间Inspect/各写Unavailable lock-busy；已持久Pending后把合法文件设只读，MarkInFlight真实IO权限失败→PersistenceFailed/null，Inspect仍Pending且无tmp/lease，恢复权限再Mark成功。
 - 本轮重建并完整实跑Rules600（无规则改动重跑）和Game172（169+3），总计772，0警告0错误。PersistenceUnverified分支已实现，尚无确定性故障注入实测，不宣称覆盖。
 - 限制：单账本文件合作协调，租约可选且仍非跨进程强制锁/多文件事务，无目录fsync掉电实测/版本迁移/回读Unverified恢复；没有真实发送、请求幂等、超时处理、回执分类、Unknown自动对账/重试恢复、真实库存预留/冻结、经验或共享板权威来源、GameHost/策略接线；全过程纯本地状态。任何Applied只表示本地状态写入核实，不是已发送/到账/授权。
+
+## 本轮新增（goal round 168）
+
+- 新 `Rules/SpecialOrders/SpecialOrderHandinAdmissionRules.cs`：`Evaluate(policy,evidence,freeze,currentFingerprint,observedMissingInventory,boardFacts,ledger)`返回`SpecialOrderHandinAdmissionDecision(Eligible,Reason)`。只做纯内存准入组合，不调用Coordinator/FileStore、不Reserve、不发送，不把绿结果当授权。
+- 顺序：先调用既有`SpecialOrderHandinPrecheckRules.Evaluate`；不合格保留原资格/冻结/板预算原因，不再依赖ledger或currentFingerprint。预检通过后：坏ledger/null/default/规则不合法→`special-handin-attempt-state-invalid`；`currentFingerprint`缺失或Rules指纹非法→`special-handin-admission-fingerprint-invalid`；已有任意条同Kind(evidence.Kind)且`Matches`全指纹（无论Pending/InFlight/Confirmed/BusinessRejected/Unknown）→`special-handin-attempt-order-already-recorded`；任意条Pending/InFlight/Unknown→`special-handin-attempt-unresolved-blocks`；全过才`special-handin-admission-further-checks-candidate`。
+- 必须显式有效当前订单指纹：发现测试初版传null current导致Matches不匹配而错误放行已记录Satin；已把缺/无效current在ledger之后保守拒，并增加两用例，同Kind终态/未决绝不再准入。不同Kind或不同完整指纹、且无其它未决时仍可候选；Unknown显式Resolve为BusinessRejected只解除全局未决，该Satin历史指纹仍不再准入，但同fingerprint的Decorate或另一指纹可候选。
+- 仍未自动预留或推进：准入绿只说明此刻纯输入满足，调用者必须单独显式Reserve得到持久Pending并有真实发送门才可能写；Reserve与Inspect之间无原子事务，本层不保证并发或多快照线性化。evidence.PendingBlocks=true仍在预检先阻，不能用账本空绕过。
+- 新增3项Rules Facts：空ledger绿候选；同指纹各Kind终态Confirmed/BusinessRejected/Pending/Unknown同kind不再录；不同Kind/不同Npc指纹confirmed可候选；Pending/InFlight/Unknown全阻其它kind/fp，显式解析后限制解除；null/default/坏entry ledger全拒；禁用策略/Video Unknown/证据pending/blocks先于无效ledger；缺/坏current指纹拒，冻结指纹变化+库存回升且有效ledger绿、原指纹仍服冻结或库存不足；板停止点/satin达界先阻；绿不写账本。
+- 本轮重建后分别实际完整跑Rules603（600+3）与Game172（重跑），总计775，0警告0错误。
+- 限制：仅纯Rules，未接Game层/Coordinator/FileStore/真实同步或库存；无原子Reserve+发送、真实回执/发送/到账、自动Unknown对账/重试恢复、耐久冻结/预算事实来源或Host策略。仍不实现视频奖励/广告分享/SDK，所有绿均非实机授权。

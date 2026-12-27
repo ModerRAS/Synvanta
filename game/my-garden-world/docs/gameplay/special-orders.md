@@ -169,3 +169,8 @@
 
 - 新增 `SpecialOrderHandinAttemptCoordinator`：在合作租约下Inspect只读当前账本，Reserve/MarkInFlight/SettleInFlight/ResolveUnknown显式应用纯状态规则，写后回读结构等值才Applied；拒绝不写，IO失败PersistenceFailed，未核实PersistenceUnverified。
 - 无自动状态推进、回执推断、重试或发送；Unknown仅显式解决，同键不重试。3新Game真实临时目录/只读故障测试；本轮完整实跑Rules600+Game172=772，零警告错误。PersistenceUnverified未确定性注入实测；无掉电恢复/迁移、真实证据/库存预留/Host/发送，不是到账或动作授权。
+
+## 当前实现进度（round168）
+
+- 新增 `SpecialOrderHandinAdmissionRules` 纯Rules准入：沿用资格/缺货冻结/共享板预检，并额外要求合法尝试账本和有效当前订单指纹；同Kind+指纹任何阶段不再准入，任一未决全局阻断其它候选，缺/坏当前指纹保守拒绝。
+- 3新Rules测试；本轮重建完整实跑Rules603+Game172=775，零警告错误。仅纯准入，不调用FileStore/Coordinator、不Reserve、不发送，无原子跨文件事务/真实证据/回执；绿仅是进一步内部候选，绝非交花或视频授权。
