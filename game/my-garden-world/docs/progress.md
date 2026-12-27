@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round249）规范化入口传播过深未知字段回归：生产不改，既有normalizer Fact补输入合法batchId/orderIdx但extra为四层嵌套数组→TryNormalize false/normalized null/error invalid（深度先于白名单），浅extra仍unexpected-field及既有合法规范输出保持（Game仍278）。实际整游戏解决方案Release免还原构建Rules/Game/Host/Cli零警告错误，全测试两程序集均通过汇总947成功0失败0跳过。仍本地惰性codec边界，无真实Host/RPC/发送/授权/到账。
+> 2026-12-28（round251）当前HEAD e5ad240重新构建与947全测复核：无源码变更，实际dotnet build MyGardenWorld.slnx -c Release --no-restore --no-incremental完整Rules/Game/Host/Cli成功0警告0错误约6.84秒；从新产物dotnet test同解决方案-c Release --no-build两测试程序集通过汇总947成功/0失败/0跳过约7.49秒。工作树仅本轮文档记录。仍仅本地游戏级验证，真实Host/RPC/发送/授权/到账及其他玩法缺口未完成，goal active。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2176,3 +2176,10 @@
 
 - 最近实际构建/测试提交04a6555（Round249）：完整游戏解决方案Release重建0警告0错误；两测试程序集汇总947通过/0失败/0跳过。Round250仅同步交接记录，没有改代码或重跑测试。
 - 最新HEAD随后将前进一个只改progress文档的提交；代码/测试内容仍与04a6555相同。目标仍active：真实Host/RPC接入、权威证据与到账确认等缺口未解决，不能把本地946→947测试数增长当作这些缺口完成。
+
+## 本轮新增（goal round 251）
+
+- 本轮未改源码/测试/规则；在Round250文档HEAD `e5ad240`（代码/测试同Round249 `04a6555`）执行全新完整验证。开始前git status为空、HEAD e5ad240。
+- 实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore --no-incremental -v:q -nodeReuse:false /m:1`：成功0警告0错误，约6.84秒，这次绕过增量覆盖Rules/Game/Host/Cli全部四项目。
+- 随后从新产物实际`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：Game.Tests与Rules.Tests两程序集均“已通过”，测试运行摘要已通过，总计947/失败0/成功947/已跳过0约7.49秒。与Round249记录一致，没有靠旧二进制结果。
+- 范围仍只游戏级解决方案本地测试，不含Synvanta引擎全仓/实机；无真实账号/传输/游戏写。目标未完成仍active：真实Host/RPC动作接线、权威服务器回执、额度库存与到账证据、故事回执及全部玩法剩余缺口未解决，不能因947通过标记整体complete。
