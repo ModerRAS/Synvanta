@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round94）培育分享只读预检接入持久证据：新增 `ShareRewardCultivationPrecheck.Evaluate(settings?, rows?, attemptsThisRun, ledgerCoordinator, cooldownFileStore, nowUnixMs, tz)`，显式开启且时钟有效时只读尝试账本和冷却文件，核验ledger有效/kind/day、run计数不超过今日、冷却缺失为空/损坏未知，再委托纯资格冷却重载仅给候选或拒绝。3项真实临时文件测试覆盖缺失空账、Pending、BusinessRejected后只读不自动写冷却、显式冷却文件截止与过期、跨日需显式RollToDay、坏/错kind证据；Game完整103本轮通过（100+3），Rules未改沿用上轮461，共564证据。仍无锁跨两文件快照/自动转移/发送/凭证。
+> 2026-12-27（round95）花艺首次分享只读预检接入持久尝试账本：新增 `ShareRewardFlowerArtPrecheck.Evaluate(settings?, madeArtIds?, serverReceivedArtIds?, attemptsThisRun, ledger, nowUnixMs, timeZone)`，显式开启后只读协调器账本，验kind/day/run一致/Pending或Unknown，消耗目标从持久账本来，made/received仍调用方给未经核实集合，返回最低合法候选或原因；不改文件/不自动滚动。3真实临时文件测试覆盖缺失空账、待处理阻断、BusinessRejected/Confirmed消耗保留、同run限、新实例新run、跨日stale与显式滚动、错kind/坏账本/坏调用方集合；Game完整106本轮通过（103+3），Rules未改沿用上轮461，共567证据。无平台凭证/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -738,6 +738,15 @@
 - 新增3项真实临时目录Game测试：关闭/null不读不建文件、缺失账本/冷却按Empty且Eligible候选10、负run/零时钟拒；Reserve→Pending阻断→InFlight→BusinessRejected后同轮run-limit阻断，新run=0按持久Consumed跳过10返30且不自动生成cooldown文件，显式RecordBusinessRejection后才阻断，截止前1ms阻断、恰截止Eligible且不改until，run2>today1不一致；Confirmed后新run读持久账本返10，跨日未滚动stale、显式RollToDay后返10且把now调回旧日stale，level-kind账本invalid，坏账本unavailable，坏冷却unknown。
 - 本轮完整Game103项通过（100+3）；Rules未改沿用上轮完整461项，共564项已有通过证据。仅本机合成行/真实临时文件，无真实账号/同步/平台。
 - 限制：纯只读联查不是已可运行分享流程；输入行仍由调用方提供，未解析真实cultivateMap/status/isRecvShareRwd，不调用Record/清除冷却、不运行新审批或计时、不自动日切、不写pending/回执、不接策略/执行器/Host/SDK合法凭证/发送器。无跨文件锁/事务/fsync/恢复；预检通过不是平台允许/奖励到账或发送授权，禁直接分享/模拟广告/绕过。
+
+## 本轮新增（goal round 95）
+
+- 新增 Game `ShareRewardFlowerArtPrecheck`（只读静态组合）：settings null或未显式开Art线最早返回share-art-disabled，不读文件不写；attemptsThisRun<0为attempt-count-invalid；now<=0或时区转换失败clock-invalid。显式now/时区，无隐式本机时钟/路径。
+- 通过ledger.Read读round90尝试协调器：Invalid/unavailable→share-art-ledger-unavailable；状态有值须IsValid且Kind=FlowerArtFirst否则invalid；DayKey须显式时区当前日为stale；attemptsThisRun>ledger.AttemptsToday→run-count-inconsistent；用持久化ConsumedTargetIds作为本地已尝试，缺失时为空；pending映射None/Pending/Unknown。再调纯FlowerArtFirstShareEligibilityRules，madeArtIds/serverReceivedArtIds仍由调用方给原始集合，必须已知且非负重复/非正优先由纯规则阻断；不读取真实makeList/sRecvList、不证明服务端可领。
+- 只读联查无Reserve/Mark/Settle/RollToWrite/清除/修复；两个输入集合仍非权威验证。返回Eligible仅候选ArtId或Blocked原因，无请求/SDK/操作分享UI。
+- 新增3项真实临时目录Game测试：关闭/null优先不读不建、缺失账本空候选4、null received/made重复/invalid run负/now0/run>today拒；Reserve→pending对任何run阻断，InFlight→BusinessRejected后consumed账簿保留，同run=1触发art-run-limit，新协调器新run=0返次低9；Confirmed后新实例新run返9，次日未滚动stale且文件字节不变，显式RollToDay后新run返9旧now stale，Cultivation错kind ledger-invalid，坏账本unavailable。
+- 本轮完整Game106项通过（103+3）；Rules未改沿用上轮完整461项，共567项已有通过证据。测试仅本机合成输入与真实临时文件。
+- 限制：单文件只读预检不是耐久防重发完整链路；made/received是调用方证据未由真实同步验证，raw makeList/sRecvList未解析，无配置奖励/服务端字段级判定；不自动预留/结果消费/日切、无业务成败分类/回执验证/跨文件事务、无策略/执行器/Host/SDK合法凭证或分享发送。预检Eligible不是平台允许、奖励可领或发送授权，仍禁直接分享、模拟广告或绕过。
 
 ## 已知边界
 
