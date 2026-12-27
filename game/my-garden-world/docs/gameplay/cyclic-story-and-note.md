@@ -429,3 +429,8 @@
 
 - 无生产变更；新增1项真实临时目录端到端本地流程测试：受保护进入InFlight→新鲜参数Ready与规范JSON→JSON复核Ready/matched→空白规范化同串再复核→不存在id结算拒绝bytes不变→显式结算Confirmed真实持久终态→终态后延续Review及Prepare均not-inflight且bytes不变；此前只读/参数步骤不变文件。
 - 修正测试误把显式BusinessRejected当拒绝的假设，改用不存在id探针；最终Release重建零警告，完整Rules669+Game277=946通过。仅本地流程，不代表真实发送/库存/到账/授权，无Host/RPC。
+
+## 当前实现进度（round238）
+
+- 无生产变更；严格JSON拒绝表新增NBSP前缀→invalid、batchId指数1e2→batch-invalid、orderIdx=0.0小数→order-invalid，确认整数token严格形状不因数值等价放宽；既有合法和错误路径保持。
+- 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仍仅本地惰性codec结构测试，不证明真实协议/授权，无Host/RPC/发送/到账。
