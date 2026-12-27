@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round139）周/成长轮预算租约协调 `WeeklyRewardRoundBudgetCoordinator`：Reserve/MarkInFlight/Settle/RollToNextRound各自在可选OS独占.lock内读取→校验→纯转移→必要时Write→回读Equals才Applied；Missing=Empty、Invalid不覆盖，忙/坏文件Unavailable；纯拒Rejected原态不改文件；无变化（空Roll）不写，IO失败/回读不符不宣称成功且不重试。3新Game真实临时目录测试；本轮Game完整147实跑（Rules543未改未重跑），总690，零警告错误；仅本地预算状态非证据/发送。
+> 2026-12-28（round140）周/成长逐动作冷却v1严格JSON `WeeklyRewardActionCooldownCodec`：3字段version=1/blockedUntilUnixMs(null或正long整数)/activeAction严格8字段结构身份；Serialize仅有效冷却，TryDeserialize区分空白/语法/schema（含嵌套无效身份、类型、字段缺失重复未知）/版本非1/state-invalid（0负截止）；空与到期/正截止、四族身份往返。3新Rules测试；本轮Rules完整546+Game147实跑=693，零警告错误；仅编解码，无存储/锁/真实拒绝证据或发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1142,6 +1142,15 @@
 
 - 新增 `Game/WeeklyRewards/WeeklyRewardRoundBudgetCoordinator.cs`：状态`WeeklyRewardBudgetCoordinatorStatus Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`、`WeeklyRewardBudgetCoordinatorResult(Status,Reason,State?)`；构造需具体FileStore。公开Reserve(action?)、MarkInFlight()、Settle(outcome)、RollToNextRound()，只显式调用纯状态规则，不读时钟/证据/发请求。
 - 每操作TryAcquireExclusiveLease（忙/unavailable→Unavailable原因/null state）；租约内Read Invalid→Unavailable具体codec错误/null不覆盖；Missing→Empty；Valid需IsValid。纯转移拒绝→Rejected纯原因、State加载/Empty原值不改文件。接受且next State Equals current→Applied原因/原state不写，不创建预算文件（Missing Empty的RollToNextRound幂等成功）。只有有变化才Write→Read并须Valid且Equals next才Applied返回next。
+
+## 本轮新增（goal round 140）
+
+- 新增 `WeeklyRewards/WeeklyRewardActionCooldownCodec.cs`：`Serialize(WeeklyRewardActionCooldown?)`、`TryDeserialize(string?,out cooldown,out error)`。归属单个有效结构身份（四族字段与opaqueAccountScope/BusinessWeekKey）和其失败冷却截止；仅编解码不证明真实拒绝或权限。
+- v1严格3外层字段version=1整数、blockedUntilUnixMs null或正long整数、activeAction必为8字段结构身份对象（kind0..3、accountScope、weeklyTaskId、businessWeekKey、gradeIndex、classify、level、roadNodeId）。JsonSerializer转义字符串保留原opaque值/Unicode，数字Invariant，Identity规定字段可为null但最终结构IsValid。
+- Serialize先ActionCooldownRules.IsValid，null/坏身份/零负until抛ArgumentException。TryDeserialize空白→weekly-cooldown-json-empty；语法→-json-invalid；根非对象、缺多未知重复字段、错误类型、数字越界、activeAction null或非对象、嵌套缺多未知重复错类型或结构身份无效→-schema-invalid；version整数非1→-version-unsupported；until=0或负→-state-invalid；失败out null不抛。
+- 新增3项Rules测试：空冷却精确JSON、四族身份（含Unicode转义）与null/1/601000/max long往返、3外层8内层字段；空白/语法/根类型/缺多重复未知/错类型/嵌套形状/非法身份归schema；版本0/2/-1拒、溢出/小数schema、until0负state，Serialize null/until0/坏身份抛。测试覆盖可读。
+- 本轮重建后分别实际完整跑Rules546（543+3）与Game147，共693，0警告0错误。
+- 限制：纯编解码；无FileStore显式路径/临时文件Move/独占锁/掉电恢复/迁移，无逐动作账本映射/多动作持久集合/协调器。无真实账号/身份认证、周期边界、业务失败/权威成功证据分类或实际时钟；未自动接入轮预算或四族资格、无自动清理过期冷却、无GameHost策略/请求发送。编码合法仅是调用方保存值形状，非许可。
 - IO/Unauthorized→PersistenceFailed `weekly-round-persist-failed`/null；回读Invalid或不等→PersistenceUnverified `weekly-round-persist-unverified`/null，不重试不宣称成功。退出释放租约。无fsync目录/掉电恢复保证，失败分支未注入真实故障。Reserve非法action/Mark非Pending/Settle非InFlight仍会先获取合作租约（可能在父目录留下空目录），但只Rejected原态不写预算；测试以无ledger/lock残留约束，不误称零目录。
 - 新增3项Game真实临时目录测试：跨新实例Reserve周任务→Pending阻Reserve其它箱与Roll→MarkInFlight→Confirmed预算次数保留1/active null/Ready回读→显式Roll清空并读回→新轮Reserve零基积分箱，无.lock/.tmp；业务拒消耗1且Ready可Roll、未结算Mark/Settle拒不改字节，第二轮Reserve→Unknown保留2次active阻Reserve/Mark/Settle/Roll保持文件，独立新文件空Roll Applied不建预算；非法action/null与Settle在Ready非法outcome先not-inflight、坏版本Unavailable原字节，busy无预算，释放可Reserve，null store构造抛。清理错误测试helper/断言、修正结果顺序与目录预期。
 - 本轮构建并实际完整跑Game147通过（新3+原144）；Rules543未改动未重跑（上轮实跑），当前集合690，0警告0错误。

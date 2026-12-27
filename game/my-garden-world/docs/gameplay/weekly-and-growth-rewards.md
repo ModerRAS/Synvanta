@@ -152,3 +152,7 @@
 ### round139 增补
 
 - Game `WeeklyRewardRoundBudgetCoordinator`五?四显式操作Reserve/MarkInFlight/Settle/Roll在可选合作.lock内Read→纯转移→必要时Write→回读校验；Missing Empty、Invalid不覆、layout busy unavailable、无效转移Rejected原态，无变化不建文件，IO/回读失败不宣称成功不重试。3新Game真实临时FS测试；本轮Game完整147实跑通过，Rules543未改未重跑（上轮通过）总690，0警告错误。无真实轮/账号证据/自动冷却资格联动/Host发送，非授权。
+
+### round140 增补
+
+- 纯 `WeeklyRewardActionCooldownCodec` v1严格3外层（version受支持、until null/正long、activeAction精确8字段结构身份）；分空白/语法/schema（含嵌套非法身份与类型）/版本/state错误，Serialize仅有效冷却。3新Rules测试；本轮重建完整实跑Rules546+Game147=693，0警告错误。仅编解码，无FileStore锁恢复/真实业务失败证据/自动冷却预算资格联动/Host发送，非授权。
