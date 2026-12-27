@@ -95,7 +95,8 @@
 ## 8.1 当前实现进度（仅刷新费用与只读报价纯规则）
 
 - round34 新增 `MaterialShopRefreshRules` / `MaterialShopRefreshQuotePlanner`：mrCount 费用表严格负数阻断，max默认4/硬夹16，免费额度须显式非负配置，付费档需成本不超上限且元宝余额足够；显式 enabled/windowOpen/shopLedgerKnown 输入，仅输出 eligible-readonly 报价或 blocked 原因。
-- 未实现：窗口 23:50–24:00 时区/边界计算、商店实际账本投影、金币购买行、refresh 发送/账本确认、每轮上限执行/未确认阻断、宕机冷却、Game/Host 或实机。
+- round35 新增 `MaterialShopRefreshWindowRules`：默认本地23:50:00–24:00:00、显式 TimeZoneInfo、严格HH:mm（24:00仅终点）、左闭右开，无效配置/时钟不开放。WindowValid/IsOpen 仍由调用方显式传给报价，不是持久授权。
+- 未实现：账号/环境设置事实源、商店实际账本投影、金币购买行、refresh 发送/账本确认、每轮上限执行/未确认阻断、宕机冷却、Game/Host 或实机。
 
 ## 9 未验证与待确认
 

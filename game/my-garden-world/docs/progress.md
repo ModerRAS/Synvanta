@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：第九个领域「材料商店」开始纯规则——默认禁用的只读刷新报价：显式开关/窗口/账本已知、mrCount 费用表、默认4硬上限16、免费次数与付费余额门槛；只报价不刷新、不耗元宝。**无窗口时区计算/商店账本/购买/GameHost/发送或实机**。
+> 2026-12-27 本轮新增：材料商店刷新窗口纯规则——默认本地23:50至24:00左闭右开，显式TimeZoneInfo换算，严格HH:mm（24:00仅可作终点），无效起止/起>=止/非法时钟一律不刷新；可把 WindowValid/IsOpen 显式传给只读报价。**仍无商店账本/购买/发送/GameHost/实机，窗口不是刷新授权**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -269,6 +269,13 @@
 - 新增 `MaterialShopRefreshQuotePlanner.Quote(enabled, windowOpen, shopLedgerKnown, mrCount, configuredFreeRefreshTimes, configuredMaxYuanbaoCost, yuanbaoBalance)`：默认调用方禁用；依次阻断 disabled/outside-window/ledger-unknown/负次数/quota未知；有免费次数给 free 报价不查余额；免费额度耗尽后付费档必须费用不超有效上限且元宝余额明确足够，否则 blocked；返回 NextCost/RemainingFree/Kind，仅 ready-readonly 报价，不写入、不执行刷价、不验商店货架/响应/持久意图。
 - 未实现：窗口 23:50–24:00 的显式时区/秒边界、真正账号单一设置源、c_shop_cultivate/shopCultivate 账本投影、购买行/金币、刷新返回或账本核对、付费预算/每轮1次成功后再刷新/未确认阻断、冷却、持久账、Game/Host 或网络。
 - 新增 `MaterialShopRefreshRulesTests` 3 项：费用表/大数饱和/负数；上限默认回退/夹16/阈值；免费与付费报价及 disabled/window/ledger/negative/quota/over-limit/missing-or-insufficient balance 各阻断。Rules 完整 213 项通过；Game 重新构建 54 项通过，共 267 项。
+
+## 本轮新增（goal round 35）
+
+- 新增 `MaterialShopRefreshWindow.cs`：`TryParseClock` 只接受严格 HH:mm，00..23分钟00..59或仅24:00；`TryResolve` null start/end分别默认23:50/24:00，显式无效或 start>=end 整体 invalid。`Evaluate(nowMs,timeZone,start?,end?)` 用显式 TimeZoneInfo 将正 Unix ms转本地，按本地 TimeOfDay的 [start,end) 判断，无跨午夜窗口；默认窗口23:50:00含、23:59:59含、本地00:00:00不含。
+- 返回 `MaterialShopRefreshWindowReport(WindowValid,IsOpen,Reason,LocalDate,LocalTimeOfDay,StartMinuteOfDay,EndMinuteOfDay)`；无效配置/非法时钟不开放，outside 仅表示窗口外非坏配置。仅字符串输入，不读取环境变量或机器时区；仅判断，不触发 refresh。
+- 新增 `MaterialShopRefreshWindowTests` 3 项：默认窗口边界/延时到本地午夜；显式UTC+8避免UTC误判、左闭右开；缺省/null与非法格式/24:00起/起>=止/非法时钟不开放。Rules完整216项（本轮新增3）；Game重新构建54项，共270项通过。
+- 未实现：账号单一事实源/环境读取、c_shopCultivate/shopCultivate账本投影、购买/刷新发送、窗口结束时仍需重验/等待结果、每轮预算/成本确认、Game/Host或实机。
 
 ## 已知边界
 
