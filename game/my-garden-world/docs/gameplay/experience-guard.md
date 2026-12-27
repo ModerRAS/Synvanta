@@ -1,6 +1,6 @@
 # 等级布防：玩法要求与限制
 
-> 状态：部分实现（无状态 decimal 阈值公式/设置归一化/动作前判定，以及 follow 自动跟进安全阀纯异常分类已落地；持久布防状态机/受信观察/自动跟进与熔断保持/人工重布防、估算/结算、Game/Host 接入或实机均未实现；未接入任何领取动作）。
+> 状态：部分实现（无状态 decimal 阈值/设置/动作前判定、follow 安全阀纯分类及 follow 不可变纯状态转移/锁存/显式重布防已落地；持久存储/重载/版本、受信观察、protect 模式 practical ceiling 与完整联合状态机、估算/结算、Game/Host 接入或实机均未实现；未接入任何领取动作）。
 
 > 只读基线：旧仓库 `xjskp-sync-multi`（只读研究副本），`main`，提交 `7766d68`；核对到旧代码版本 541.0.24。本文不运行旧程序、不访问游戏、不实现 C#。旧文档与旧测试只作线索，规则优先取自列出的源码。
 
@@ -101,6 +101,8 @@
 - 幂等：同一结算动作只对账一次；旧经验字段兼容读入不意味着可重复累计；团队奖励与普通经验动作共用保护状态时，不得两条路径各自解除熔断。依据 `work/experience-settlement-common.mjs`、`work/account-command-gateway.mjs`、`work/experience-guard-state-settlement-actions.mjs`。
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+> 补充进度（2026-12-27，goal round 21）：新增 `ExperienceGuardFollowState`/`ExperienceGuardFollowStateMachine` 纯不可变 follow 状态转换：安全升级推进 ceiling/last 值；安全阀异常锁存 Breached（后续正常观察为 AlreadyBreached且不变）；只有 `TryManualRearm(confirmed:true,ceiling>=0)` 才清熔断并重置历史。4 项新测试通过（规则186 + Game40 分别通过，合计226）。**仅纯内存记录，无持久化/重载/版本/写入失败阻断、无同步观察、无 protect 模式 ceiling 常规超限/阈值联合状态机、无估算/结算、无界面/Game/Host/业务接入。** 不得把 Followed/未 breached 或重布防成功当作真实动作许可。
 
 > 补充进度（2026-12-27）：新增 `ExperienceGuardFollowPolicy` 与 `ExperienceGuardFollowSafety.Evaluate` 纯异常分类：默认相邻等级跳变≥5、单次动作经验≥当前所需×10、等级已升但观察经验≥当前所需任一命中为 Breached；证据优先 actualExpDelta 否则合法 deduplicatedDelta；仅 observed>ceiling 时判断，不高于 ceiling 为 NoAdvance，均不命中为 SafeToFollow。4 项新测试通过（游戏方案合计 222）。此函数不持久化、不写 ceiling、不清除熔断、不观察同步，也不放行动作；状态机、人工重布防及安全阀接入仍未实现。
 

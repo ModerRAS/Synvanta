@@ -18,7 +18,7 @@
 | [cross-cutting-rules.md](cross-cutting-rules.md) | 所有玩法共用的权威顺序、收益边界、请求纪律、失败与恢复、隐私和验证要求。 |
 | [account-session-and-sync.md](account-session-and-sync.md) | 账号登录、区服、会话、同步合并、版本与停止边界。区服只取登录返回；每次启动/重连重新登录并取权威同步；`lazySync` 是会计入预算的读请求；旧无限流默认值不继承。 |
 | [console-and-runtime.md](console-and-runtime.md) | 本机网页控制台、单轮/启停、账号与凭据。默认仅本机单实例；凭据只写不读、加密保存；删除或重置前先确认已停；旧源码并行上限不限的默认值不继承。 |
-| [experience-guard.md](experience-guard.md) | 等级布防（protect/follow）、经验估算与单次领取的容量检查。估算未知、收益上界触线即阻断；follow 在异常跳级时熔断；不能因本地估算像 0 就放行。仅 decimal 阈值/无状态判定与 follow 安全阀纯分类已落地，持久状态机/跟进/熔断保持/接入/实机未做。 |
+| [experience-guard.md](experience-guard.md) | 等级布防（protect/follow）、经验估算与单次领取的容量检查。估算未知、收益上界触线即阻断；follow 在异常跳级时熔断；不能因本地估算像 0 就放行。仅 decimal 阈值/无状态判定、follow 安全阀与不可变状态转移/锁存/重布防纯规则已落地；持久存储/受信观察/完整联合状态机/接入/实机未做。 |
 
 ### 2.2 领取与到达型奖励
 

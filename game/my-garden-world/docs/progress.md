@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：经验保护 follow 自动跟进前的安全阀纯分类——仅对高于 ceiling 的权威观察候选判定；相邻等级跳跃默认 ≥5、单次动作经验 ≥ 当前升级所需 ×10、等级已升但观察经验 ≥ 本级所需（矛盾）任一命中即 Breached。证据增量优先 actualExpDelta，非法/缺失回退 deduplicatedDelta；上限默认5/10并归一化。**仅纯分类函数：无持久状态机、不自动改 ceiling/不清除熔断/不观察同步、不接任何业务线，SafeToFollow 不是动作放行**。
+> 2026-12-27 本轮新增：经验保护 follow 的纯不可变状态转移——安全权威升级可推进 ceiling/last level/exp；安全阀异常将 breached 锁存并保留，之后正常观察只能返回 AlreadyBreached、不能自动清除；仅显式 confirmed 人工重布防可清熔断并重置历史。**仍为内存纯记录，无持久化/SQLite状态存储、无同步观察/真正动作、无 protect 模式 ceiling 等完整状态机；不是已上线全局保护**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -32,6 +32,7 @@
 | 为紫打call 活动只读定位与默认禁用预检（纯规则，第五项玩法） | `src/MyGardenWorld.Rules/ActivityRewards/YzCallDaily.cs`、`docs/gameplay/activity-rewards.md` | 新增 4 项测试；完整游戏方案 214 项通过（规则 174 + 适配/宿主/CLI 40）。仅扫描 `actTot.map` 中数值 `tmpType=5801` 的行；bms/ems 须正有限且 bms<ems、当前受信毫秒时间满足 bms≤now<ems；batchId 优先明确正安全整数否则 canonical 正整数键；其它活动忽略，匹配 5801 的坏 period/batchId 记入 scan Reasons 并使预检阻断，不静默当无活动。`YzCallDailyPolicy.Enabled` 默认关；启用还要求显式 trustedPeriod（服务器/受信活动日，非本机推日期）、now>0、map 可读且无匹配脏行、唯一活跃实例、尝试状态明确 NotAttempted。未知/Attempted/无活跃/多活跃分别 preflight-blocked/already-attempted/no-active/ambiguous-active 且零请求；eligible 只规划 1 个 `YzCallDailyPlannedRequest(batchId)`，接口常量仅 `gs.actYzCall.dailyRecv`，`CanPlanSingleRequest` 明确不是持久授权或派发 | 仅纯预检/请求形状；没有持久 Attempt 账本、原子写前意图/跨进程防重、发送器、回包解析/到账确认或 Game/Host 适配；不能因 pure eligible 实际发送；默认关、无实机 |
 | 经验保护阈值与动作前判定（纯规则，跨玩法前置闸） | `src/MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardRules.cs`、`docs/gameplay/experience-guard.md` | 新增 4 项测试；完整游戏方案 218 项通过（规则 178 + 适配/宿主/CLI 40）。`ExperienceGuardPolicy` 默认 protect/0.5%；非法/缺失模式回落 protect，负数/非 0.01 百分点精度/溢出值阈值不生效回落 0.5，零阈值有效；`follow` 的 EffectiveThresholdPercent 恒 0。`TryCalculateThreshold` 全 decimal：R>0 且阈值合法，`Reserved=ceil(R×p/100)`、`Limit=R−Reserved`（示例 R=1000,p=.5→5/995）。`Evaluate` 对账户经验 null/负→account-experience-unknown，R null/≤0→required-experience-unknown，收益 null→experience-estimate-unknown，负收益→experience-estimate-invalid；仅 p>0 且 gain>0 且 projected≥Limit 阻断；p=0 不按阈值阻断但未知/负值仍阻断；current+gain decimal 溢出也阻断；输出模式/有效百分比/保留量/上限/预测 | 仅无状态阈值与单动作判定；没有持久 ceiling/state，无 follow 权威观察自动跟进、等级跳变/单次经验/矛盾观察安全阀与熔断人工重置，无经验估算器/结算/冲突归并/状态读取失败阻断，无 Game/Host 接入或真实发送；默认未接入任何业务动作，不能声称全局经验保护已生效 |
 | 经验保护 follow 自动跟进安全阀（纯规则） | `src/MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardFollow.cs` | 新增 4 项测试；完整游戏方案 222 项通过（规则 182 + 适配/宿主/CLI 40）。`ExperienceGuardFollowPolicy` 默认 MaxLevelJump=5、MaxExpMultiplier=10，非法 jump<1/null 回落5、multiplier<1/null回落10，构造值在 Evaluate 再次归一化。`ExperienceGuardFollowSafety.Evaluate(previousLevel,observedLevel,ceilingLevel,currentExp,requiredExp,actualExpDelta,deduplicatedDelta,policy?)` 仅对 observed>ceiling 判定：previous 缺失 jump=0，否则相邻差；jump≥max→BreachedLevelJump；单次 gain（优先合法 actual，否则合法 dedup）≥required×multiplier→BreachedExpGain（乘法溢出 fail-closed同码）；随后 current≥required>0→BreachedExpLevelMismatch；否则 SafeToFollow。达到 ceiling 不前进。缺失/负 current/required/gain 不凭空判 anomaly，也不代表动作获准。输出 ShouldFollow/Breached/Jump/ExpGain/Reason；无状态变更 | 仅无状态异常分类；没有持久 ceiling/breached 状态、自动跟进写入、熔断后禁止自动解除或人工重布防、等级/经验观察/结算/确切估算、经验保护状态机读取失败阻断、Game/Host 或任何动作接入；不能把 SafeToFollow 当发送许可 |
+| 经验保护 follow 不可变状态转移与人工重布防（纯规则） | `src/MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardFollowState.cs` | 新增 4 项测试；规则项目 186 项、Game 项目 40 项分别通过（合计 226）。`ExperienceGuardFollowState(ceiling,breached,reason,lastLevel,lastExp)` 不可变；`ApplyAuthoritativeObservation` 校验负等级/经验无效不变，已 breach→AlreadyBreached原样返回；ceiling缺失→NoCeiling；observed≤ceiling只记录最后有效level/exp；更高时调用 FollowSafety 纯分类，Breached 则锁存 breached/reason并记录最后值，SafeToFollow 则 ceiling=observed、记录last、保持未breach；`TryManualRearm(confirmed=false/ceiling<0)`不改，confirmed true 才清 breached/reason并重置 last、设置新ceiling。无任何 I/O/时间/账号/持久版本/加密字段 | 仅纯内存记录与转换；无持久化存储/重载/状态版本/写入失败阻断、无只读同步观察服务、无 protect 模式的常规超 ceiling 布防/阈值+ceiling 联合决策/breached 全模式、无结算/经验估算/人工确认界面/GameHost/任何动作接入；StateOutcome.InvalidObservation也用于重布防失败，非完整状态机 API |
 | 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：174 项通过（规则 152 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
@@ -41,7 +42,7 @@
 3. 收藏：纯规则配置/账本扫描/规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是只编码 `{type}` 的发送器、真实同步/回包接入、完整失败/超时/重启矩阵、统一组合宿主与授权后的实机验证（默认关闭，未实机验证）。
 4. 每日任务：只读配置/快照/扫描、默认禁用的纯规则单任务规划/回证、Game 适配器与引擎 SQLite 临时库闭环已通过；下一步是真实发送器的 `{id}` 线缆编码与回包错误提取、普通轮预算与失败冷却、独立宝箱开关/动作/证据（未设计实现）、分数估算、统一多玩法宿主及授权后的实机验证；不得继承旧普通轮自动 `enter`（当前默认关闭，未实机验证）。
 5. 活动奖励（仅为紫打call）：只读定位与默认禁用预检纯规则已落地（4 项测试）；下一步必须先设计每账号耐久尝试表（batchId、活动实例、受信日键、attemptId、Dispatched/Unknown/终态唯一约束）与先落盘后发送的门、再谈 Game/Host 与唯一白名单动作；当前无发送/写前意图/到账证据，禁止把 pure eligible 当授权。
-6. 经验保护：decimal 阈值/设置归一化/无状态动作前判定（4 项测试）与 follow 安全阀纯分类（4 项测试）已落地；下一步必须实现可回放持久布防状态机（ceiling/breached/evidence/版本，读取写入失败阻断）、受信权威观察与 follow 条件跟进/熔断、人工确认重布防，再接经验估算与结算、各领取线前置集成；当前纯函数未接入任何动作，默认 protect 不构成已生效保护。
+6. 经验保护：decimal 阈值/无状态判定、follow 安全阀分类、follow 不可变状态转移/锁存 breach/显式重布防纯规则已落地（累计12项测试）；下一步必须实现持久状态存储与版本/损坏/读写失败阻断、受信只读观察接入、protect/follow 完整联合决策和结算/重布防控制台，再接经验估算与业务线保护；当前纯内存记录未接入任何动作，默认 protect/未breach 不构成动作许可或全局保护。
 7. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
@@ -167,6 +168,13 @@
 - 新增 `ExperienceGuardFollowTests` 4 项并通过（策略归一化、jump4安全/jump5熔断、actual优先与legacy回退及倍数边界/溢出、经验与等级矛盾/缺失不推断）。完整游戏方案 222 项通过（规则182 + 适配/宿主/CLI40）；一次全套命令因执行环境超时后以 `--no-restore` 重跑通过，不把超时当测试失败。
 - 仍无持久 ceiling/breached 状态、状态机转换、权威观察、自动跟进写入、熔断保持与人工重布防、估算/结算或任何业务线接入；`SafeToFollow` 仅为后续状态机允许跟进的条件，不是发送许可，也不是全局经验保护已上线。
 
+## 本轮新增（goal round 21）
+
+- 新增 `ExperienceGuardFollowState`、`FollowStateOutcome`、`FollowStateTransition` 与 `ExperienceGuardFollowStateMachine.ApplyAuthoritativeObservation/TryManualRearm`。仅 follow 模式不可变状态切片；不包含账号ID、版本、时间戳、加密/存储信息。
+- 状态转移：负观察值→InvalidObservation状态不变；已 Breached→AlreadyBreached且原样返回（安全阀不会随后续正常观察解除）；Ceiling缺失→NoCeiling；observed≤ceiling→NotAboveCeiling并更新 lastLevel/lastExp；更高时调用 follow 安全阀：异常→Breached并锁存 breachReason及最后值、ceiling不动；SafeToFollow→Followed、ceiling推进到observed并更新最后值。显式 `TryManualRearm(confirmed:true, ceiling>=0)` 才清 breached/reason并重置last；未确认或负ceiling保持不变。
+- 新增 `ExperienceGuardFollowStateTests` 4 项并通过（安全跟进/无历史、锁存后不自动解除、各异常锁存、未超ceiling/缺ceiling/非法观察、仅确认重布防可清）。规则项目独立运行186项通过、Game项目独立运行40项通过（合计226）；本轮 solution 级并行运行曾挂起并被终止，未把挂起当失败，随后两个项目各自完整运行成功。
+- 仍仅纯内存状态转移：没有持久化或重载、无状态版本/损坏/写入失败阻断、无同步观察服务、无 protect 模式常规ceiling超限与阈值联合判定、无经验估算/结算、无人确认界面/计费版本/业务动作接入或 Game/Host。不得将 Followed/未breached 当成发送许可。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
@@ -174,4 +182,4 @@
 - 收藏已有纯规则 + `Game` 适配器 + `Host` 本地 SQLite 临时库测试；仍无真实发送器/同步经验与回包接入、独立耐久账本或实机验证，且三个单玩法注册尚不能共宿同一容器。
 - 每日任务已有纯规则 + 仅单任务的 Game 适配器 + Host 本地 SQLite 临时库测试（默认禁用）；仍无真实发送/同步/回包错误提取、宝箱开关/动作、普通轮预算/冷却、独立分数估算或每日任务耐久账本；canonical 快照包装、uTime 时区/刷新语义与服务端真实回包仍待验证，四玩法注册不能共宿。
 - 活动奖励仅有为紫打call 的只读扫描/默认禁用纯预检，没有任何持久尝试、发送、回包/到账、Game/Host 或实机；显式 trustedPeriod/attempt state 由调用方给出，纯函数无法保证它们真实可信。
-- 经验保护仅有 decimal 阈值/无状态动作前判定与 follow 安全阀纯分类；未接入任何业务线，也没有持久布防上界/breached 状态机、自动跟进或熔断保持/人工重布防、收入估算/结算。默认 protect 0.5% 与 SafeToFollow 均不是运行时动作放行或全局保护已上线。
+- 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
