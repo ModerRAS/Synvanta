@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round173）顾客拒单失败冷却显式协调器：合作租约下Inspect按npc/now读阻断且不写；RecordExplicitRejectCallFailure仅显式失败事实经Rules10min饱和延长→写→结构读回Applied；只影响该NPC，届满即不阻但保留，无效参数拒/保守Inspect，坏/占用不可用，只读写失败不Applied。3新Game真实临时目录测试；本轮完整实跑Rules606+Game184=790零警告错误。无自动拒单/失败分类/发送。
+> 2026-12-28（round174）顾客拒单纯准入默认关开始：独立RejectPolicy需AutoRejectEnabled且用户明确确认不可逆；Evidence需正NPC/now、会话guard允许、安全可拒精确Yes、无pending/不确定、调用方声明冷却账本可写、有效cooldown快照且该NPC未到阻断。坏/缺/未知全拒，全过仅further-checks候选。3新Rules测试；本轮重建完整实跑Rules609+Game184=793零警告错误。不自动拒单/写冷却/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1486,3 +1486,12 @@
 - 无效：null store构造ArgumentNull；npc0/-1或now0/-1 Record Rejected arguments-invalid原快照不写；Inspect同参数conservative Blocked true arguments-invalid-conservative。覆盖坏JSON只读Unavailable schema-invalid/nulls原样，空文件json-empty不覆盖无tmp/lock。租约持有期间两操作Unavailable lock-busy nulls且释放后Empty；合法Empty设只读后真实Record→PersistenceFailed/null，只读Inspect仍不阻且Empty不修改无tmp/lock，恢复可写后Record Applied正确until。
 - 本轮分别实际完整跑Rules606（无规则改动重跑）与Game184（181+3），总计790，0警告0错误。PersistenceUnverified分支沿用模式，尚无确定性故障注入实测。
 - 限制：仅单文件合作协调，租约非强制；无跨文件/多NPC原子事务、目录fsync/掉电恢复/迁移；无真实账号绑定/API失败分类/自动拒单/发送/Host策略。冷却记录/Blocked/Applied均本地状态事实，不代表实际拒单发生、成功或授权。
+
+## 本轮新增（goal round 174）
+
+- 新 `Rules/CustomerOrders/CustomerOrderRejectAdmissionRules.cs`：独立于只读奖励ReleasePolicy的默认关拒单策略`CustomerOrderRejectPolicy(bool AutoRejectEnabled=false,bool UserExplicitlyConfirmedIrreversibleReject=false)`；显式证据`CustomerOrderRejectEvidence(NpcId,NowUnixMs,CanSafelyRejectConfirmed,PendingOrUncertainAttemptBlocks,SessionAndGuardAllow,CooldownLedgerWritableConfirmed,Cooldowns)`复用CustomerOrderTriState与冷却快照；结果`CustomerOrderRejectAdmissionDecision(Eligible,Reason)`。
+- 拒绝顺序：policy null→policy-missing；!AutoRejectEnabled→customer-order-reject-disabled（即使其它字段坏也先关）；!UserConfirmed→not-explicitly-confirmed；evidence null→evidence-missing；NpcId<=0或Now<=0→arguments-invalid；!SessionAndGuardAllow→session-or-guard-blocks；CanSafelyRejectConfirmed非精确Yes（No/Unknown/非法枚举）→safety-unconfirmed；PendingOrUncertainAttemptBlocks true→pending-or-uncertain-blocks；!CooldownLedgerWritableConfirmed→cooldown-ledger-not-writable；Cooldowns null/非法→cooldown-unavailable；IsBlocked true→cooldown-active；全过才Eligible true further-checks-candidate。
+- 安全边界：CanSafelyRejectConfirmed只是调用方汇总事实，本层不实现订单分类/服务错误源码，不把未知/等待同步/缺配方或未确认激活猜成可拒；WritableConfirmed只是调用方声明，本层不测试或写入文件系统；Cooldowns必须显式合法快照，Empty有效，过期值到截止不阻但不删。独立RejectPolicy不等于修改旧ReleasePolicy.AutoFlowEnabled，也不启用任何自动动作。
+- 新增3项Rules测试：默认双false，null policy/关闭/未确认/证据null，全明确通过候选；零负npc/now、guard false、安全Unknown/No/非法枚举、pending true、writable false均原因为对应阻断；真实由Rules生成的冷却快照仅对应NPC在截止前阻，到截止或其它NPC可候选；with null及重复NPC非法快照unavailable；long.MaxValue饱和失败截止，在max-1受阻，max时刻不阻，Empty不修改。
+- 本轮重建并分别实际完整跑Rules609（606+3）与Game184（重跑），总计793，0警告0错误。所有逻辑仅纯Rules，无真实拒绝/写账本/网络/回执。
+- 限制：尚无Game读文件预检把真实冷却文件接此Rule、无真实策略配置/用户不可逆确认采集/可拒分类器/账本可写性实测、无pending/不确定性持久源/会话/经验保护来源；不调用拒单接口、不写冷却、不发送、无Host接线。Candidate只是进一步内部候选，不是拒单、到账或实机授权；默认关闭。

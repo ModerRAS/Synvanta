@@ -139,3 +139,8 @@
 
 - 新增 `CustomerOrderRejectCooldownCoordinator`：合作租约下Inspect按NPC与显式now只读判断阻断；RecordExplicitRejectCallFailure只记录调用方明确失败事实，沿用10分钟max饱和不缩短规则，写后结构值回读等值才Applied；无效拒、损坏/占用不可用、IO失败PersistenceFailed，不自动删过期。
 - 3新Game真实临时目录测试；本轮完整实跑Rules606+Game184=790，零警告错误。仅本地冷却协调，无真实失败采集/自动拒单/账号认证/回执/发送/Host策略；Recorded/Blocked/Applied不是执行或授权证明。
+
+## 当前实现进度（round174）
+
+- 新增 `CustomerOrderRejectAdmissionRules`：独立拒单策略默认双关闭，需显式启用且用户确认不可逆；再要求会话/保护允许、安全可拒精确为是、无pending或不确定尝试、调用方声明冷却账本可写、真实合法冷却快照且当前NPC不在冷却中。任何未知/坏输入拒绝，全过仅further-checks候选。
+- 3新Rules测试；本轮重建完整实跑Rules609+Game184=793，零警告错误。纯规则无真实分类/不可逆确认UI/文件可写性测试/自动拒单/冷却记录/发送；候选不是拒单或实机授权。
