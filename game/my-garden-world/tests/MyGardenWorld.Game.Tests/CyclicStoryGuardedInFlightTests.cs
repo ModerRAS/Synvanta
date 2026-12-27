@@ -312,4 +312,22 @@ public sealed class CyclicStoryGuardedInFlightTests
         argument.Deconstruct(out var explicitBatch, out var explicitOrder); Assert.Equal(99, explicitBatch); Assert.Equal(7, explicitOrder);
         var changed = argument with { OrderIdx = 8 }; Assert.Equal(99, changed.BatchId); Assert.Equal(8, changed.OrderIdx); var (changedBatch, changedOrder) = changed; Assert.Equal(99, changedBatch); Assert.Equal(8, changedOrder); Assert.Equal(7, argument.OrderIdx);
     }
+
+    [Fact]
+    public void End_to_end_local_flow_prepare_json_review_normalize_and_explicit_settlement_preserve_read_only_checks_before_the_outcome()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json");
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var inflight = coordinator.Inspect().Ledger; var raw = File.ReadAllText(path);
+            var prepared = coordinator.PrepareRewardClaimArgument(7, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, prepared.Status); var argument = Assert.IsType<CyclicStoryRewardClaimArgument>(prepared.Argument); var json = argument.ToDocumentedArgumentJson(); Assert.Equal("{\"batchId\":99,\"orderIdx\":0}", json);
+            var matched = coordinator.ReviewDocumentedArgumentJson(7, json, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, matched.Status); Assert.Equal(argument, matched.Argument); Assert.Equal(inflight, matched.Ledger);
+            Assert.True(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(" " + json + " ", out var normalized, out var normalizeError)); Assert.Null(normalizeError); Assert.Equal(json, normalized); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, coordinator.ReviewDocumentedArgumentJson(7, normalized, On, Green(), Period).Status);
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Rejected, coordinator.SettleInFlight(99, CyclicStoryAttemptOutcome.Confirmed).Status); Assert.Equal(raw, File.ReadAllText(path));
+            var settled = coordinator.SettleInFlight(7, CyclicStoryAttemptOutcome.Confirmed); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, settled.Status); var terminal = Assert.IsType<CyclicStoryAttemptLedger>(settled.Ledger); Assert.Equal(CyclicStoryAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, coordinator.Inspect().Ledger); var terminalRaw = File.ReadAllText(path); Assert.NotEqual(raw, terminalRaw);
+            var after = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(after.Eligible); Assert.Equal("cyclic-story-attempt-not-inflight", after.Reason); Assert.Equal(terminal, after.Ledger); Assert.Equal("cyclic-story-attempt-not-inflight", coordinator.PrepareRewardClaimArgument(7, On, Green(), Period).Reason); Assert.Equal(terminalRaw, File.ReadAllText(path));
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

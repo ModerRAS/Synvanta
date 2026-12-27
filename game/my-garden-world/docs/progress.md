@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round236）故事参数JSON重复/错类型字段边界补测：生产不改，在既有roundtrip/拒绝Fact增3坏输入：orderIdx重复→order-invalid、batchId为boolean→batch-invalid、orderIdx为null→order-invalid，均false/null参数稳定原因，既有成功/错误保持（Game仍276）。完整Rules669+Game276=945零警告。仍本地惰性结构codec，无Host/RPC/发送/授权/到账。
+> 2026-12-28（round237）故事本地全链路只读/转换集成回归：生产不改，新增真实临时目录Fact：Admit→受保护MarkInFlight→4参数新鲜Prepare Ready得(99,0)紧凑JSON→新鲜JSON Review Ready matched同解析Argument/原InFlight且bytes不变→TryNormalize带空白回同串再Review Ready→不存在id结算Rejected不改bytes→显式Settle Confirmed Applied持久终态bytes变化且Inspect相同→终态Review延续false/not-inflight与Prepare Rejected not-inflight且终态bytes不变，无lock/tmp。首跑误期待显式BusinessRejected被拒（实际是允许的显式终态），修正探针为不存在99后通过。完整Rules669+Game277=946零警告。仍本地流程，无真实发送/Host/RPC/授权到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2080,3 +2080,11 @@
 - 既有合法属性重排roundtrip、缺字段/额外字段/重复batch等坏输入断言保持并通过。纯内存codec测试不读写游戏/账本/网络。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game276=945通过，无失败跳过。
 - 限制：仅本地惰性JSON形状严格性覆盖，不声明真实服务端协议字段/类型/授权或到账；无Host/RPC/签名发送。
+
+## 本轮新增（goal round 237）
+
+- 生产代码未改；新增`CyclicStoryGuardedInFlightTests`第1项端到端本地流程Fact（Game276→277），真实临时目录串起已有纯规则与协调器：AdmitAndReserveFirst→MarkInFlightIfStillEligible成功；4参数新鲜PrepareRewardClaimArgument→Ready、Argument(99,0)、规范JSON精确`{"batchId":99,"orderIdx":0}`；5参数ReviewDocumentedArgumentJson用该JSON→Ready/matched、解析Argument等于prepared、附实际InFlight；TryNormalize加外围空白→同一规范串且再Review仍Ready；此前所有只读/查看步骤后文件原bytes不变。
+- 随后SettleInFlight(99,Confirmed)不存在尝试→Rejected且bytes不变；显式SettleInFlight(7,Confirmed)是调用方声明结果原语，→Applied生成真实Confirmed账本终态，持久bytes变化且Inspect返回同终态。此后ReviewInFlightContinuation→false/not-inflight/附终态，4参数Prepare→Rejected/not-inflight（不再Ready），终态bytes不变；仅attempts.json无lock/tmp。
+- 测试首次把显式SettleInFlight(7,BusinessRejected)误期望Rejected，但该纯原语本就允许显式BusinessRejected结果（Applied），故移除错误假设，改用不存在attemptId99验证只读拒绝不改bytes；该事实不证明真实业务结果，仅为调用方显式本地结算API语义。修正后重编译与全套重跑通过。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
+- 限制：端到端仅本地文件/纯规则流程，无实际发送、库存消耗、服务器回执或到账确认，未接Host/RPC；成功Ready仅本地资格/匹配。
