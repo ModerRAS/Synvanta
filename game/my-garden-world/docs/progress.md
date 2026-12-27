@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round81）花升级拒绝冷却显式文件持久化：新增 `FlowerUpgradeGuardCooldownFileStore`（显式路径严格 version1 JSON、Missing=已知空/Valid/Invalid，独占同路径 `.lock` 租约内读改写、同目录临时文件替换），并作为 `IFlowerUpgradeGuardCooldownReader` 接入 round80 文件状态源/引擎前置。仅调用方明确记录业务拒绝或权威成功时更新；无效参数/损坏文件/锁争用/写异常拒绝或抛，不删除修复重试。4项真实临时文件测试（含新实例读回、单调保留较大冷却、明确成功清除、损坏不覆盖、争用阻断及引擎前置阻塞/解除），完整Game87通过；Rules未改沿用445。尚无业务拒绝分类器自动调用、发送/Host或账本与冷却原子事务。
+> 2026-12-27（round82）花升级守卫评估适配器显式 Host DI 注册：新增 `FlowerUpgradeGuardHostComposition` 扩展 `AddMyGardenWorldFlowerUpgradeGuardAdapters`。仅可选注册观察schema/normalizer、动作目录、前置评估器、验证器及配置，刻意不注册 IStrategy、执行器、传输、账本写/冷却记录或后台服务；无启动宿主/组合进运行时空循环。2组DI测试（含服务解析、单例、无策略、空依赖不变），完整Game89项通过；Rules未改沿用445。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -634,6 +634,15 @@
 - `AsReader()` 产出 `IFlowerUpgradeGuardCooldownReader`：缺失为 `FlowerUpgradeRejectionCooldown.Empty`，有效返回持久冷却；Invalid/IO错误抛异常，不作空冷却回退。可注入上一轮 `IFlowerUpgradeGuardRunEvidenceSource`，真实文件冷却值进入引擎前置；这补了持久冷却读取，但轮次数仍由调用方提供。
 - 新增4项真实临时目录测试：新实例读回、单调最大值、0ms/重复清除 unchanged、显式权威成功清空；损坏 JSON无效读写不覆盖且无效 Write 不建目录，非法参数无文件；外部持OS lock时记录 lock-busy不创建账本，释放成功；持久账本 Confirmed 后文件缺失冷却仍 Satisfied，真实 Record 写入使新 store/源令引擎前置 Unsatisfied detail=flower-upgrade-rejection-cooldown，新实例 RecordAuthoritativeSuccess 后恢复 Satisfied。完整Game87项通过（83+4），Rules未改沿用上轮445项完整通过，共532项已有通过证据。
 - 限制：冷却文件与日账是分开的文件，无跨文件原子事务；保存成功不等于已发送或业务拒绝分类正确。仍无业务拒绝分类器/真实回包接线/自动记录或清除、无持久 run-boundary 计数、无 IStrategy/候选提案/调度执行/Host DI注册/真实传输或回包/实机。未验证多进程或网络FS，不保证断电耐久或自动防重发。
+
+## 本轮新增（goal round 82）
+
+- 新增 Host `FlowerUpgradeGuardHostComposition.cs`：`FlowerUpgradeGuardHostAdapterConfiguration(Inputs, StateSource, Clock, TimeZone)` 与 `IServiceCollection.AddMyGardenWorldFlowerUpgradeGuardAdapters`。仅用于显式选择该适配器集合；不自动挂到现有任何 HostBuilder/`Build...Host` 工厂。
+- 注册：configuration 单例、IGameStateSchema→FlowerUpgradeGuardGameSchema、IObservationNormalizer→ObservationNormalizer、IActionCatalog→ActionCatalog、IPreconditionEvaluator→使用配置依赖新建PreconditionEvaluator（容器单例工厂）、IActionVerifier→FlowerUpgradeGuardVerifier。校验 services/config/Inputs/StateSource/Clock/TimeZone 非null，bad call 不先污染集合。
+- 刻意不注册：IStrategy、动作/provider提案、命令执行器、传输适配器、账本或冷却写操作、业务拒绝分类器、后台HostedService、计时器/调度器；没有 `Build...Host` 或运行。因此这是显式可选评估组件装配，不是可实际执行花升级的完整游戏宿主。
+- 新增2项 DI/Game 测试（一个 Fact 内多场景）：独立ServiceCollection注册后返回同集合；解析到各确切实现、前置为单例；IStrategy解析为空；未配置模式的真实前置Evaluate在空投影上明确PolicyDisabled；目录校验真实参数成功；normalizer规范化空JSON投影。null services/config及各必需依赖抛ArgumentNullException且集合保持空。测试仅DI容器与合成契约，不启动真实Runtime/DB/网络。
+- Game完整89项通过（87+2），Rules未改沿用上轮445项完整通过记录，共534项已有通过证据。
+- 限制：注册是适配器集合的局部容器契约测试，未接入既有游戏Host工厂、统一多玩法宿主或引擎运行循环；与其它单玩法共宿/多schema解析冲突未解决也未验证。无策略/动作提案/执行/Host SQLite生命周期/真实协议回包/实机；通过前置或验证器不等于可发送。
 
 ## 已知边界
 
