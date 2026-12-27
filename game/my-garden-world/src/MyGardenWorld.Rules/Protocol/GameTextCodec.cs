@@ -16,16 +16,23 @@ public static class GameTextCodec
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(key);
-        var codes = new int[text.Length];
+        // Legacy en() uses Array.from(text), i.e. code points, then charCodeAt(0). A surrogate pair
+        // therefore contributes only its lead UTF-16 code unit; BMP text (ASCII/Chinese) is unchanged.
+        var codes = new List<int>(text.Length);
         for (var index = 0; index < text.Length; index++)
         {
             var value = (int)text[index];
+            if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+            {
+                index++;
+            }
+
             foreach (var keyChar in key)
             {
                 value ^= keyChar;
             }
 
-            codes[index] = value;
+            codes.Add(value);
         }
 
         return JsonSerializer.Serialize(codes);
