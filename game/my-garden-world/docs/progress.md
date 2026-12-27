@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round217）故事在途延续资格只读复核：抽取共享纯EvaluateInFlightContinuation/Result record CyclicStoryInFlightContinuationReview，新增ReviewInFlightContinuation(attemptId,policy,model,periodKey)，协作账本锁内仅实际InFlight且候选/移除本条后准入/原Batch及Period精确匹配才Eligible，返回实际账本快照；Pending/终态/缺失/错key/锁忙等相应Eligible=false与原因/null或实际账本，不写文件。4参数奖励参数视图复用同判定保持Ready与原因不变，单参数惰性视图不变。1新Game真实目录测试；最终完整Rules669+Game263=932零警告。仅只读本地资格，无发送/授权/到账。
+> 2026-12-28（round218）轮回故事在途延续复核边界回归：不改生产规则，为ReviewInFlightContinuation补真实临时目录测试覆盖错Batch、当前候选不含目标、null模型（均false附同InFlight且原bytes不变）、实际Confirmed终态→not-inflight附终态bytes、损坏JSON→false/null Ledger/原bytes无lock。完整Rules669+Game264=933通过零警告。仍只读本地资格，无发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1946,3 +1946,11 @@
 - `CyclicStoryGuardedInFlightTests`新增1项Game真实目录Fact（Game262→263）：Pending时Review→Eligible=false/not-inflight/实际Pending/bytes不变；Mark InFlight后→true/inflight-fresh/同实际账本/bytes不变；默认关闭→false/同账本；错period→false/key-not-current/同账本；不存在id→false/not-found/同账本；真实持store租约→false/lock-busy/null Ledger；释放后仍同bytes且仅attempts.json。测试首次误拿转换前bytes作转换后基准失败，已修正在真实Mark成功后重取基准，全部重编译/重跑通过。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game263=932通过，无失败跳过。
 - 限制：Review仅只读本地资格判断，不产生参数/签名/发送或改变状态，不证明库存/活动期/服务器权威；调用方模型可为过期或虚假，可选协作锁不阻止直接写者；无Host/RPC/回执或到账。
+
+## 本轮新增（goal round 218）
+
+- 生产代码不变，不新增规则。为`CyclicStoryAttemptCoordinator.ReviewInFlightContinuation`补1项Game真实临时目录边界回归Fact（Game263→264），验证前一Round217只读复核在更多坏输入下不写账本：
+- 实际InFlight时错Batch(100与Key99)→Eligible=false/`cyclic-story-attempt-key-not-current`/附实际InFlight；当前候选取O(1),O(2)剔除目标O(0)→false/`cyclic-story-attempt-target-not-current-candidate`/附实际InFlight；model=null→false/附实际InFlight。每步后账本原bytes不变。
+- 随后用真实显式SettleInFlight(Confirmed)进入终态，再Review→false/`cyclic-story-attempt-not-inflight`/附真实终态Ledger/终态bytes不变。最后将真实账本文件写为{broken损坏JSON，再Review→false、Ledger null、非空错误原因，损坏文件bytes不变且无遗留lock。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game264=933通过，无失败跳过；docs与测试同步，无新增生产接口或规则。
+- 限制沿前一Round：Review只读资格非授权；损坏账本只报告Unavailable式合格=false/无Ledger，不修复不覆盖不猜测旧账本。

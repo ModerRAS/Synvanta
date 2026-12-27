@@ -135,4 +135,21 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Continuation_review_rejects_wrong_batch_or_unselected_target_terminal_attempt_and_corrupt_ledger_without_writing()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json");
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var inflight = coordinator.Inspect().Ledger; var raw = File.ReadAllText(path);
+            var wrongBatch = coordinator.ReviewInFlightContinuation(7, On, Green() with { BatchId = 100 }, Period); Assert.False(wrongBatch.Eligible); Assert.Equal("cyclic-story-attempt-key-not-current", wrongBatch.Reason); Assert.Equal(inflight, wrongBatch.Ledger);
+            var unselected = coordinator.ReviewInFlightContinuation(7, On, Model(O(1), O(2)), Period); Assert.False(unselected.Eligible); Assert.Equal("cyclic-story-attempt-target-not-current-candidate", unselected.Reason); Assert.Equal(inflight, unselected.Ledger);
+            var nullModel = coordinator.ReviewInFlightContinuation(7, On, null, Period); Assert.False(nullModel.Eligible); Assert.Equal(inflight, nullModel.Ledger);
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.SettleInFlight(7, CyclicStoryAttemptOutcome.Confirmed).Status); var terminal = coordinator.Inspect().Ledger; var terminalRaw = File.ReadAllText(path);
+            var ended = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(ended.Eligible); Assert.Equal("cyclic-story-attempt-not-inflight", ended.Reason); Assert.Equal(terminal, ended.Ledger); Assert.Equal(terminalRaw, File.ReadAllText(path));
+            File.WriteAllText(path, "{broken"); var corruptRaw = File.ReadAllText(path); var corrupt = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(corrupt.Eligible); Assert.Null(corrupt.Ledger); Assert.False(string.IsNullOrWhiteSpace(corrupt.Reason)); Assert.Equal(corruptRaw, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

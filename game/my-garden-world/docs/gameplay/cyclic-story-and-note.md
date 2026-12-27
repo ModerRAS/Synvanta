@@ -335,3 +335,8 @@
 
 - 故事新增只读`ReviewInFlightContinuation(attemptId,policy,model,periodKey)`返回`CyclicStoryInFlightContinuationReview(Eligible,Reason,Ledger)`：协作账本锁内仅实际本地InFlight且候选、移除本条后的准入、原Batch与不透明Period精确匹配才Eligible，始终不写文件；不合格附实际账本，忙或坏账Ledger null。四参数奖励参数视图复用同判定，原行为/原因不变。
 - 1项新Game真实目录测试覆盖Pending、InFlight合格、默认关闭、错周期、不存在id、租约忙及bytes不变；最终完整Rules669+Game263=932，零警告错误。仍只读本地资格，不是签名发送/库存权威/授权或到账。
+
+## 当前实现进度（round218）
+
+- 无生产逻辑变更；为故事在途延续只读复核补边界回归：实际InFlight错Batch、目标被候选剔除、null模型均Eligible=false并附真实账本；实际Confirmed终态记not-inflight；真实损坏JSON账本false/null Ledger/原因，各路径bytes保持、无lock/tmp。
+- 本轮Release重建零警告错误；完整Rules669+Game264=933通过。仍仅本地只读资格，无Host/RPC/发送/授权/到账。
