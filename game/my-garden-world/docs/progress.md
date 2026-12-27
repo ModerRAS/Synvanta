@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round116）月花尝试租约协调器 `MonthFlowerAttemptCoordinator`：Reserve/MarkInFlight/Settle/RollToNextCycle各自在可选OS独占.lock租约内Read→纯转移→Write→严格回读核对；Missing按空态，Invalid不覆写，忙或坏文件Unavailable，纯拒绝Rejected原态，IO失败PersistenceFailed，写后不符PersistenceUnverified（后两者不宣称已持久）。3新Game真实临时文件测试。本轮Game完整117实际通过（上轮Rules509未改），总626；无发送/证据分类/fsync/跨进程压测。
+> 2026-12-27（round117）月花账本状态投影 `MonthFlowerLedgerProjectionRules`：只从IsValid尝试内存态和正候选ID推导购买资格用的账本分类；坏态/坏候选→Unknown，Pending/InFlight/DeliveryUnknown分别保留，Clean/Rejected与确认当前/其它花明确；次数>1未知。不证真实回执。3新Rules测试；本轮重建并完整实跑Rules512+Game117=629通过，无实际发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -933,3 +933,11 @@
 - 新增3项Game真实临时目录测试：持续跨新实例Reserve→阻挡再Reserve/Roll→InFlight→Confirmed→同周期限→显式Roll Empty→下周期再Reserve且无.lock/.tmp；Unknown重启后所有推进均Rejected且原state不变；无效版本坏文件Unavailable且原文本不变、非法目标/outcome不写、外部持租约时合作者Unavailable busy、释放后可Reserve。
 - 本轮实际完整跑Game117通过（新3+原114）；Rules509未改动未重跑（上轮实跑），当前测试集合626；构建0警告0错误。
 - 限制：仍仅本地尝试账本协调，未读取或印证真实`gs.monthFlower.buy`报价/余额/VIP/到货/回执，无证据→结果分类、自动恢复/崩溃扫描、锁租约超时、Host/Game实际注册、发送器或生产启用；默认关闭/不会把Reserve或Applied当发送/到账授权。
+
+## 本轮新增（goal round 117）
+
+- 新增 `VipTiming/MonthFlowerLedgerProjectionRules.cs`：`Project(MonthFlowerAttemptState? state, long? candidateFlowerId)→MonthFlowerLedgerStatus`。它只做已验证本地尝试状态到购买资格账本枚举间确定性映射，不读文件或真实服务器。
+- 顺序：IsValid(state)失败（null、负次数、零确认、pending形状/ID/次数或枚举不一致）或候选ID null/非正→Unknown。Pending/InFlight/Unknown（DeliveryUnknown）按未决分类保留，不会压成Clean/Rejected；None相位后次数>1→Unknown。有ConfirmedFlowerId时与正候选相同→ConfirmedCurrentFlower，否则ConfirmedOtherFlower（次数0或1均如此）；无确认且次数0→Clean、次数1→Rejected。None相位次数>1未知。
+- 结果只供资格判断：Pinning/InFlight/DeliveryUnknown/Rejected等经既有`MonthFlowerPurchaseEligibilityRules`仍阻断；ConfirmedCurrent专属阻断；Clean或ConfirmedOther才可能继续。不从本地确认推导服务器到账，不消除未知。
+- 新增3项Rules测试：坏态/非法候选 Unknown；空→Clean、业务拒绝保留Rejected、确认同/异花映射；次数>1/无Pending却次数1确认未知；Pending/InFlight/Unknown不塌缩并接入购买资格阻断。本轮重建后分别完整实跑Rules512（509+3）、Game117（含协调器等原117）共629，0警告0错误。
+- 限制：仅纯投影，不是证据分类器或权威状态读取；没有按时间/新登录/刷新规则解释真实结果或升级旧格式、没有撤销/失效/到账核验。不修改持久文件，不集成Game预检/旧规则自动接线、Host或发送；资格候选仍不是授权。
