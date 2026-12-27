@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/MyGardenWorld.Rules/MyGardenWorld.Rules.csproj" />
+    <Project Path="src/MyGardenWorld.Game/MyGardenWorld.Game.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MyGardenWorld.Rules.Tests/MyGardenWorld.Rules.Tests.csproj" />
+    <Project Path="tests/MyGardenWorld.Game.Tests/MyGardenWorld.Game.Tests.csproj" />
   </Folder>
 </Solution>

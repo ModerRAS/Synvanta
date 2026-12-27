@@ -4,16 +4,18 @@
 
 ## 已落地
 
+> 2026-12-27 本轮新增：游戏适配器项目 `MyGardenWorld.Game` 与 15 项适配/集成测试；`BuildWithGame` + 真实引擎 SQLite 在测试用内存签到世界中确认一次每日签到，重启后不重发。测试世界不是游戏传输层，未连接真实游戏。
+
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
 | 引擎通用生产组合 `HostApplication.BuildWithGame` | engine main `7c9b0fc`，已 cherry-pick 到游戏分支 `ba68474` | 引擎 Release clean build；全量 173 项通过（此提交后）；新 GameCompositionTests 3 项 | 真实游戏宿主还没接入；默认 `Build` 仍是 Fake 演示 |
 | 游戏项目图通用规则 | engine main `c008d54`/`74b7e0f`，已 cherry-pick 到游戏分支 `7096610`/`fa61a0f` | 架构测试 12 项；加入游戏项目后引擎全量 175 项通过 | — |
 | 玩法要求与索引：27 个领域 + 跨玩法规则 + 索引 | `docs/gameplay/`，游戏提交 `7a62d16` | 文档结构/标题/索引链接只读检查；未连接游戏 | 各篇第 9 节未验证项保持未验证 |
-| 签到纯规则层与同步账本解析（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：59 项通过 | 官方配置编译、引擎适配器、持久意图/派发/对账、实机验证全部未做 |
+| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：74 项通过（规则 59 + 适配/闭环 15）；引擎全量 175 项通过 | 真实会话/字段白名单适配、官方配置编译、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
-1. 签到：同步账本解析与严格校验已实现；再接入 Synvanta 端口（观察归一化、动作目录、策略、验证器）、持久派发与崩溃测试。实机验证另行按预算批准。
+1. 签到：规则、账本解析、引擎端口与内存夹具闭环已通过；下一步是官方配置编译、真实会话/同步字段接入、生产宿主与实机只读基线（实机写入另行按预算批准）。
 2. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 已知边界

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MyGardenWorld.Game</RootNamespace>
+    <AssemblyName>MyGardenWorld.Game</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\Synvanta.Automation.Contracts\Synvanta.Automation.Contracts.csproj" />
+    <ProjectReference Include="..\MyGardenWorld.Rules\MyGardenWorld.Rules.csproj" />
+  </ItemGroup>
+</Project>
