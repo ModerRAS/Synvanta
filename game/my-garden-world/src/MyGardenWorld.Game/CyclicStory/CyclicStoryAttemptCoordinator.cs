@@ -19,6 +19,8 @@ public sealed record CyclicStoryAttemptCoordinatorResult(
 
 public sealed record CyclicStoryInFlightEligibilityReview(bool Eligible, string Reason, CyclicStoryAttemptLedger? Ledger);
 
+public sealed record CyclicStoryInFlightContinuationReview(bool Eligible, string Reason, CyclicStoryAttemptLedger? Ledger);
+
 /// <summary>
 /// Explicit cooperative local transitions over one cyclic-story attempt ledger file. Only caller-supplied facts
 /// are recorded; it never calls enter, marks an attempt in flight by itself, observes rewards, consumes stock,
@@ -150,14 +152,40 @@ public sealed class CyclicStoryAttemptCoordinator
         var read = ReadState();
         if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
         var current = read.Ledger;
-        if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
-        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
-        if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
-        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-inflight", null, current);
-        var gate = InFlightContinuationGate(current, entry, policy, model, periodKey);
-        if (!gate.Eligible) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, gate.Reason, null, current);
+        var review = EvaluateInFlightContinuation(current, attemptId, policy, model, periodKey);
+        if (!review.Eligible) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, review.Reason, null, current);
+        var entry = current.Entries.Single(e => e.AttemptId == attemptId);
         return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-ready",
             new CyclicStoryRewardClaimArgument(entry.Key.BatchId, entry.Key.OrderIdx), current);
+    }
+
+    /// <summary>
+    /// Read-only cooperative-lease review of whether an actual local InFlight entry still passes the fresh
+    /// caller-supplied continuation gate. It does not return arguments, write, sign, send, settle or authorize.
+    /// </summary>
+    public CyclicStoryInFlightContinuationReview ReviewInFlightContinuation(
+        long attemptId,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(false, leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(false, read.Error!, null);
+        return EvaluateInFlightContinuation(read.Ledger, attemptId, policy, model, periodKey);
+    }
+
+    private static CyclicStoryInFlightContinuationReview EvaluateInFlightContinuation(
+        CyclicStoryAttemptLedger current, long attemptId, CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model, string? periodKey)
+    {
+        if (attemptId <= 0) return new(false, "cyclic-story-attempt-id-invalid", current);
+        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
+        if (entry is null) return new(false, "cyclic-story-attempt-not-found", current);
+        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(false, "cyclic-story-attempt-not-inflight", current);
+        var gate = InFlightContinuationGate(current, entry, policy, model, periodKey);
+        return new(gate.Eligible, gate.Reason, current);
     }
 
     private static (bool Eligible, string Reason) InFlightContinuationGate(

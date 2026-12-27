@@ -116,4 +116,23 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Continuation_review_reports_fresh_inflight_eligibility_read_only_and_matches_pending_busy_and_stale_cases()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); var raw = File.ReadAllText(path);
+            var pending = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(pending.Eligible); Assert.Equal("cyclic-story-attempt-not-inflight", pending.Reason); Assert.Equal(coordinator.Inspect().Ledger, pending.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var inflight = coordinator.Inspect().Ledger; raw = File.ReadAllText(path);
+            var fresh = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.True(fresh.Eligible); Assert.Equal("cyclic-story-attempt-inflight-fresh", fresh.Reason); Assert.Equal(inflight, fresh.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            var disabled = coordinator.ReviewInFlightContinuation(7, new CyclicStoryOrderPolicy(false, false), Green(), Period); Assert.False(disabled.Eligible); Assert.Equal(inflight, disabled.Ledger);
+            var stale = coordinator.ReviewInFlightContinuation(7, On, Green(), "other period"); Assert.False(stale.Eligible); Assert.Equal("cyclic-story-attempt-key-not-current", stale.Reason); Assert.Equal(inflight, stale.Ledger);
+            var missing = coordinator.ReviewInFlightContinuation(99, On, Green(), Period); Assert.False(missing.Eligible); Assert.Equal("cyclic-story-attempt-not-found", missing.Reason); Assert.Equal(inflight, missing.Ledger);
+            held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(busy.Eligible); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Ledger); held.Dispose(); held = null;
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+        }
+        finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

@@ -330,3 +330,8 @@
 
 - 奖励参数新增4参数新鲜资格重载`PrepareRewardClaimArgument(attemptId,policy,model,periodKey)`：只读协作租约内仅实际InFlight，复用当前候选/准入（投影移出本条）与原Batch/Period精确匹配才Ready返回文档BatchId/OrderIdx和实际账本；默认关、非候选、错key、非InFlight均Rejected附实际账本/null参数，锁忙或坏账Unavailable/null。仍零写不签名不发送不结算，原单参数惰性视图不变。
 - 新1项Game真实目录测试覆盖Ready零写、Pending/禁用/剔除/错Period/Batch/id/锁忙拒绝且bytes不变；最终完整Rules669+Game262=931零警告错误。仍本地调用方模型视图，非权威/库存/授权或到账。
+
+## 当前实现进度（round217）
+
+- 故事新增只读`ReviewInFlightContinuation(attemptId,policy,model,periodKey)`返回`CyclicStoryInFlightContinuationReview(Eligible,Reason,Ledger)`：协作账本锁内仅实际本地InFlight且候选、移除本条后的准入、原Batch与不透明Period精确匹配才Eligible，始终不写文件；不合格附实际账本，忙或坏账Ledger null。四参数奖励参数视图复用同判定，原行为/原因不变。
+- 1项新Game真实目录测试覆盖Pending、InFlight合格、默认关闭、错周期、不存在id、租约忙及bytes不变；最终完整Rules669+Game263=932，零警告错误。仍只读本地资格，不是签名发送/库存权威/授权或到账。
