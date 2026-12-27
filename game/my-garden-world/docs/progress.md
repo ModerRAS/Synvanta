@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round97）开始实现顾客订单纯规则域 `MyGardenWorld.Rules.CustomerOrders`：`CustomerOrderRewardRules.Evaluate(orderQuantity, pricePairs?)` 只依据已解码cPrice对，唯一itemId1002且basePrice正才按checked base×正orderQuantity返回known；缺失/未知/重复/非正/溢出均unknown且RewardAmount=0。3新Rules测试，本轮Rules完整464+Game完整109实际通过=573。仅纯货币奖励算术，不读配置/同步、不判订单接受/可交付/奖励到账/发送。
+> 2026-12-27（round98）顾客订单纯规则增 `CustomerOrderReleasePolicyRules`：默认策略AutoFlowEnabled=false但保留历史ReleaseMask=7，所有档都保持待处理；显式开启后仅已知档1/2/3且对应掩码位放行进入后续库存检查，空掩码/未放行档只not-released；坏掩码、未知档、null策略全fail-closed；ParseMask仅接受整数0..7。无自动提交或拒绝动作。3新Rules测试，本轮Rules完整467+Game完整109实际通过=576。未接配置/订单状态/库存/经验/持久意图/Host/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -763,6 +763,14 @@
 - 算法：orderQuantity<=0 unknown quantity-invalid；pricePairs null unknown price-pairs-unknown；遍历遇null pair invalid；仅看itemId1002，多过一个重复duplicate，无则missing，非正base invalid；仅有效唯一正价对执行checked(basePrice×orderQuantity)，成功Known=true reason customer-order-reward-known并返回乘积；溢出unknown amount-overflow RewardAmount=0。其它itemId对被忽略，不默认替代1002。
 - 新增3项Rules测试：其它项忽略/7×25=175/最小与近long.Max边界；零负数量/null/空/缺币种/重复/零负base/溢出；所有unknown RewardAmount=0且不抛异常。本轮Rules完整464项通过（461+3），重建并实际运行Game109项通过，共573项本轮实际通过。
 - 限制：仅对已解码的顾客订单货币奖励做纯算术；未实现cPrice真实配置发现/字段校验、订单池/货物需求/星级/时间窗口/接受或交付资格、库存/奖励上限/经验保护/奖励到账或回执、耐久意图/请求/发送、Game/Host/实机。没有将其接入任何动作或宣称可自动完成订单；Known只表示算术可确定，不是订单可做或奖励承诺。
+
+## 本轮新增（goal round 98）
+
+- 新增 `CustomerOrderReleasePolicy`/`CustomerOrderReleasePolicyRules`：`CustomerOrderRewardMask` Flags None0/Tier1=1/Tier2=2/Tier3=4/All7；Policy(AutoFlowEnabled=false, ReleaseMask=All)及Decision(MayProceedToInventoryChecks,Reason)。不包含拒绝或提交动作字段/实现，默认自动流程关闭是必须来源；7仅旧放行掩码白名单不表示新程序自动启用。
+- `Evaluate(policy?, rewardTier?)` 先拒绝null策略、未知位/负数掩码；AutoFlowEnabled=false最早返回auto-flow-disabled（无论tier/掩码）。显式开时仅tier精确1/2/3映射位；null/0/4/负/其它为reward-tier-unknown且保持待处理；该位未置返回not-released（包括Mask0），不转自动拒绝或提交。允许位才 true/released-for-inventory-checks，仅表示可进下一步库存等检查，不是提交/拒绝授权。rewardTier由调用方给配置档，不把RewardAmount或金额直接当档。
+- `ParseMask(raw long)` 只接受0..7（各自保留bits，0/1/2...7），负/8+/极值invalid返回None/error，无宽松字符串/默认7回退。
+- 新增3项Rules测试：默认flow关即便All对已知/未知档也disabled、null policy/未知Enum Bits invalid；显式Mask3只tier1/2可进下一步tier3 not-released，Mask0全known not-released，坏tier unknown且false，Tier3 singular可进但仍仅内部检查；Parse所有0..7及多坏值。本轮Rules完整467项通过（464+3），重建并实际跑Game109项通过，共576项本轮实际通过。
+- 限制：仅放行位筛选，不读取真实设置/配置/订单；无cPrice/奖励到账整合、订单接受/交付、自动拒单（未建模且默认不具备）、库存/配方/激活/金币双倍/经验守卫、请求生成/发送、耐久账本/回执/重试/冷却、Game/Host/实机。MayProceed字段绝不等于可对真实游戏执行任何操作。
 
 ## 已知边界
 
