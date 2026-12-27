@@ -131,3 +131,7 @@
 ### round150 增补
 
 - Game `MainTaskRewardAttemptFileStore`显式路径Read三态保留具体codec/IO错误不覆坏；Write严格Codec验证后CreateNew临时文件WriteThrough/无BOM/Flush(true)+Move，可选合作.lock租约互斥（Read/Write不自动取锁/不强制）。ImmutableArray账本State补结构Equals/GetHashCode，修复同内容重读不等。2新Game真实临时FS测试；本轮重建完整实跑Rules564+Game157=721，0警告错误。无协调器/回读核对/掉电保证/真实同步领奖证据/Host发送，非授权。
+
+### round151 增补
+
+- Game `MainTaskRewardAttemptCoordinator`四操作Reserve/MarkInFlight/Settle/Roll在可选合作.lock内Read→AttemptRules→必要Write→回读结构相等才Applied；Missing Empty/Invalid不覆、忙Unavailable、纯拒原态不写、空Roll幂等不建文件，IO/回读失败不宣称成功不重试。3新Game真实临时FS测试；本轮Game完整160实跑通过，Rules564未改未重跑（上轮通过）总724，0警告错误。仅本地显式账本协调，无真实轮账号/证据分类/冷却资格联动/Host领奖发送，非授权。

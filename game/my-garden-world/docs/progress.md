@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round150）主任务逐TaskID账本持久化 `MainTaskRewardAttemptFileStore`：显式路径Read Missing/Valid/Invalid（具体codec/读错误不覆坏），Write严格验证后建目录、唯一tmp CreateNew/WriteThrough/无BOM/Flush(true)后Move，finally清tmp；可选OS独占.lock合作租约互斥/释放，Read/Write不自动取锁。另修正`MainTaskRewardAttemptLedgerState`结构值相等/哈希使ImmutableArray序列内容语义一致（非法default安全）。2新Game真实临时FS测试；本轮重建Rules564+Game157实跑=721，零警告错误；仍无协调器/真实证据/发送。
+> 2026-12-28（round151）主任务逐TaskID账本协调 `MainTaskRewardAttemptCoordinator`：Reserve/MarkInFlight/Settle/RollToNextRound各自在可选OS独占.lock内Read→校验→纯转移→必要时Write→回读结构Equal才Applied；Missing Empty、Invalid不覆，忙/坏Unavailable，纯拒Rejected原态不改；无变化（空Roll）不建文件，IO失败/回读不符不宣称成功且不重试。3新Game真实临时目录测试；本轮Game完整160实跑（Rules564未改未重跑）总724，零警告错误；仅本地账本协调，非真实证据/领奖授权/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1197,6 +1197,15 @@
 
 - 新增 `Game/PalaceOrders/MainTaskRewardAttemptFileStore.cs`：`MainTaskAttemptLedgerFileStatus Missing/Valid/Invalid`、`MainTaskAttemptLedgerFileRead(Status,State?,Error?)`、显式构造路径、`TryAcquireExclusiveLease(out error)`与`MainTaskAttemptLedgerFileLease : IDisposable`。只显式保存有序逐TaskID账本，不尝试领奖、不推进相位/不验证账本来源。
 - 构造拒空白FullPath；实例lock。Read Missing null/无错；Valid严格Codec账本；Invalid具体codec/IO错误不覆写不当作Empty；IO/Unauthorized→Invalid/null/main-task-attempt-file-read-failed。Write先ArgumentNull/Codec.Serialize校验（非法default/乱序/重复/多未决/零ID等在创建目录前抛）再建父目录，写同目录唯一tmp CreateNew/WriteThrough/UTF8无BOM/Flush(true)后Move覆盖，finally清tmp。无目录fsync/掉电恢复实测/自动回读/幂等写优化。
+
+## 本轮新增（goal round 151）
+
+- 新增 `Game/PalaceOrders/MainTaskRewardAttemptCoordinator.cs`：`MainTaskAttemptCoordinatorStatus Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`、`MainTaskAttemptCoordinatorResult(Status,Reason,State?)`；构造需具体FileStore(null→ArgumentNullException)。公开Reserve(long taskId)/MarkInFlight()/Settle(MainTaskRewardRoundOutcome outcome)/RollToNextRound()，仅调用纯账本规则，不领奖/不发送。
+- 每操作通过TryAcquireExclusiveLease；忙/unavailable→Unavailable具体锁原因/null state。租约内Read Invalid→Unavailable codec错误/null不覆；Missing→Empty；Valid需AttemptRules.IsValid。纯转移拒绝→Rejected纯原因、原加载/Empty state，不写文件；接受且next.State Equals current（值相等已修复）→Applied原因/原state不写不创建文件（Missing Empty的空Roll幂等）。有变化Write→Read并须Valid且Equals next.State才Applied返回next。
+- IO/Unauthorized→PersistenceFailed `main-task-attempt-persist-failed`/null；回读Invalid或不等→PersistenceUnverified `main-task-attempt-persist-unverified`/null，不重试不宣称成功。退出租约。无目录fsync/掉电恢复保证/真实故障注入。Reserve非法task/坏outcome等非变更操作仍先取合作租约（可能建目录）但无ledger/.lock残留。
+- 新增3项Game真实临时目录测试：跨新实例Reserve30→同30 already-recorded、其他5 pending-blocks、Roll unresolved→MarkInFlight→Confirmed→仍拒同30→Reserve5→Mark→业务拒保留[5,30]→已拒5拒绝→显式Roll清空Empty读回、文件改短、无.tmp/.lock；Unknown一次保留501全阻Reserve同/别/Mark/Settle/Roll且文件字节不变；非法ID0拒/Mark非pending/Settle非inflight不写、空Roll Applied不创建、坏version Unavailable原字节、外持有lease busy无文件、释放后Reserve可写、null store构造抛。
+- 本轮构建并实际完整跑Game160通过（新3+原157）；Rules564未改动未重跑（上轮实跑），当前集合724，0警告0错误。
+- 限制：仅单文件主任务尝试账本协调，无实际账号/轮来源与重置审计、多账号隔离或真实并发/故障注入；roll/确认/业务拒绝均为调用方显式声明，不证服务端事实。无逐动作失败冷却联动、奖励到账/经验收益证据分类、真实主线配置/同步/已领图/round预算替代或统一编排，无GameHost策略/gs.taskMain.recv或宫殿订单enter/refresh/finish/预留/发送。Applied/Reserve非真实领奖授权。
 - 可选OS独占兄弟.lock（OpenOrCreate/FileShare.None/DeleteOnClose）仅规范合作调用者；忙→main-task-attempt-file-lock-busy、权限→unavailable、Dispose释放；无等待/stale takeover，Read/Write不自动取锁。完整Content字节不是身份认证；未做coordinator。
 - 同步修复Round148类型缺陷：ImmutableArray默认record相等比较底层数组引用，写→重读同内容却值不等。`MainTaskRewardAttemptLedgerState`现重写Equals(MainTaskRewardAttemptLedgerState?)按Entries顺序/entry值结构比较（default与default相等、default与非default不等），GetHashCode按HashCode聚合非default entries与Equals一致。保留原IsValid/default行为；使store roundtrip比较与未来缓存/协调器结构值语义可靠。
 - 新增2项Game真实临时目录测试：Missing；30确认/5业务拒绝后按5,30排序写读值相等；Reserve7插入[5,7,30]Pending读回，确认30及已存在防重仍；MarkInFlight/Unknown留相位持久，相同内容值相等；满10（已有5,30再加未占用1,2,3,4,6,7,8,9）读回10条，再写Empty读回空；无tmp/.lock。空白路径/null→ArgNull/default或乱序或多未决或零ID写抛且不建目录，坏语法读Invalid json-invalid不覆；持有租约同/新实例busy、合作Write仍可替换且读出、释放可取无残留。修正xUnit集合断言、满额fixture勿重复已存在ID。
