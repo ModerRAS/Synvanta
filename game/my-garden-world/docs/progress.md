@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round101）新开花园土地规则域 `MyGardenWorld.Rules.GardenLand`：`GardenLandStateRules.Summarize(rows?, nowUnixMs)` 仅对调用方已解码的 landId/state/nextTimeUnixMs 数值行做L-01/L-02分类，state3或state2且时间<=now成熟；null/0 state空；其余及state2未知/未来时间生长中；按landId数值升序输出互换冻结集合。无效行/重复ID/未知集合/非正时钟整报告失败无部分结果。3新Rules测试，本轮Rules完整475+Game完整109实际通过=584。仅分类，不读同步/解析时间文本/收获浇水播种/经验/发请求。
+> 2026-12-27（round102）土地纯规则增 `GardenLandSelectionRules`：`SelectHarvest(summary?, maxHarvestCount)` 仅有效已评估汇总且调用方显式上限1..16时按原成熟列表存前缀候选，0/负/>16/缺汇总拒绝，无成熟仍accepted空列表原因no-mature；`SelectWater(summary?)` 仅原始行State精确1且非空非熟作浇水目标（排除state2未知/未来、熟、空、坏汇总）。2新Rules测试；本轮Rules完整477+Game完整109实际通过=586。仅内部目标选择，无真实土地接口/经验守卫/水滴库存/重试/账本/Host/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -795,6 +795,15 @@
 - 新增3项Rules测试：多行乱序输入排序及成熟/空/生长分类（state2恰等于now成熟、晚1ms不成熟、null time生长、null/0 state空、state3成熟、未知正state生长）；null rows/零负时钟/非正ID/负state/负时间/重复ID/null行 invalid且无部分输出、空rows有效空；state2到期前不熟、恰到期熟、long.Max未来不熟。常量 GrowingState1/TimedState2/MatureState3。
 - 本轮完整Rules475项通过（472+3），重建并实际运行Game109项通过，共584项本轮实际通过。
 - 限制：仅是已解码数值行的纯状态分类；未读真实同步/`$usrLandTot.usrLand.landMap`、未解析ISO nextTime文本/时区、未验证字段freshness/服务器时钟，调用方负责把缺失与坏值明确映射。无权威推荐列表、收获上限/经验守卫/浇水/播种/补空/冷却/重试/账本/意图/回执/策略/Host/发送器或实机；分类不是土地动作授权。
+
+## 本轮新增（goal round 102）
+
+- 新增 `GardenLandSelectionRules`（Rules/GardenLand）及 `GardenLandTargetSelection(Accepted,Reason,LandIds)`。`MaxSupportedHarvestCount=16` 仅本轮初值/纯上限，不是实机定稿或生产开关。
+- `SelectHarvest(summary?, maxHarvestCount)`：仅当summary非null、Evaluated=true、Error=null、MatureLandIds非null继续；否则Accepted=false summary-unavailable空IDs。上限仅接受1..16，0/负/>16/int.Max等返回harvest-limit-invalid空，不钳制或借用默认全收。接受时取报告中成熟ID原稳定顺序的前min(上限,成熟数)，不足上限不会补生长地；无成熟返回Accepted=true/no-mature空列表，只有候选IDs不构造请求。
+- `SelectWater(summary?)`：有效汇总后仅原始Rows中State精确1、Mature=false、Empty=false的LandId；排除成熟、空、state2未来/未知时间、其它状态；坏/缺汇总summary-unavailable。无水滴余额、预留、库存、批量/单块降级或结果处理。
+- 新增2项Rules测试：乱序汇总成熟[2,5]及state1 [1,4]，上限1/2/16边界前缀，0/-1/17/intMax拒绝空；无成熟accepted空；水只选精确state1 [1,4]排除未来时点/缺失时间/成熟/空/未知正state，空报告无目标，null/未评估/坏报告两方法拒。
+- 本轮完整Rules477项通过（475+2），重建并实际跑Game109项通过，共586项本轮实际通过。
+- 限制：只对调用方已有有效内存汇总的纯子集筛选，不验证汇总由本轮Summarize生成、不读真实权威同步/经验可用性/水滴余额/库存，不检查收获或浇水的经验动作守卫与回读。无收获/浇水命令、请求预算执行、每块失败跳过/重试、持久意图/结果确认、策略/Host/发送或实机；Accepted/LandIds仅内部候选，不是动作或服务器接受授权。
 
 ## 已知边界
 

@@ -44,4 +44,32 @@ public sealed class GardenLandStateRulesTests
         var dueNowWithTimezoneIndependentMilliseconds = GardenLandStateRules.Summarize([new(9, 2, long.MaxValue)], Now); Assert.Empty(dueNowWithTimezoneIndependentMilliseconds.MatureLandIds);
         Assert.Equal(1, GardenLandStateRules.GrowingState); Assert.Equal(2, GardenLandStateRules.TimedState); Assert.Equal(3, GardenLandStateRules.MatureState);
     }
+
+    [Fact]
+    public void Harvest_selection_takes_only_ordered_mature_ids_up_to_positive_caller_limit_and_rejects_bad_limits()
+    {
+        var report = GardenLandStateRules.Summarize([new(5, 3), new(2, 3), new(4, 1), new(1, 1), new(3, 2, Now + 1000), new(6, 0)], Now);
+        Assert.True(report.Evaluated);
+        var one = GardenLandSelectionRules.SelectHarvest(report, 1); Assert.True(one.Accepted); Assert.Equal("garden-land-harvest-candidates", one.Reason); Assert.Equal([2L], one.LandIds);
+        var all = GardenLandSelectionRules.SelectHarvest(report, 2); Assert.Equal([2L, 5L], all.LandIds);
+        var sixteen = GardenLandSelectionRules.SelectHarvest(report, 16); Assert.Equal([2L, 5L], sixteen.LandIds);
+        foreach (var bad in new[] { -1, 0, 17, int.MaxValue })
+        {
+            var rejected = GardenLandSelectionRules.SelectHarvest(report, bad); Assert.False(rejected.Accepted); Assert.Equal("garden-land-harvest-limit-invalid", rejected.Reason); Assert.Empty(rejected.LandIds);
+        }
+        var none = GardenLandStateRules.Summarize([new(1, 1)], Now); var emptySelection = GardenLandSelectionRules.SelectHarvest(none, 1); Assert.True(emptySelection.Accepted); Assert.Equal("garden-land-no-mature-land", emptySelection.Reason); Assert.Empty(emptySelection.LandIds);
+    }
+
+    [Fact]
+    public void Water_selection_includes_only_exact_state_one_and_excludes_mature_empty_timed_future_and_unknown_summaries()
+    {
+        var report = GardenLandStateRules.Summarize([new(5, 3), new(2, 3), new(4, 1), new(1, 1), new(3, 2, Now + 1000), new(6, 0), new(7, 2, null), new(8, 9)], Now);
+        var water = GardenLandSelectionRules.SelectWater(report); Assert.True(water.Accepted); Assert.Equal("garden-land-water-targets", water.Reason); Assert.Equal([1L, 4L], water.LandIds); Assert.DoesNotContain(7L, water.LandIds);
+        var empty = GardenLandSelectionRules.SelectWater(GardenLandStateRules.Summarize([], Now)); Assert.True(empty.Accepted); Assert.Equal("garden-land-no-water-target", empty.Reason); Assert.Empty(empty.LandIds);
+        foreach (var invalid in new GardenLandSummary[] { null!, GardenLandStateRules.Summarize(null, Now), new(false, "bad", [], [1], [], []) })
+        {
+            var harvest = GardenLandSelectionRules.SelectHarvest(invalid, 1); Assert.False(harvest.Accepted); Assert.Equal("garden-land-summary-unavailable", harvest.Reason);
+            var rejectedWater = GardenLandSelectionRules.SelectWater(invalid); Assert.False(rejectedWater.Accepted); Assert.Equal("garden-land-summary-unavailable", rejectedWater.Reason);
+        }
+    }
 }
