@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：材料商店完整纯快照预检组合——把严格静态配置、动态货架、金币/元宝余额、显式时区窗口、默认禁用购买贪心预检与刷新只读报价串成一个 Preflight 报告；各子报告保留原因/候选但固定不写入。**仍只是纯函数，无 enter/buy/refresh发送、回执、Game/Host或实机**。
+> 2026-12-27 本轮新增：第十个领域「花升级」开始纯规则——新模式只见严格 `guard` 才开（legacy/未知/空均关闭），默认门槛常量，及仅金币/精华保留线、每轮/每日次数、每日金币上限的部分 SpendingGate。**不检查白名单/可下种/增产/回本，无配置表/状态投影/拒绝冷却状态/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -315,6 +315,13 @@
 - 顶层 cycle-preflight-ready 仅当任一启用子项有购买候选或报价 eligible；无候选但账本已知 idle；账本未知 blocked。保留 Board/Balances/Window/Purchases/Refresh 原报告及顶层关键 reasons；固定 PreflightOnly=true/WritesSupported=false。候选只是贪心预览，不进入窗口时间竞态校验或每轮一次执行。
 - 新增 `MaterialShopCyclePlannerTests` 3 项：总开关禁用/坏配置零投影；完整快照7400金币购买两行+免费刷新报价/开放窗口；禁用购买、无效窗口以及余额4000只买首行/未启用刷新 blocked。Rules 完整 231 项通过；Game 重新构建 54 项通过，共 285 项。
 - 未实现：任何真实 enter/buy/refresh 参数构造或发送、逐动作耐久意图/预算串行/刷新后重读与结果核对、未知结果停止、异常分类/冷却、窗口到期重验、账号设置单一事实源、Game/Host/一致快照新鲜度或实机。
+
+## 本轮新增（goal round 41）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeSpendingGate.cs`，第十个玩法领域。`ParseMode` 仅精确 guard→Guard，其余 legacy/0/空/大小写变体/未知→Disabled；`FlowerUpgradeGuardSettings.Default` 记录文档常量 minGold10000/minEssence10/maxPerRun1/maxPerDay1/maxGoldPerDay10000/maxPaybackDays3/waterDropsPerDay720/sellPriceRate0.45/rejectionCooldown300000ms；`IsValid` 要求门槛非负、run/day>=1、回本天数/水滴>0、费率(0..1]、冷却>=0。
+- `FlowerUpgradeSpendingGate.Evaluate(rawMode,settings,currentGold,currentEssence,goldCost,essenceCost,upgradesThisRun,upgradesToday,goldSpentToday)` 仅部分 guard：guard 且设置合法且输入非负；先拒绝金币/精华不足，再投影扣费后检查保留金币/精华线、本轮/本日次数，最后 checked 日金币花费不超上限（溢出失败）；返回明确原因与投影值，不修改余额/账本。
+- **明确非完整花升级资格**：未读取 cultivateMap/c_flowerLevel，不检查白名单、可下种/库存、每滴增产、双口径回本；settings 的 payback/water/rate 仅常量校验不参与决策；无拒绝冷却状态机（仅默认毫秒值）、无原子预算/耐久账、无请求/动作/Game/Host。
+- 新增 `FlowerUpgradeSpendingGateTests` 4 项：模式关闭/默认值；允许与边界；保留/次数/日金币明确拒绝；非法设置/负输入/溢出失败关闭。Rules 完整 235 项通过；Game 重新构建 54 项通过，共 289 项。
 
 ## 已知边界
 

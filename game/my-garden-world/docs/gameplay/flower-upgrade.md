@@ -1,6 +1,6 @@
 # 花升级：玩法要求与限制
 
-> 状态：Draft（重写需求，未实现）。依据：旧仓库（只读）`work/flower-upgrade-state.mjs`、`work/flower-upgrade-guard.mjs`、`work/flower-upgrade-guard-ledger.mjs`、`work/flower-upgrade-line.mjs`、`work/flower-upgrade-only-gate.mjs`、`work/flower-level-config.mjs` 及 `work/flower-upgrade-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
+> 状态：部分纯规则（仅模式解析、默认门槛/设置校验与金币/精华保留线、次数/日金币部分门；无完整资格/状态投影/账本/发送/GameHost/实机）。依据：旧仓库（只读）`work/flower-upgrade-state.mjs`、`work/flower-upgrade-guard.mjs`、`work/flower-upgrade-guard-ledger.mjs`、`work/flower-upgrade-line.mjs`、`work/flower-upgrade-only-gate.mjs`、`work/flower-level-config.mjs` 及 `work/flower-upgrade-*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`。
 
 ## 1. 玩法是什么
 
@@ -78,6 +78,11 @@
 7. **回读上限**：guard 拒绝或异常路径不产生任何回读；允许路径至多 1 次权威回读。
 8. **默认关闭**：新程序未验证前开关默认关且唯一事实来源。
 9. **数值单测**：默认门槛常量与旧源码一致（10000/10/1/1/10000/3/720/0.45），5 分钟拒绝冷却常量一致。
+
+## 8.1 当前实现进度（仅部分 SpendingGate 纯规则）
+
+- round41 新增 `FlowerUpgradeSpendingGate`：只允许精确 guard 开启，legacy/未知/空关闭；默认门槛常量与设置合法性校验；Evaluate 只评估当前金币/精华、扣费后保留线、本轮/本日次数、每日金币累计及溢出，返回原因和投影，不写余额。
+- 未实现：cultivateMap/c_flowerLevel 配置/状态读取、白名单、可下种/库存、增产、回本双口径、拒绝冷却状态与候选停止、日/轮账持久化、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 
