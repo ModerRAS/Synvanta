@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round160）特殊订单视频失败冷却纯投影：仅按旧键shareId:boxId（有box）否则shareId:kind: Satin7/Decorate8，显式失败记录至now+300000ms，仅until>now阻断同键；到点不阻、仅显式确认成功清指定键，其它share/槽位独立；缺状态/坏时间/损坏账本保守阻断。仅纯值非视频动作，3新Rules测试；本轮重建完整实跑Rules591+Game160=751。
+> 2026-12-28（round161）特殊订单视频失败冷却严格v1 JSON编解码：仅version+entries，每项shareId/scope1或2/scopeId/untilUnixMs，空数组、确定性排序、long边界往返；重复/缺失/未知/错类型/越界/版本拒绝，非法键/until<300000/重复规范键状态无效。纯数据结构非失败证明；3新Rules测试；本轮分别完整实跑Rules594+Game160=754，零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1352,3 +1352,13 @@
 - 新增3项Rules Facts：canonical键、同box跨kind同键与不同share/kind隔离、非法kind/share/box；1000失败至301000，1000/300999仍阻、301000/301001放行，其他键不受阻，box独立，刷新失败覆盖，不可变；null/未知key/负now/坏键坏until ledger保守；record非法/overflow邻界/最大值直到边界、清一个键保留其余、坏状态不清。
 - 本轮重建后实际完整跑Rules591（588+3）与Game160，总计751，0警告0错误。
 - 限制：只纯内存不可变投影，无FileStore/版本编解码/迁移/掉电恢复/时钟来源/原子写；未组合进任何视频流程，且本项目无合规广告/分享凭证，仍不实现视频奖励、`gs.usr.share`或SDK，不把该冷却线索当作视频可执行授权；对非视频交花无影响，无Host/发送/到账。
+
+## 本轮新增（goal round 161）
+
+- 新 `Rules/SpecialOrders/SpecialOrderVideoFailureCooldownCodec.cs`：pure projection不可变字典`ImmutableDictionary<SpecialOrderVideoCooldownKey,long>`的严格v1 JSON编解码；失败/成功事实证明、持久化、时钟、清理、视频动作均不涉及。
+- Serialize只接受非null且每项key合法、until>=300000的账本；null/坏键/坏until抛ArgumentException。输出确定性`{"version":1,"entries":[...]}`，entry精确`shareId,scope,scopeId,untilUnixMs`四数值；按shareId/scope枚举数值/scopeId升序，空字典输出`{"version":1,"entries":[]}`，long.Max、负? 不允许负；枚举范围/小数文本拒绝。
+- TryDeserialize：null/空白→json-empty；语法错误（含尾随文本）／JsonException→json-invalid；根必须object且精确version+entries，每个entry必须object精确四数值字段且全为Number并用TryGetInt64/Int32（非数字或小数/字符串不抛而是schema-invalid）；缺/重/未知/错字段类型/entries非数组→schema-invalid；version非1（0/2/-1）→version-unsupported（超出int→schema-invalid）。
+- 结构通过后验证所有键canonical合法（正share、scope Kind1仅id7/8、scope Box2仅id>0）及until>=300000，重复规范键拒绝（包括同share/box跨kind规范重合）；任一失败state-invalid绝不返回部分账本。仅编码结构，不证明真实冷却/未过期/失败来源；不自动理过期项（由纯Evaluate明确），不执行清除。
+- 新增3项Rules Facts：空/精确JSON、5项混合scope与long.Max往返及排序、原账本结构保留；null/空白/坏JSON归empty/invalid，root/缺重未知/错类型/小数/嵌套额外字段/重复内部字段分类；版本0/2/-1/越int、until0/299999/负、坏share0/scope0或99/kindid9/scopeId0、重复canonical、超出long数值、非法Serialize输入均拒。
+- 本轮分别重建并实际完整跑Rules594（591+3）与Game160，总计754，0警告0错误。一次复合build-test工具进程卡住已取消，分开build/test完整实跑成功。
+- 限制：仅编解码，无FileStore/路径语义/锁/原子替换/回读/掉电迁移/版本升级，无真实失败或确认成功来源、自动清理过期项、时钟/账号范围或实际冷却接线；更无视频奖励/广告/分享/SDK/凭证/发送，不是授权。
