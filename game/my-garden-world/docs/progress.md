@@ -866,7 +866,7 @@
 ## 本轮新增（goal round 110）
 
 - 新增 `VipTiming/VipDailyGiftEligibilityRules.cs`：`VipGiftClaimHistory Unknown0/NeverClaimed1/ClaimedOnDate2`、`VipDailyGiftPolicy(bool Enabled=false)`、`VipDailyGiftEvidence(DateOnly LocalToday,VipFactState AuthoritativeVipActive,VipGiftClaimHistory ClaimHistory,DateOnly? ReceivedLocalDate,bool PendingOrCooldownBlocks)`、`VipDailyGiftEligibility(Eligible,Reason)`。纯判定不读系统时间/时区/同步，DayOnly由调用方按明确本地日给，不验证来源。
-- Evaluate先policy null或未开→vip-gift-disabled（最早无论证据）；evidence null→missing；AuthoritativeVipActive必须精确Yes，否则No→not-active/Unknown或非法枚举→active-state-unknown；历史Unknown拒；ClaimedOnDate要求日期有值/不晚于LocalToday/不等于今日，null→receive-date-unknown、未来→invalid、今日→already-claimed-today，早于今日任意日可候选；NeverClaimed必须ReceivedLocalDate null，否则invalid；其它枚举invalid；最后PendingOrCooldownBlocks true→pending-or-cooldown，全过Eligible true further-checks-candidate。 
+- Evaluate先policy null或未开→vip-gift-disabled（最早无论证据）；evidence null→missing；AuthoritativeVipActive必须精确Yes，否则No→not-active/Unknown或非法枚举→active-state-unknown；历史Unknown拒；ClaimedOnDate要求日期有值/不晚于LocalToday/不等于今日，null→receive-date-unknown、未来→invalid、今日→already-claimed-today，早于今日任意日可候选；NeverClaimed必须ReceivedLocalDate null，否则invalid；其它枚举invalid；最后PendingOrCooldownBlocks true→pending-or-cooldown，全过Eligible true further-checks-candidate。
 - 不使用本地保存的24小时有效期来推断服务端生效；不以回包/本地余额推断，不调用赠礼接口/留账本。
 - 新增3项Rules测试：默认策略关/ null disabled；开启后证据缺/权威No与Unknown或非法枚举拒；NeverClaimed无日期与上一日claimed均候选；今日/未来/缺日期/Unknown历史/NeverClaimed带日期/非法历史拒；pending/冷却阻即使有效，且极大DateOnly仅显式日期比较候选不读实际时钟。
 - 本轮完整Rules497项通过（494+3），重新构建并实际运行Game112项通过，共609项本轮实际通过。
