@@ -1,5 +1,7 @@
 # 每日任务：玩法要求与限制
 
+> 状态：部分实现（仅完成纯 C# 只读配置解析与只读资格扫描；未实现任务/宝箱规划、Game 适配、耐久账本、发送器或自动 enter，未实机验证，当前没有任何每日任务写能力）。
+
 > 只读研究基线：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。核心证据是 `work/daily-task-config.mjs`、`work/daily-task-state-snapshot.mjs`、`work/daily-task-state.mjs`、`work/daily-task-line.mjs`、`work/daily-task-only-gate.mjs`、`work/automation-settings-normalize.mjs`、`work/automation-settings-defaults.mjs`。旧指南、旧测试及注释中的实测陈述只作交叉线索；本次未执行旧程序。
 
 ## 1 玩法是什么
@@ -66,6 +68,8 @@
 - 【新实现】先落盘『计划动作身份、参数、前置观察版本、业务日』意图，再至多派发一次；超时/回包丢失为未知，重启只重读并归并证据。成功后刷新同步，再用权威账本确认已领不再候选；失败可按类别重试，但仅限明确未派发且允许的失败；预算耗尽、同动作未知与保护停止必须保留停止态。
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+> 实现进度（2026-12-27）：已落地 `MyGardenWorld.Rules/DailyTasks/` 的 `DailyTaskStaticConfigReader`（严格 `c_task_dly` 任务/宝箱/刷新元数据）、`DailyTaskSnapshotReader`（仅 canonical `taskTot.dly`，逐任务坏字段保留拒绝原因，共享账本畸形整轮阻断）与 `DailyTaskScanPlanner.Scan(sync, config, businessDay, timeZone)`（显式业务日/时区只读资格报告）。5 项新测试通过；与旧 JS 对 17 份历史配置的 187 个任务、51 个宝箱字段哈希一致，临时工具已删除。当前只读，`ScanOnly=true`、`RequestAttempted=false`、`WritesSupported=false`；没有 Game/Host、任务/宝箱规划或发送、分数估算、冷却、耐久账本或真实同步/实机验证。剩余写契约按第 6、9 节继续验证后再落地，绝不继承旧普通轮默认开启或自动进入。
 
 - `DailyTaskRules`：纯函数解析快照、校验配置、计算资格/分数估算/排序与拒绝原因；不依赖 JSON 驱动或网络。`DailyTaskConfig` 只读配置投影，保留原始奖励表用于核验。
 
