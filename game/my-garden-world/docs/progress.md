@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：异步请求会话 `GameWsRequestSession`，在内存回环 WebSocket 上完成发送、收包泵、并发关联、超时与断线分类；未连接真实服务器。
+> 2026-12-27 本轮新增：第二项玩法的纯规则只读部分——成就 `c_task_ach` 配置解析与只读扫描报告（缺失分类键按未知阻断）；无成就写动作、无成就适配器。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -21,12 +21,14 @@
 | 离线诊断 CLI 与资料检查器 | `src/MyGardenWorld.Cli/`、`src/MyGardenWorld.Host/Diagnostics/` | 实际 Release 构建 0 警告 0 错误；4 项命令测试通过。真实运行 `inspect-config` 对旧 `g-data.69b61.text` 退出 0，报告有 60 个每日档、4 个累计档（7/14/21/28）、补签关闭；真实运行 `inspect-schema` 对旧 `game.js` 退出 0，报 1,594 个 schema，并正确显示签到动作参数与 `G.ISign` 字段。只读离线，无网络/凭据/写入 | 不是游戏运行控制台；没有登录、同步、领取命令或凭据管理 |
 | WebSocket 文本连接封装 | `src/MyGardenWorld.Rules/Protocol/GameWebSocketConnection.cs` | 新增 4 项测试；游戏方案 143 项通过（规则 121 + 适配/宿主/CLI 22）。内存回环覆盖分片 UTF-8 重组、并发发送串行化、对端关闭返回 null、超长/二进制拒绝及非法 UTF-8 由底层 WebSocket 拒绝 | 仅连接封装，不含异步收包泵/请求任务表/重连/登录；`ClientWebSocket.ConnectAsync` 连接真实地址未执行；无网络实机验证 |
 | 异步请求会话与收包泵 | `src/MyGardenWorld.Rules/Protocol/GameWsRequestSession.cs` | 新增 7 项回环测试；游戏方案 150 项通过（规则 128 + 适配/宿主/CLI 22），规则测试重复运行通过。覆盖签名帧发送与回包解析、并发乱序回包、1 秒超时与迟到回包计数、下一次请求新 key、对端关闭、坏分块计数、发送前取消不占 key、停止时未决请求返回 Disconnected 且不重发 | 只对内存回环 WebSocket 验证；`ClientWebSocket` 真实连接、TLS/DNS、登录握手、同步状态接入与真实服务端错误语义未验证；会话不拥有底层连接，调用方需关闭它 |
-| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：150 项通过（规则 128 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
+| 成就只读配置与扫描（纯规则） | `src/MyGardenWorld.Rules/Achievements/AchievementScan.cs`、`docs/gameplay/achievements.md` | 新增 17 项测试；游戏方案 167 项通过（规则 145 + 适配/宿主/CLI 22）。另与旧 JS 对 17 份历史静态配置逐项一致（17/17 可得，任务/分组/值相同；临时工具已删除）。严格校验 `$classifications` 嵌套分组、ID 链连续性、值域；扫描报告只读，缺 progress/recvMap 分类键直接 unknown，排除组只进 excluded | 只做只读扫描报告；成就领取规划、白名单策略、耐久账本、游戏接口适配、引擎端口与任何实机验证未做 |
+| 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：167 项通过（规则 145 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
 1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、WebSocket 文本封装、异步请求会话、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是真实连接重连/登录握手、同步状态接入、可交互控制台/凭据管理及授权后的实机只读基线（联网与写入须另行明确批准）。
-2. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
+2. 成就：纯规则只读配置与扫描已通过；下一步是显式白名单/排除策略、单次领取规划、耐久账本与游戏适配器（默认关闭，未实机验证）。
+3. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
 
@@ -75,6 +77,13 @@
 - 新增 `GameWsRequestSession`：接收泵在后台读取 `GameWebSocketConnection` 文本，发送前登记连接内序号与等待者，接收后按 key 完成等待者；发送期间到达的入站文本先排队，待发送结束再关联，避免未发送 key 被抢答。结果分为 `Completed`、`TimedOut`、`Disconnected`、`TransportError`、`CancelledBeforeSend`；只有 `Completed` 携带响应载荷。
 - 超时、对端关闭、发送失败或停止会话均将未决请求以未知类结果交回调用方并清理等待者，不重试、不补发；发送前已取消的 token 不占用 key 也不写连接。会话不拥有底层 `GameWebSocketConnection`，结束时由调用方关闭/释放。
 - 新增 7 项内存管道回环测试，覆盖单请求签名/回包解析、并发乱序、超时后迟到回包、对端关闭、坏分块、取消不占 key、停止未决请求。游戏方案 150 项通过（规则 128 + 适配/宿主/CLI 22），规则项目重复运行 128 项通过。
+
+## 本轮新增（goal round 10）
+
+- 第二项玩法的纯规则只读部分落地：`AchievementScanConfigReader.Load` 读取解码后的 `c_task_ach`，严格解析 `$classifications`、正分类键、任务 ID 链（组*10000+i+1）、数值范围；畸形配置返回旧错误码，不做猜测。`AchievementScanPlanner.Scan` 纯函数生成只读报告，不发送请求也不含写端口。
+- 按新要求 A-08 收紧旧行为：`progress[group]` 或 `recvMap[group]` 缺失即 unknown 并阻断扫描，不隐式按 0；旧实现该处按 0，本实现不复刻。排除组 `4,10,14,15,16` 的达标候选只进 `ExcludedTaskIds`，不入 `EligibleTaskIds`。
+- 新增 17 项测试；游戏方案 167 项通过（规则 145 + 适配/宿主/CLI 22）。另用临时工具对旧仓库 17 份历史配置与旧 JS `loadAchievementScanConfig` 比对：17 份均可得且任务/分组/数值完全一致，临时工具已删除。
+- `docs/gameplay/achievements.md` 已标部分实现；成就领取规划、白名单/耐久账本、游戏适配器、引擎动作与实机验证均未做。
 
 ## 已知边界
 
