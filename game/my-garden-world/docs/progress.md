@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级名义费用可负担只读投影——连接成本投影与严格金币/精华库存，按候选标出 AffordableOnly、InsufficientGold/Elite/Both、BalanceUnknown、NotPriced；余额恰好等于费用也算 AffordableOnly，不等于保留线/守卫/写许可。缺/坏库存不猜0，非成本候选不升级；未接耐久账/冷却/发送/GameHost。
+> 2026-12-27 本轮新增：花升级名义可负担与部分SpendingGate只读组合——仅精确 guard 模式、有效设置、非负计数及名义可负担候选才调用既有保留金币/精华/轮日次数/日金币上限/可选拒绝冷却检查；通过只标 SpendingPreconditionsPassOnly，仍缺白名单/可下种/增产/回本/耐久账/在途锁，不修改计数/冷却、不发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -481,6 +481,14 @@
 - 对每个成本候选保留 FlowerId/CurrentLevel/CostStatus，并输出状态：非 UpgradableCostResolved 一律 NotPriced（沿用成本原因 CostMissing/MaxLevelReached/越界等，即使库存未知也不混作余额不足）；已定价者金币未知或该精华ID未在所选背包解析为 BalanceUnknown（细因 gold-and-elite/gold/elite-balance-unknown），不猜0。两者已知才比较名义余额与费用：金币不足、精华不足、双不足或 AffordableOnly。数值诊断仅余额/不足原因，不计算扣款后的Projected或回本。
 - 明确不是 SpendingGate：不检查模式Guard、保留下限MinGold/MinEssence、每轮/每日次数、日金币上限、冷却/持久账、白名单、可下种、增产/回本；余额/fee恰好相等可为 AffordableOnly，即使默认保留10000/10也足够，仍可能被真正守卫拒绝。未调用真实写入，只消费已有声明权威库存；不验证账号/新鲜度/来源，不把合成输入当线上数据。
 - 新增4项测试：覆盖金不足/双不足/可负担/精华不足/缺成本/满级与issues传播；精华单独不足及余额==费用边界仍仅名义；无金币/坏直接金币/无背包/指定精华缺项均BalanceUnknown且非定价候选仍NotPriced；坏成本投影/null库存/无效请求无候选。Rules完整362项、Game完整63项（仅兼容重跑）共425项通过。
+
+## 本轮新增（goal round 63）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeSpendingPrecheck.cs`：`FlowerUpgradeSpendingPrecheck.Evaluate(costs,affordability,rawMode,settings,upgradesThisRun,upgradesToday,goldSpentToday,cooldown?,nowMs)` 纯只读组合 Round60-62投影与既有 SpendingGate。固定 PreflightOnly=true/WritesSupported=false；不调用RecordBusinessRejection等任何变更。
+- 预检先验成本投影与可负担报告 Available/Evaluated，之后全局面严格只认 `rawMode=="guard"`（null/空/0/true/大小写/带空格全 `flower-upgrade-guard-disabled` 无候选）；null设置用既有Default，非法设置 `settings-invalid`，负计数/负花费 `input-invalid` 无候选。保留MapIssues。
+- 候选映射：NotPriced与BalanceUnknown/NominalAffordabilityFailed保持各自原因，不调用SpendingGate、不混作可消费；AffordableOnly才从成本投影按(FlowerId,CurrentLevel)取精确Cost并传金币/精华余额到既有 EvaluateWithCooldown（含默认金币>=10000、精华>=10保留、轮/日次数、日金币上限溢出/拒绝冷却）。若两个上游报告矛盾缺少Cost/余额则拒绝 `cost-or-balance-reconciliation-failed`，不通过。
+- SpendingGate拒绝保持原稳定原因（如 gold-reserve/essence-reserve/per-run-limit/per-day-limit/daily-gold-limit/rejection-cooldown）；允许仅 `SpendingPreconditionsPassOnly` 携ProjectedGold/ProjectedEssence/DailyGoldAfter。仍不检查白名单、可下种、库存增产、双口径回本、完整联合守卫、真实账本、耐久意图/在途锁；通过不写账/不冷却/不发送、不构成实机许可。
+- 新增3项测试：默认保留边界恰好通过仅preconditions-pass且缺费用候选仍NotPriced；金币/精华低1、轮/日计数、日金币超1/相等边界、冷却中/过期、自定义门槛放行；全部关闭模式变体/非法设置/负计数/名义不足/余额未知/缺可负担报告均不通过。Rules完整365项、Game完整63项（仅兼容重跑）共428项通过。
 
 ## 已知边界
 

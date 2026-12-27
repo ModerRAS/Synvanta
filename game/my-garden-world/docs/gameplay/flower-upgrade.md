@@ -88,7 +88,8 @@
 - round60 新增 FlowerUpgradeCostProjector：只把权威cultivateMap健康等级行与严格c_flowerLvl费用按花/级精确连接，状态明确为 UpgradableCostResolved/MaxLevelReached/LevelOutsideConfiguredMaximum/CostMissing 并保留MapIssues；地图或费用配置不可用整投影不给成本，不把未持有花补入。3测试，Rules344+Game63=407通过。UpgradableCostResolved仅表示查到成本，不是余额/库存/白名单/增产/回本/守卫通过，更非发送许可。
 - round61 新增 FlowerUpgradeInventoryReader：严格按data→usr→$usrTot用户容器，金币优先非空own gld，缺失/null才回退背包11；背包按bag→itemMap优先级选首个非空对象，选中坏包不跨源，精英按指定正ID own键非负整数，缺项/坏值未知不猜0；坏直接金币不回退。14测试，Rules358+Game63=421通过。仅合成输入、只读余额；未证明真实库存/新鲜度/账号，不与成本/保留门合取。
 - round62 新增 FlowerUpgradeAffordabilityProjector：连接成本投影与严格库存，按候选给出 AffordableOnly/InsufficientGold/Elite/Both/BalanceUnknown/NotPriced；只有非满级且精确费用行才定价，缺坏金币或指定精华未知不猜0，保留MapIssues。AffordableOnly仅是名义费用可负担（相等也算），不涉及保留线/模式/轮日额度/冷却/白名单/增产/回本，非守卫许可。4测试，Rules362+Game63=425通过。
-- 未实现：将名义可负担与实际SpendingGate及回本/白名单等完整守卫联合、解锁要求、可下种/增产、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
+- round63 新增 FlowerUpgradeSpendingPrecheck：将名义可负担与既有部分SpendingGate组合，仅精确guard模式/有效设置/非负计数且AffordableOnly才检查保留/轮日/日金/可选冷却，通过仅SpendingPreconditionsPassOnly并携投影余额，拒绝沿用原原因；不修改冷却或计数。3测试，Rules365+Game63=428通过。
+- 未实现：回本/白名单/可下种/增产等其余守卫与联合候选筛选、解锁要求、候选拒绝后切换阻断的真实状态机、日/轮账持久化、耐久意图与在途锁、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 
