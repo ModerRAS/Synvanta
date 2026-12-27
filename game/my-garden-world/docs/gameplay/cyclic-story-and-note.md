@@ -449,3 +449,8 @@
 
 - 无生产变更；扩展MaxDepth=4边界回归：两层/三层嵌套数组字段在解析深度内，由类型检查拒为batch-invalid；四层嵌套数组由解析深度拒绝invalid。首跑误期三层invalid已按实际行为修正测试，既有合法/拒绝路径保持。
 - 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仅本地惰性codec深度语义测试，不证明协议/授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round242）
+
+- 无源码/测试变更；本轮对完整游戏解决方案MyGardenWorld.slnx（Rules/Game/Host/Cli）实际no-restore/no-incremental Release构建0警告0错误，随后dotnet test --no-build全解决方案汇总946通过/0失败/0跳过、两测试程序集均通过，与最近逐项目结果一致。
+- 仅本地阶段核验；Host/Cli可构建不等于故事/便签已接真实传输/Host/RPC或实机到账。目标仍active，未完成。
