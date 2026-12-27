@@ -99,14 +99,15 @@
 9. **崩溃恢复**：发送后、记账前崩溃，重启实例只读状态，不重发 `recv`/`skip`。
 10. **默认关闭**：新程序未完成实机验证前免费水滴与水车写动作默认关闭，配置唯一事实来源。
 
-## 8.1 当前实现进度（仅水桶失败退避纯规则）
+## 8.1 当前实现进度（纯规则与独立免费水滴 Game/Host 切片）
 
 - round44 新增 `WaterwheelBucketFailureRules`：显式时区本地日+同桶累计失败，默认1/2/3档退避60s、120s、第3次耗尽；跨日或换桶重置，状态不可变、坏输入/坏状态 fail-closed，全程只内存推导。
 - round45 新增 `FreeWaterEligibilityPlanner` 默认禁用纯资格预检：显式时区/显式时段默认 [11,14)/[17,21)，canonical 账本/显式 rTime 本地日决定是否尊重 recvIdx，显式权威水量 < 阈值16 且唯一活动时段下标未领才给出一个 `gs.freeWater.recv {idx}` 建议；blocked 保留已领诊断，不读取真实配置/余额、不发送或确认到账。
 - round46 新增 `WaterDropAuthorityReader`：按 W-01 的8条服务端路径顺序自有键读取严格非负整数，首坏不回退；拒绝客户端推算或猜值；返回余额/来源/原因。
 - round47 新增 `WaterAuthorityState` 不可变信任标签：只服务端已知快照为 ServerAuthoritative；客户端基线推算为 ClientComputedFromServerBaseline 且不可授权/确认回执；水源变化后失效、非法/溢出归 Invalidated。`PlanWithAuthority` 仅接受 ServerAuthoritative 数量。
 - round48 新增 `FreeWaterReceiptVerifier` 无状态纯回执：仅 ready 基线计划 idx，后续可信服务端余额严格增加或当日有效 recvIdx 含 idx 才 Confirmed；客户端推算/同额/其他idx/旧日/坏账本不确认，ok 文本不作输入。
-- 未实现：快照新鲜度时效/来源验证、动作后自动失效接线、刷新节流/补领、奖励额度、真实参数发送/请求关联/持久到账确认、水车配置/生成/领取、skip/recv 顺序、视频桶凭证、状态持久化/重载、真实结果分类、动作/回执/Game/Host 或实机。
+- round49 新增独立 `Game/FreeWater` 与 `Host` 工厂：完整快照严格投影权威水量和原始账本；策略/前置用注入时钟、显式时区和明确启用策略重算；动作参数只有 idx、期望效应只有基线与方案；验证器只认可关联本动作完整快照的权威余额严格增加或当日 recvIdx 含 idx。4适配器+3真实引擎SQLite临时库测试通过（确认一次重启不重发/禁用零派发/Accepted无证据跨重启不重发）；仍独立宿主不能与既有切片同 DI 共用。
+- 未实现：快照新鲜度时效/来源验证、动作后自动失效接线、刷新节流/补领、c_gameCfg 实际时段/数量读取、免费奖励额度校验、真实参数发送/请求传输/线上关联、统一耐久意图与到账确认、水车配置/生成/领取、skip/recv 顺序、视频桶凭证、状态重载、真实结果分类、统一宿主或实机。
 
 ## 9. 未验证与待确认
 

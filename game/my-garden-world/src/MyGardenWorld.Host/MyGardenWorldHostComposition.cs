@@ -5,6 +5,7 @@ using MyGardenWorld.Game.Achievements;
 using MyGardenWorld.Game.BenefitBox;
 using MyGardenWorld.Game.Collection;
 using MyGardenWorld.Game.DailyTasks;
+using MyGardenWorld.Game.FreeWater;
 using MyGardenWorld.Game.Pearl;
 using MyGardenWorld.Game.SignIn;
 using MyGardenWorld.Rules.Achievements;
@@ -53,6 +54,9 @@ public sealed record PearlDailyFreeHostConfiguration(
     PearlDailyFreePolicy Policy,
     TimeZoneInfo TimeZone,
     IClock Clock);
+
+/// <summary>Free-water only: explicit disabled-by-default policy, injected timezone and clock.</summary>
+public sealed record FreeWaterHostConfiguration(FreeWaterGamePolicy Policy, TimeZoneInfo TimeZone, IClock Clock);
 
 /// <summary>Benefit box config/policy plus injected clock. Only the box draw slice is registered, not giftbags.</summary>
 public sealed record BenefitBoxHostConfiguration(
@@ -121,6 +125,13 @@ public static class MyGardenWorldHostComposition
         ArgumentNullException.ThrowIfNull(timeZone);
         ArgumentNullException.ThrowIfNull(clock);
         return new PearlDailyFreeHostConfiguration(policy ?? new PearlDailyFreePolicy(false), timeZone, clock);
+    }
+
+    public static FreeWaterHostConfiguration CreateFreeWaterConfiguration(FreeWaterGamePolicy? policy, TimeZoneInfo timeZone, IClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        ArgumentNullException.ThrowIfNull(clock);
+        return new FreeWaterHostConfiguration(policy ?? new FreeWaterGamePolicy(false), timeZone, clock);
     }
 
     public static BenefitBoxHostConfiguration CreateBenefitBoxConfiguration(
@@ -240,6 +251,40 @@ public static class MyGardenWorldHostComposition
         {
             registerWorld(builder.Services);
             builder.Services.AddMyGardenWorldPearlDailyFree(configuration);
+        });
+    }
+
+    public static IServiceCollection AddMyGardenWorldFreeWater(
+        this IServiceCollection services,
+        FreeWaterHostConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton(configuration);
+        services.AddSingleton(configuration.Policy);
+        services.AddSingleton(configuration.TimeZone);
+        services.AddSingleton(configuration.Clock);
+        services.AddSingleton<IGameStateSchema, FreeWaterGameSchema>();
+        services.AddSingleton<IObservationNormalizer, FreeWaterObservationNormalizer>();
+        services.AddSingleton<IActionCatalog, FreeWaterActionCatalog>();
+        services.AddSingleton<IPreconditionEvaluator, FreeWaterPreconditionEvaluator>();
+        services.AddSingleton<IActionVerifier, FreeWaterVerifier>();
+        services.AddSingleton<IStrategy, FreeWaterStrategy>();
+        return services;
+    }
+
+    public static IHost BuildFreeWaterHost(
+        string[] args,
+        FreeWaterHostConfiguration configuration,
+        Action<IServiceCollection> registerWorld)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(registerWorld);
+        return HostApplication.BuildWithGame(args, builder =>
+        {
+            registerWorld(builder.Services);
+            builder.Services.AddMyGardenWorldFreeWater(configuration);
         });
     }
 

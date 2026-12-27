@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：免费水滴无状态纯回执证据——仅在 ready 基线、正前值上，后续可信服务端权威余额严格增加或 after 账本当日 recvIdx 纳入计划 idx 才 Confirmed；客户端推算水准入、ok 确认文本不作输入；同日/旧日/其他idx/坏账本均不确认。**无请求关联/持久尝试/发送/GameHost/实机**。
+> 2026-12-27 本轮新增：免费水滴独立 Game/Host 切片——仅规范且一致的账本与已知权威水量可归一化完整快照；策略/前置用显式时钟时区与明确启用策略重算至多一个时段下标；验证器仅认可与动作关联的权威余额增加或当日 recvIdx 标记。独立真实引擎 SQLite 内存夹具闭环确认一次、重启不重发、默认禁用零派发、Accepted 无证据跨重启不重发；**仍是独立单玩法宿主，无真实发送/传输/线上配置/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -374,6 +374,14 @@
 - 两者任一共存分别原因 balance-increase/index/both；均无 reason evidence-not-observed。不修改 baseline 或 authority；无尝试/请求 id 关联，调用方给的 after 快照不是自动权威刷新。
 - 新增 `FreeWaterReceiptVerifierTests` 3项（余额增加/索引/两者；客户端推算与同日同额/其他idx/旧日/坏账本；无效基线/负前值/无证据）Rules 完整257项通过；Game重新构建54项通过，共311项。
 - 未实现：真实发送/回执请求关联、刷新节流、确认后的持久完成账本/防重发、同轮二次领取、失败分类、Game/Host或实机；自动将服务端快照标权威仍由调用方负责。
+
+## 本轮新增（goal round 49）
+
+- 新增 `Game/FreeWater/` 独立切片：StateSchema `mygarden.freewater` v1 保存原样权威水量 `water`、`rTime` Unix ms、`recvIdx` 非负整数数组完整快照。Normalizer 仅接受 canonical `freeWater`/`freeWaterTot.freeWater` 一致且 `rTime` 显式有效、recvIdx 非负整数的账本，以及 WaterDropAuthorityReader 的已知非负服务端余额；缺权威/冲突/坏账本拒绝。只为把账本原样投给策略而将规则 `TryLedger` 公开（仍只做结构核对）。
+- `FreeWaterGamePolicy` 默认禁用（显式 Enabled + threshold，默认16、可显式 Windows，否则规则默认 [11,14)/[17,21)）；Strategy 从观察的 count 形成当次 ServerAuthoritative 标签后 PlanWithAuthority，就绪至多一个 `mygarden.freewater.recv {idx}`；Precondition 用注入 IClock 与显式时区当前投影重算，阈值/已领/禁用/窗口/不一致全拒绝。未实现真实刷新节流、配置表/免费奖励额度。
+- 参数/期望效应严格一字段；验证器对基线 plan 必须 ready 且 idx/前值一致，仅关联本动作的 Applied 完整快照的权威水量严格增加或同日有效 recvIdx 含 idx 才 Confirmed。无关联/次日仅索引/前值矛盾/未知全部不确认；不信任 ok 文本，不验证奖励额度；基线 plan 在动作 DispatchTime（缺省 EvaluatedAt）重算。
+- `MyGardenWorld.Host` 新增独立 `FreeWaterHostConfiguration`、CreateFreeWaterConfiguration、AddMyGardenWorldFreeWater、BuildFreeWaterHost；不并入六个既有独立宿主，均不能同 DI 共用。四适配器测试 + 三真实引擎 SQLite 内存夹具测试通过：确认一次重启不重发；默认禁用零派发；Accepted 无证据在途跨重启不重发（测试世界已变化但持久动作仍阻止新派发）。
+- Rules 完整257项、Game 完整61项，共318项通过。无真实网络请求/登录/凭据/实机；无统一多玩法宿主或交互控制台。
 
 ## 已知边界
 

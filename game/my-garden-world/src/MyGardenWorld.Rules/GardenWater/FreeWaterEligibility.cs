@@ -68,7 +68,7 @@ public static class FreeWaterEligibilityPlanner
         Plan(syncValue, windows, enabled, authority is { Kind: WaterAuthorityKind.ServerAuthoritative } ? authority.Count : null,
             threshold, nowUnixMs, timeZone);
 
-    internal static bool TryLedger(JsonNode? syncValue, out JsonObject? ledger, out string? reason)
+    public static bool TryLedger(JsonNode? syncValue, out JsonObject? ledger, out string? reason)
     {
         ledger = null; reason = null;
         if (syncValue is not JsonObject root) { reason = "free-water-ledger-missing"; return false; }
