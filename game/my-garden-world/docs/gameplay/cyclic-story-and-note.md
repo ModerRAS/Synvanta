@@ -135,3 +135,8 @@
 
 - 新增 `CyclicStoryAttemptRules` 纯内存故事订单奖励尝试账本：按显式BatchId、非空周期标签和OrderIdx定位目标，Pending→InFlight→明确Confirmed/BusinessRejected/Unknown。仅显式ResolveUnknown可解Unknown；任何未决全局阻断新预留，任何已记目标终态也不重试。
 - 3新Rules测试；本轮重建完整实跑Rules616+Game187=803，零警告错误。仅内存值状态机，无codec/FileStore/协调器/恢复/回执；周期仅调用方不透明字符串，无权威防回拨绑定，未与Candidate/资源/冷却层组合，不调用enter或任何RPC，非授权。
+
+## 当前实现进度（round178）
+
+- 新增 `CyclicStoryAttemptCodec` 严格v1 JSON：精确version与entries，每条attemptId/batchId/periodKey/orderIdx/phase；PeriodKey作为不透明字符串保留大小写、空白和Unicode转义往返，结果按账本升序输出。
+- 解码逐层拒空/坏JSON/schema/不支持版本/业务坏状态（包括空白period、重复目标、乱序id、多未决）；尝试/int/order/batch的long边界往返。4新Rules测试；本轮重建完整实跑Rules620+Game187=807，零警告错误。仅纯编解码，无FileStore/锁/协调器/回执/权威周期来源或发送，候选/可编码状态不是授权。

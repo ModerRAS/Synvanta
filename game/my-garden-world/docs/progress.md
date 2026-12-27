@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round177）轮回故事纯尝试账本：键(BatchId,非空不透明PeriodKey,OrderIdx)；AttemptId正严格升序，状态Pending→InFlight→Confirmed/BusinessRejected/Unknown；ResolveUnknown仅显式确认/拒绝；任一未决全局阻，任何已记目标永不再Reserve，不自动清。值Equals/哈希按内容。3新Rules测试；本轮重建完整实跑Rules616+Game187=803零警告错误。仅内存状态无codec/Store/网络/授权。
+> 2026-12-28（round178）轮回故事尝试账本严格v1 JSON：version+entries，每条attemptId/batchId/periodKey字符串（不透明、保持大小写与空白）/orderIdx/phase；确定性输出与空/Unicode/转义/long边界往返，解析后整账本Rules校验；重复/未知/缺失/错类型/坏period/版本/溢出/坏状态均全拒。4新Rules测试；本轮重建完整实跑Rules620+Game187=807零警告错误。仅codec无FileStore/协调器/回执，周期无真实权威验证。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1528,3 +1528,12 @@
 - 新增3项Rules Facts：空合法/单Pending可预留；非法id/key batch/order/period空白/null；重复id、同目标任何阶段、未决阻断其它目标；Pending→InFlight→Confirmed序列/严格相位/非法outcome/不存在；sent BusinessRejected/Unknown终态同键不可重试而其它order/period在新一轮可再记；Unknown阻断新键至显式ResolveConfirmed或BusinessRejected；错误解账本/phase一律拒且原Unknown保留；坏state多种default/null/乱序/重复id/两未决/重复目标/坏phase/null key/白space；坏state四入口都归一Empty；重放同Reserve值相等同哈希，Key字符串副本重建/InFlight两路径值哈希一致，终态不等同。
 - 本轮重建后分别实际完整跑Rules616（613+3）与Game187（重跑），总计803，0警告0错误。
 - 限制：仅内存值状态机，无codec/FileStore/版本迁移/掉电恢复/锁/协调器/Host。无Activity实例独立认证、无服务端周期来源或反回拨；若调用方错误/本机回拨传入新PeriodKey，纯账本会当成新目标允许Reserve，所以绝不能凭此实现跨周期解封。AlreadyAttemptedThisCycle尚未由本账本派生/整合，活动额度/资源/冷却门未组合；无enter/recvOrderRwd/分享/SDK/网络/奖励到账证据。Reserved/Applied仅为本地纯状态线索，非动作授权或成功回执。
+
+## 本轮新增（goal round 178）
+
+- 新 `Rules/CyclicStory/CyclicStoryAttemptCodec.cs`：对轮回故事尝试账本提供严格v1规范JSON编解码。Serialize先Rules.IsValid，否则ArgumentException（null/default/乱序/重复/坏key等）；输出精确`{"version":1,"entries":[...]}`无空白、按账本已有升序AttemptId，每项5字段`attemptId`数值、`batchId`数值、`periodKey`由JsonSerializer.Serialize生成的JSON字符串、`orderIdx`数值、`phase`数值。PeriodKey文字原样不透明：保留大小写、前后空格、Unicode、换行/制表等经JSON转义往返；不归一化。
+- TryDeserialize：null/空白→`cyclic-story-attempt-json-empty`；JsonException（坏语法/尾随/字符串内未转义控制字符）→`cyclic-story-attempt-json-invalid`；根必须object且精确version+entries、entries必须array、每条必须object精确五字段且重复/未知/缺失/错类型（含periodKey非字符串/null、数值为字符串/小数、bool等）→`cyclic-story-attempt-schema-invalid`；version非1→`cyclic-story-attempt-version-unsupported`（非int/越int schema-invalid）。整数先ValueKind.Number并TryGetInt64/32，periodKey先String再GetString并捕获InvalidOperationException（实际上不会对String抛，防御保留）。
+- 结构解析后构建`CyclicStoryAttemptLedger`并调用IsValid：AttemptId正严格升序、BatchId>0、PeriodKey非null/非空白（仅Unicode空白也无效）、OrderIdx>=0、Phase1..5、目标唯一、未决<=1。任一坏业务值/重复ID/同目标重复/乱序/两Pending → `cyclic-story-attempt-state-invalid`、ledger null，不部分返回。JSON合法但period空白先过schema再由state-invalid拒。字符串规范化仅发生在Codec跨JSON转义，语义仍应逐字符相同。
+- 新增4项Rules Facts：空精确JSON；Confirmed id1 + Pending id5不同batch/period/order精确JSON与结构Equal/哈希Equal、long.MaxValue attempt/batch和带空格period往返、JsonDocument顶层精确；中文/emoji/换行/制表的Opaque period往返、DAY-1大小写区分、空字符串/空格/tab/NBSP状态无效，带前后空格有效且不裁剪；null/空白/坏JSON/根/重未知缺字段/数值错类型/period null或数字/越long分类；版本、坏id/batch/order/phase/顺序/重复/多未决/坏state，Serialize null/default/非法状态ArgumentException。
+- 本轮重建后分别实际完整跑Rules620（616+4）与Game187（重跑），总计807，0警告0错误。测试期间修正测试fixture：原JSON字符串中的tab需以`\t`转义，否则是合法拒绝的json-invalid而非state-invalid；未改生产codec语义。
+- 限制：纯编解码不证明账本/周期真实；无FileStore/临时写/锁/回读/恢复/迁移/协调器，无到达/确认回执；PeriodKey仍仅调用方不透明标签，本层不验证服务器周期或防本机回拨，Codec往返/合法≠可跨周期解封或授权。未与Candidate/资源/防重整合，未接Host、便签或任何RPC。
