@@ -370,3 +370,8 @@
 
 - 新增只读`ReviewDocumentedArgumentJson(attemptId,json)`：账本协作锁内先要求实际有效账本及条目InFlight，再严格解析既有JSON Codec；仅两字段精确匹配真实条目的BatchId/OrderIdx才Ready/matched返回解析Argument与原Ledger。值不符mismatch，parse错保留原稳定原因，Pending/缺失/非法id拒绝附实际账本，锁忙或坏账Unavailable/null。全程零写不签名不发送。
 - 1项Game真实目录测试覆盖重排合法JSON匹配、错order/batch、坏JSON/额外字段、Pending/不存在id/非法id、持真实租约与bytes保持；最终完整Rules669+Game269=938，零警告错误。仍本地结构/Key匹配，非服务器协议接受/授权或到账，无Host/RPC。
+
+## 当前实现进度（round225）
+
+- 新增只读5参数重载`ReviewDocumentedArgumentJson(attemptId,json,policy,model,periodKey)`：同账本协作租约下要求有效账本、实际InFlight、严格JSON解析成功且两字段精确等于真实Key，再复用InFlightContinuationGate验证当前候选/移除本条后准入/原Batch与Period；全过才Ready/matched返回解析参数及实际账本，其余分别parse/mismatch/stale原因或Unavailable/null。
+- 1项Game真实目录测试覆盖Pending not-inflight、真实InFlight匹配Ready零写、错周期/默认关/目标非候选/mismatch/坏JSON及租约忙恢复，全程bytes不变。最终完整Rules669+Game270=939，零警告错误。仍本地交叉校验，不授权/签名/发送或到账，无Host/RPC。

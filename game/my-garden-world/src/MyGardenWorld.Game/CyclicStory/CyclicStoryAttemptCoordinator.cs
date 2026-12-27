@@ -183,6 +183,33 @@ public sealed class CyclicStoryAttemptCoordinator
     }
 
     /// <summary>
+    /// Fresh-gated read-only cross-check of documented argument JSON against one actual local InFlight entry.
+    /// Requires strict parse, exact local key fields and the caller-model continuation eligibility gate. Ready is
+    /// still only a local structural check and never signs, sends, settles or proves server acceptance.
+    /// </summary>
+    public CyclicStoryRewardClaimArgumentResult ReviewDocumentedArgumentJson(
+        long attemptId, string? json, CyclicStoryOrderPolicy? policy, CyclicStoryOrderReadModel? model, string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable,
+            leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
+        var current = read.Ledger;
+        if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
+        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
+        if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
+        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-inflight", null, current);
+        if (!CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(json, out var argument, out var parseError))
+            return new(CyclicStoryRewardClaimArgumentStatus.Rejected, parseError ?? "cyclic-story-argument-json-invalid", null, current);
+        if (argument!.BatchId != entry.Key.BatchId || argument.OrderIdx != entry.Key.OrderIdx)
+            return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-reward-claim-argument-mismatch", null, current);
+        var gate = InFlightContinuationGate(current, entry, policy, model, periodKey);
+        if (!gate.Eligible) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, gate.Reason, null, current);
+        return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-matched", argument, current);
+    }
+
+    /// <summary>
     /// Read-only cooperative-lease review of whether an actual local InFlight entry still passes the fresh
     /// caller-supplied continuation gate. It does not return arguments, write, sign, send, settle or authorize.
     /// </summary>

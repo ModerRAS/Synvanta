@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round224）故事文档参数JSON与实际InFlight条目只读交叉复核：协调器新增ReviewDocumentedArgumentJson(attemptId,json)，协作账本锁内先校验实际节点InFlight再用严格Codec解析，仅当batchId/orderIdx精确等于实际条目Key.BatchId/OrderIdx返回Ready/matched及解析值原账本；错值mismatch、坏JSON/额外字段等原parse原因、Pending/not-found/id-invalid均Rejected，锁忙Unavailable，全程零写不签名不发送。1新Game真实目录Fact；完整Rules669+Game269=938零警告。仍本地结构匹配非服务器接受、授权或到账。
+> 2026-12-28（round225）故事文档参数JSON与实际InFlight条目的新鲜资格交叉复核：新增ReviewDocumentedArgumentJson(attemptId,json,policy,model,periodKey)重载，账本协作锁内只读实际有效账本→实际InFlight→严格解析→精确匹配真实Key→复用InFlightContinuationGate要求当前候选/移除本条准入/原Batch与Period，依次通过才Ready/matched返回解析参数原账本；各parse/mismatch/stale原因或忙/坏账拒绝零写，不签名不发送不授权。1新Game真实目录Fact；完整Rules669+Game270=939零警告。仍本地交叉校验，非服务器接受/库存权威或到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2001,3 +2001,11 @@
 - `CyclicStoryGuardedInFlightTests`新增1项Game真实临时目录Fact（Game268→269）：Pending时合法JSON→not-inflight原bytes不变；真实MarkInFlight后属性重排合法JSON→Ready/matched/(99,0)/实际InFlight且bytes不变；order变1或batch变100→mismatch/null Argument/附实际账本；坏JSON→invalid；额外字段→unexpected-field；不存在id99→not-found；id0→id-invalid；真实持store租约→Unavailable/lock-busy/null Argument与Ledger；结束后bytes仍不变仅attempts.json。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game269=938通过，无失败跳过。
 - 限制：仅证明传入字符串符合本地严格两字段结构并匹配实际本地InFlight条目Key，不验证字符串来源/真实性/完整服务端协议或当前活动库存额度；不提供签名发送授权或到账，可选协作锁不防直接写者。
+
+## 本轮新增（goal round 225）
+
+- `CyclicStoryAttemptCoordinator`新增只读5参数重载`ReviewDocumentedArgumentJson(long attemptId,string? json,CyclicStoryOrderPolicy? policy,CyclicStoryOrderReadModel? model,string? periodKey)`，原2参数只验证形状/实际Key的版本不变。重载在同一次可选账本独占协作租约内依次判断：租约忙/坏账Unavailable/null Argument/Ledger；id/缺失/Pending或终态→原Rejected原因/null Argument附实际Ledger；严格Codec解析失败→原parse原因；解析成功但任意字段不等于实际Key→mismatch；最后复用InFlightContinuationGate（默认关闭/候选非空含目标/移除本条后准入通过/模型BatchId与原Opaque Period精确）否则返回其原原因/null Argument/实际Ledger；全过才Ready/`cyclic-story-reward-claim-argument-matched`返回解析Argument/同实际Ledger。
+- 全程只读不写账/不签名/不入队/不发送/不结算；不验证JSON来源/签名或服务器权威。结构/Key不匹配优先于新鲜资格检查；parse错误优先于模型拒绝，按上述顺序。
+- `CyclicStoryGuardedInFlightTests`新增1项Game真实临时目录Fact（269→270）：Pending合法JSON(99,0)重载→not-inflight；真实MarkInFlight后用valid JSON/On/Green/原Period→Ready/matched/解析值/实际InFlight且bytes不变；错Period→key-not-current/null Argument/附账本；默认关policy→Rejected/nil arg/同账本；模型O1,O2剔除目标→target-not-current-candidate；order改1→mismatch；坏JSON→invalid并附账本；真实持store租约→Unavailable/lock-busy/null Argument与Ledger；全程bytes不变仅attempts.json。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game270=939通过，无失败跳过。
+- 限制：仅本地解析结果+实际Key+调用方模型资格组合校验，不证明实际服务端协议/当前在期库存/奖励额度或授权；可选协作锁不防直接写者，无Host/RPC/签名发送/回执/到账。

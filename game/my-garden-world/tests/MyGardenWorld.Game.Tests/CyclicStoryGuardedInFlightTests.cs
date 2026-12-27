@@ -223,4 +223,24 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Fresh_gated_documented_argument_json_cross_check_requires_match_inflight_and_current_candidate_without_writing()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); const string valid = "{\"batchId\":99,\"orderIdx\":0}"; Assert.Equal("cyclic-story-attempt-not-inflight", coordinator.ReviewDocumentedArgumentJson(7, valid, On, Green(), Period).Reason);
+            Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var inflight = coordinator.Inspect().Ledger; var raw = File.ReadAllText(path);
+            var ready = coordinator.ReviewDocumentedArgumentJson(7, valid, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, ready.Status); Assert.Equal("cyclic-story-reward-claim-argument-matched", ready.Reason); Assert.Equal(new CyclicStoryRewardClaimArgument(99, 0), ready.Argument); Assert.Equal(inflight, ready.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            var wrongPeriod = coordinator.ReviewDocumentedArgumentJson(7, valid, On, Green(), "other period"); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, wrongPeriod.Status); Assert.Equal("cyclic-story-attempt-key-not-current", wrongPeriod.Reason); Assert.Null(wrongPeriod.Argument); Assert.Equal(inflight, wrongPeriod.Ledger);
+            var disabled = coordinator.ReviewDocumentedArgumentJson(7, valid, new CyclicStoryOrderPolicy(false, false), Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, disabled.Status); Assert.Null(disabled.Argument); Assert.Equal(inflight, disabled.Ledger);
+            var unselected = coordinator.ReviewDocumentedArgumentJson(7, valid, On, Model(O(1), O(2)), Period); Assert.Equal("cyclic-story-attempt-target-not-current-candidate", unselected.Reason); Assert.Null(unselected.Argument); Assert.Equal(inflight, unselected.Ledger);
+            var mismatch = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":1}", On, Green(), Period); Assert.Equal("cyclic-story-reward-claim-argument-mismatch", mismatch.Reason); Assert.Null(mismatch.Argument);
+            var malformed = coordinator.ReviewDocumentedArgumentJson(7, "{broken", On, Green(), Period); Assert.Equal("cyclic-story-argument-json-invalid", malformed.Reason); Assert.Null(malformed.Argument); Assert.Equal(inflight, malformed.Ledger);
+            held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.ReviewDocumentedArgumentJson(7, valid, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Argument); Assert.Null(busy.Ledger); held.Dispose(); held = null;
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+        }
+        finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }
