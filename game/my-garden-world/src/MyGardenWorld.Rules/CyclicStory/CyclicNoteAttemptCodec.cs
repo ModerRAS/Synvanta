@@ -5,13 +5,15 @@ using System.Text.Json;
 
 namespace MyGardenWorld.Rules.CyclicStory;
 
-/// <summary>Strict v1 canonical JSON for a pure cyclic-note reward attempt ledger. Structure only, no RPC or receipt.</summary>
+/// <summary>Strict canonical JSON for a pure cyclic-note reward attempt ledger. V1 excludes Abandoned; V2 is required
+/// for ledgers containing the explicit Abandoned terminal. Structure only, no RPC or receipt.</summary>
 public static class CyclicNoteAttemptCodec
 {
     public static string Serialize(CyclicNoteAttemptLedger? ledger)
     {
         if (!CyclicNoteAttemptRules.IsValid(ledger)) throw new ArgumentException("Invalid cyclic-note attempt ledger.", nameof(ledger));
-        var sb = new StringBuilder("{\"version\":1,\"entries\":[");
+        var version = ledger!.Entries.Any(e => e.Phase == CyclicNoteAttemptPhase.Abandoned) ? 2 : 1;
+        var sb = new StringBuilder("{\"version\":").Append(version.ToString(CultureInfo.InvariantCulture)).Append(",\"entries\":[");
         var first = true;
         foreach (var entry in ledger!.Entries)
         {
@@ -46,7 +48,7 @@ public static class CyclicNoteAttemptCodec
                 }
             }
             if (count != 2) { error = "cyclic-note-attempt-schema-invalid"; return false; }
-            if (version != 1) { error = "cyclic-note-attempt-version-unsupported"; return false; }
+            if (version is not (1 or 2)) { error = "cyclic-note-attempt-version-unsupported"; return false; }
             var builder = ImmutableArray.CreateBuilder<CyclicNoteAttemptEntry>();
             foreach (var item in items)
             {
@@ -55,6 +57,7 @@ public static class CyclicNoteAttemptCodec
             }
             var candidate = new CyclicNoteAttemptLedger(builder.ToImmutable());
             if (!CyclicNoteAttemptRules.IsValid(candidate)) { error = "cyclic-note-attempt-state-invalid"; return false; }
+            if (version == 1 && candidate.Entries.Any(e => e.Phase == CyclicNoteAttemptPhase.Abandoned)) { error = "cyclic-note-attempt-state-invalid"; return false; }
             ledger = candidate; return true;
         }
         catch (JsonException) { error = "cyclic-note-attempt-json-invalid"; return false; }

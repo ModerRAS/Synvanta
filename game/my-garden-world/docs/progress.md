@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round198）轮回便签显式放弃Pending：新增终态Abandoned=6，只有实际Pending且调用方明确确认从未派发才可单向放弃；持久写回读Applied，永不再转、目标永久粘滞。准入仍拒其他终态碰撞，但过滤显式已放弃目标，全员已放弃则拒，从而允许同批其他候选继续门禁/准备。3新Rules+3新Game真实目录测试；最终完整Rules657+Game229=886零警告。仍仅本地显式状态，非自动清障、已派发撤回或授权。
+> 2026-12-28（round199）轮回便签账本版本化修正：取代round198的v1写phase6初稿。含Abandoned的账本统一v2（version2、phase6）；无Abandoned仍v1且原精确JSON不变。解码只接受v1/v2：v1夹带Abandoned报state-invalid；v2接受合法旧/新阶段；未知phase或版本安全拒绝。新增2项Rules版本测试，更新原编码探针；最终完整Rules659+Game229=888零警告。无自动迁移/旧二进制兼容，仍仅本地持久格式修正。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1752,7 +1752,7 @@
 
 - `Rules/CyclicStory/CyclicNoteAttemptRules.cs`扩展：`CyclicNoteAttemptPhase`新增`Abandoned=6`；IsValid阶段上限扩至Abandoned，仍要求正且严格升序尝试号、Key合法唯一、最多一个Pending/InFlight/Unknown未决。Abandoned是终态且不计未决。未加Outcome枚举成员或自动映射，原有Settle/Resolve/Outcome语义不变。
 - 新纯转移`AbandonPending(state,attemptId,neverDispatchedConfirmed)`：先IsValid→state-invalid、attemptId<=0→id-invalid、未找到→not-found、真实阶段必须Pending→not-pending；之后`neverDispatchedConfirmed=false`→`cyclic-note-attempt-abandon-dispatch-unconfirmed`拒绝原样；true→Accepted原因`cyclic-note-attempt-abandoned`，只把该条目Phase改Abandoned，id/key/顺序/其他条目不变。调用方确认只是声明，本规则无法证明外部从未发送；禁止将已可能派发的意图当未派发来放弃。
-- 持久格式：`CyclicNoteAttemptCodec`仍v1五字段紧凑JSON，新终态写`phase:6`，TryDeserialize后整账本IsValid接受并值回读。无单独版本升级/迁移；旧构建不识别6会拒为state-invalid，因此不应回滚到不识别该值的旧二进制。原Codec非法阶段探针从6改7，新增roundtrip测试。
+- 持久格式（round199修正）：round198初稿曾把新终态phase6写入v1；round199改为含Abandoned的账本使用v2，v1明确拒绝Abandoned。无自动迁移；旧构建不识别v2会报version-unsupported，因此不能以新编码回滚到旧二进制。见round199版本规则。
 - `CyclicNoteRewardAdmissionRules.Evaluate`针对真实显式Abandoned更新：此前非未决终态仅Confirmed/BusinessRejected；现在Confirmed/BusinessRejected候选仍触发原整批target-already-recorded零候选，不放松。Abandoned条目不再当作碰撞，而是从候选输出永久排除（该账本属于单账号范围且条目不存账号字段；匹配同BatchId、精确不透明PeriodKey、TaskId即可）。若选择原候选全部被排除→Eligible=false、原因`cyclic-note-admission-no-unattempted-candidate`、零候选，不让选出已放弃目标。其他Batch/Period不受该条目影响。无未决且仍有未尝试可领候选时返回原further-checks及剩余原序候选。
 - 下游自动生效且不复活：Abandoned不是Pending不能被派发门、不是InFlight/Unknown不能被证据确认、不是未知不能被EvaluateUnknown、不是InFlight不能被准备请求。它仍是同Key永久粘滞记录，阻止再Reserve。准入过滤只为可继续处理同计划中的其他目标；新Pending id更大、原Abandoned保留在真实账本排序。完成其他目标后再次规划仍不重选已放弃TaskId。
 - `CyclicNoteAttemptCoordinator`新增`AbandonPending(attemptId,neverDispatchedConfirmed)`经既有Execute：同合作租约实际读→纯转移→拒原原因+实际current不写→接受写Abandoned并Valid结构等值回读Applied。坏/结构非法/租约占用→Unavailable/null保原文件；ReadOnly或其他IO/权限写失败→PersistenceFailed persist-failed/null仍保留真实Pending，不伪报Abandoned。不会自动放弃，没有撤回已派发、清除InFlight/Unknown、重置或重新开启同Key方法。
@@ -1760,3 +1760,13 @@
 - 新`CyclicNoteAbandonmentCoordinatorTests`3项真实临时目录Game测试（Game226→229）：①真实Admit Pending id7→Abandon false拒绝原bytes/Pending不变；true→Applied abandoned，新store协调器Inspect回读phase6；重调放弃、受保护门、正向证据确认均拒not-pending/not-inflight并保原文；预检实际观测Abandoned但候选只剩33；协调器实际AdmitAndReserveFirst id8再从当前账本预留33为Pending，两条[7 Abandoned/11,8 Pending/33]，只attempts.json无lock/tmp。②真实Pending id0/id99拒保持原Pending；通过门变真实InFlight及Unknown后Abandon true均Rejected not-pending并保各自原文；再把Unknown显式解决BusinessRejected终态后Abandon仍拒且终态不变。③真实Pending持外租约→Unavailable lock-busy/null原bytes；ReadOnly Abandon true→PersistenceFailed persist-failed/null原Pending与原文不变，恢复后重试Applied abandoned；missing→Rejected not-found/Empty不建；broken schema→Unavailable schema-invalid/null坏原文不变无lock/tmp。
 - 最终Release重建完整Rules657（654+3）与Game229（226+3）全通过，共886项，零警告零错误。
 - 限制：仅对真实Pending且调用方明确承诺neverDispatchedConfirmed=true的本地显式单向终结；不会自动或按时间放弃，不适用于可能已送出的InFlight或Unknown，更不撤回外部请求。声明无法防止绕过状态机的外部乱用。Abandoned永不开新尝试同Key，仍可能阻止该服务器的首候选；只有其他未尝试候选能继续。未新增跨周期清账、历史删除、迁移/旧工程兼容、真正Host/RPC或奖励动作；仍不证明任务实际未完成/未领或已领，不是授权。
+
+## 本轮新增（goal round 199）
+
+- 修正round198 schema：`Rules/CyclicStory/CyclicNoteAttemptCodec.cs`不再把Abandoned写入v1。Serialize先检查合法ledger，仅当Entries任一条Phase=Abandoned时version=2，否则继续version=1；原五字段、顺序、紧凑JSON、数字与period转义完全不变。因此空、Pending、InFlight、Confirmed、BusinessRejected、Unknown既有账本输出仍原v1字节；含Abandoned输出`{"version":2,..."phase":6...}`。
+- TryDeserialize版本门：精确整数version仅接受1或2，其余（0、-1、3、2147483648等）保持`cyclic-note-attempt-version-unsupported`且ledger null；两版本均先严格解析原字段与值类型并整账本IsValid。随后显式规定v1含Abandoned→`cyclic-note-attempt-state-invalid`/null，不把旧v1当可带phase6；v2允许旧合法阶段与Abandoned。全局IsValid仍只认1..6，v2 phase7照旧失败域校验（state-invalid），未知phase不因版本升级放宽。
+- 新解码后重序列化canonical：v1旧状态无Abandoned保持v1；v2文件若只含旧阶段读回后Serialize按内容选择v1（canonical写回旧格式，不需新语义）。FileStore读时使用codec，Abandoned真实临时目录写读在Game全套重跑保持通过。
+- 测试更新：round198的Abandonment roundtrip断言由v1改为明确StartsWith`{"version":2,`且含phase6，读回等值、序列化同v2；既有Codec非法阶段探针恢复用v1 phase6预期state-invalid；既有“不支持版本”数组把已受2支持的2移出，改探3保持other cases；既有v1精确roundtrip与unknown-phase边界保持不变。
+- 新`CyclicNoteAttemptCodecVersioningTests`2项（Rules657→659）：①Pending、InFlight、Confirmed各自Serialize均StartsWith v1，读回Entries等值且重序列化字节同；Abandoned序列化v2含phase6，解码后条目等值且Abandoned，再序列化同字节。②手工v1 phase6被拒state-invalid/null；v2 phase6接受为Abandoned；v2 phase1接受并canonical写回v1；v2 phase7拒state-invalid/null；v3拒version-unsupported/null。
+- 本轮实际Release重建完整Rules659（657+2）与Game229（Game无新增测试，重建重跑验证FileStore经v2协议仍全通过），共888项，零警告零错误。
+- 限制：仅Codec版本规则纠偏，无自动迁移器/备份/降级工具；round198历史临时文件若以v1 phase6保存，本轮会按state-invalid拒读（该初稿未作为稳定发行格式，正式文件输出已统一v2）。旧二进制不识别v2将按unsupported拒绝，不能降级兼容。FileStore仍单文件合作租约，无更强跨进程锁/掉电恢复/目录事务；未触及奖励语义或Host/RPC/授权，所有Abandoned仍仅显式本地终态。

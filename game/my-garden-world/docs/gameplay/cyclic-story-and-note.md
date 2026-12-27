@@ -238,5 +238,10 @@
 
 ## 当前实现进度（round198）
 
-- 尝试账本新增终态`Abandoned=6`（v1 JSON写phase6，无迁移；旧构建不识别该值，不作向后兼容回滚）。纯`AbandonPending`仅对真实Pending且调用方明确确认neverDispatchedConfirmed=true才单向写终态；不是未决、不参与Outcome/Settle/Resolve，同Key永久粘滞，不可撤回可能已派发意图或清Unknown。协调器`AbandonPending`合作租约实际读→规则→写回读；拒绝保留原Pending，真实ReadOnly失败不伪终态，恢复后重试成功。
+- 尝试账本新增终态`Abandoned=6`（round198初稿曾用v1写phase6；经round199版本修正为含Abandoned用v2，v1明确拒绝它。无自动迁移，旧构建不识别v2，不能直接回滚兼容）。纯`AbandonPending`仅对真实Pending且调用方明确确认neverDispatchedConfirmed=true才单向写终态；不是未决、不参与Outcome/Settle/Resolve，同Key永久粘滞，不可撤回可能已派发意图或清Unknown。协调器`AbandonPending`合作租约实际读→规则→写回读；拒绝保留原Pending，真实ReadOnly失败不伪终态，恢复后重试成功。
 - 准入仍对Confirmed/BusinessRejected碰撞整批拒绝，但永久过滤显式Abandoned目标；全候选被过滤则`no-unattempted-candidate`拒绝，其他批次周期不变，因此其他同批候选仍可门禁准备（但Abandoned自身永不复活）。3新Rules+3新Game真实临时目录测试覆盖phase6持久回读、无重新激活、过滤后实际协调器预留id8/task33、只读失败及坏账占用。最终完整实跑Rules657+Game229=886，零警告错误。仍只是显式本地放弃，不自动发生、不撤回外部请求，无Host/RPC/到账或授权。
+
+## 当前实现进度（round199）
+
+- 账本Codec版本化修正取代round198初稿：无Abandoned的旧状态保持原v1精确编码；含Abandoned一律写v2（version2、phase6）。解码只接受1或2，其他报version-unsupported；v1夹带Abandoned报state-invalid，v2只接受合法阶段1至6，phase7仍invalid。v2仅旧阶段读回后canonical写回v1。
+- 2新Rules版本测试更新原Codec/Abandonment探针；本轮Release重建完整实跑Rules659+Game229=888，零警告错误。无自动迁移/降级兼容或跨进程持久性增强，仍仅本地账本格式纠偏，不改变奖励/发送/Host/RPC/授权。
