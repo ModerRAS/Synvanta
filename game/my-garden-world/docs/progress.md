@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：福利宝箱 Game 适配器与独立 Host 组合——canonical drawCnt/reset 全快照、仅空参数单动作、每 tick 最多一个且要求原始 drawCnt>0（不从纯累积零原始量发起）、注入时钟前置、仅同 ActionId 快照恰好消费1且 reset 不回退才确认；4适配器+3真实引擎SQLite测试通过。**保守回执假设未实机；仍单玩法宿主、无真实传输/礼包**。
+> 2026-12-27 本轮新增：第九个领域「材料商店」开始纯规则——默认禁用的只读刷新报价：显式开关/窗口/账本已知、mrCount 费用表、默认4硬上限16、免费次数与付费余额门槛；只报价不刷新、不耗元宝。**无窗口时区计算/商店账本/购买/GameHost/发送或实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -262,6 +262,13 @@
 - Host 新增 `BenefitBoxHostConfiguration`、`CreateBenefitBoxConfiguration(raw, policy?, clock)`、`AddMyGardenWorldBenefitBox`、`BuildBenefitBoxHost`；只注册宝箱 draw，不注册礼包。
 - 新增 `BenefitBoxGameAdapterTests` 4 项与 `BenefitBoxHostIntegrationTests` 3 项：规范化/目录/默认禁用/clock 前置/原始量限制/确认与未关联/异常快照；真实引擎临时 SQLite 确认一次重启不重发、禁用零派发、Accepted 无证据在途跨重启不重发。Game 完整 54 项（原47+7），Rules 重新构建 210 项，共264项通过。
 - 仍无持久冷却接线、跨 tick/重启后继续消费剩余量的完整验证（本轮 Host 夹具仅1个原始箱验证清零后不重发）、重试/错误停止分类、经验保护/奖励估值、真实发送权限/传输/回执实证或现代/旧礼包；不能与该独立 Host 外其他切片共宿。
+
+## 本轮新增（goal round 34）
+
+- 新增 `MyGardenWorld.Rules/MaterialShop/MaterialShopRefreshRules.cs`，第九个玩法领域。`TryNextRefreshCost(mrCount)` 严格拒绝负数；0/1/2→0；3..6→1<<(n-3)（1,2,4,8）；7→12；8→16；>=9→20（旧线性公式饱和20，不溢出）。`NormalizeMaxYuanbaoCost` 对缺失/NaN/∞/负数回退4，有限非负向下取整并夹到16。`TryRemainingFreeRefreshes` 要求显式非负整数免费配置和合法 mrCount，否则 unknown。
+- 新增 `MaterialShopRefreshQuotePlanner.Quote(enabled, windowOpen, shopLedgerKnown, mrCount, configuredFreeRefreshTimes, configuredMaxYuanbaoCost, yuanbaoBalance)`：默认调用方禁用；依次阻断 disabled/outside-window/ledger-unknown/负次数/quota未知；有免费次数给 free 报价不查余额；免费额度耗尽后付费档必须费用不超有效上限且元宝余额明确足够，否则 blocked；返回 NextCost/RemainingFree/Kind，仅 ready-readonly 报价，不写入、不执行刷价、不验商店货架/响应/持久意图。
+- 未实现：窗口 23:50–24:00 的显式时区/秒边界、真正账号单一设置源、c_shop_cultivate/shopCultivate 账本投影、购买行/金币、刷新返回或账本核对、付费预算/每轮1次成功后再刷新/未确认阻断、冷却、持久账、Game/Host 或网络。
+- 新增 `MaterialShopRefreshRulesTests` 3 项：费用表/大数饱和/负数；上限默认回退/夹16/阈值；免费与付费报价及 disabled/window/ledger/negative/quota/over-limit/missing-or-insufficient balance 各阻断。Rules 完整 213 项通过；Game 重新构建 54 项通过，共 267 项。
 
 ## 已知边界
 
