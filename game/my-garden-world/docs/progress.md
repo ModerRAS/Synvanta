@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round191）轮回便签受保护预留：协调器`AdmitAndReserveFirst`在同一合作租约内读实际账本→默认关候选与纯准入→只把首候选以本地Pending写盘并回读。拒绝保留当前观测账本且不写，读写失败不得伪报Pending；先读实际状态再判策略，禁用遇坏账本仍不可用。新增3项Game真实临时目录测试；本轮完整实跑Rules639+Game211=850零警告。仅本地意图，非奖励或授权。
+> 2026-12-28（round192）轮回便签奖励确认纯规则：只对InFlight尝试，以同批次前后可信快照验证目标从“已完成、可领、未领”变为“已完成、已领”，要求独立只读证据、归因排他且两态无自然或其他写；未确认不等于业务拒绝，不写账本不发送。4新Rules测试；本轮重建完整实跑Rules643+Game211=854零警告。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1681,3 +1681,13 @@
 - 测试三：真实外部持有TryAcquireExclusiveLease时调用→Unavailable lock-busy/null且无任何文件；释放后用原协调器正常Reserve/MarkInFlight/Settle Confirmed预置id3(task88)，文件设ReadOnly；合法Only33候选33、终态88非当前候选，准入绿但写失败→PersistenceFailed persist-failed/null；原文件字节不变且store.Read仍仅Confirmed id3，只有attempts.json无tmp/lock，未错误记录id4 Pending。恢复属性重试同id4成功Applied为两条[3 Confirmed task88,4 Pending task33]；id5再调仍unresolved-blocks且原文不变；随后既有API MarkInFlight4→Settle Unknown→ResolveUnknown BusinessRejected最终两终态无Pending。PersistenceUnverified仍为共享流程分支、未确定性故障注入。
 - 本轮实际Release重建Game完整跑Rules639（--no-build未改规则重跑）与Game211（208+3全部通过），总计850，零警告零错误。
 - 限制：仍是以单文件可选合作租约保护的本机显式意图，不强制锁、无多文件事务/掉电恢复实测。`Applied`只表明这一条Pending按结构回读落盘，不代表真实服务器接受、任务完成、奖励到账或可领授权。成功仅预留第一候选，不自动推进后续阶段；调用方声明事实未被本层鉴真，仍无真实recvMap、权威周期、奖励回执、最高奖励选择、自然推进、付费刷新、真实资源校验、Host/RPC或实机。
+
+## 本轮新增（goal round 192）
+
+- 新 `Rules/CyclicStory/CyclicNoteRewardConfirmationRules.cs`：不可变`CyclicNoteRewardConfirmationDecision(bool Confirmed, string Reason)`；纯静态`Evaluate(ledger, attemptId, before, after, evidenceIndependentOfClaim, attributionExclusiveToThisAttempt)`。只分类确认证据，不修改账本、不调用协调器写API、不发送请求；不接收错误文本，不产出BusinessRejected或任何自动重试决策。
+- 判定顺序：账本必须CyclicNoteAttemptRules.IsValid→否则`cyclic-note-confirmation-attempt-state-invalid`；attemptId须存在→`cyclic-note-confirmation-attempt-not-found`；仅接受InFlight→Pending、Confirmed、BusinessRejected或Unknown均`cyclic-note-confirmation-attempt-not-inflight`。独立只读证据false→`cyclic-note-confirmation-evidence-not-independent`；排他归因false→`cyclic-note-confirmation-attribution-unproven`。两态任一非可信→`cyclic-note-confirmation-snapshot-not-trusted`；任一BatchId不等于账本条目Key.BatchId→`cyclic-note-confirmation-batch-mismatch`；任一快照无该TaskId→`cyclic-note-confirmation-target-missing`。
+- 可信快照条件：存在、ActivityExists、类型4002、Phase2、BatchId>0、ServerTimeTrusted、AuthoritativeSnapshotConfirmed、NoNaturalProgressionOrOtherWritesConfirmed、RecvMapReadable均true；Slots为非默认恰3槽且各TaskId正、互异、三种Fact枚举合法。确认不要求SessionAndGuardAllows为true（阻止新写不等于不能核实已发尝试），但两态都明确要求无自然推进或其他写。证据独立、归因排他由调用方明确声明，本纯规则不验证真实采集来源，也不把false推定业务拒绝。
+- 目标按TaskId匹配，不按槽位置；与前后其他槽位顺序/状态变化无关。前态目标必须Completed=Yes、RecvMapClaimable=Yes、AlreadyClaimed=No，否则`cyclic-note-confirmation-baseline-not-claimable`。后态Completed必须=Yes否则`cyclic-note-confirmation-completion-unconfirmed`，AlreadyClaimed必须=Yes否则`cyclic-note-confirmation-claimed-state-unconfirmed`；后态是否仍可领/RecvMapClaimable取No或Unknown不阻止已领确认。全部满足才Confirmed=true、原因`cyclic-note-confirmation-evidence-observed`；失败仅表示尚不能确认，不推断对方业务拒绝。
+- 新4项纯Rules测试：①InFlight且前态目标可领未领→可信后态完成且已领返回Confirmed、账本仍原InFlight；后态可领No/Unknown仍确认，其他槽位改变及顺序变化无影响，后态No/Unknown未领不确认。②null/结构非法账本、缺失尝试、Pending、Confirmed、BusinessRejected与Unknown终态不确认，只有实际InFlight可进入确认。③独立证据或排他归因各自false有对应原因；null及活动缺失/错类型/错阶段/缺batch/0batch/时间不可信/非权威快照/未排除自然或其他写/recvMap不可读/槽数非3/重复ID/非法Fact等前后态均snapshot-not-trusted；BatchId不匹配无论前后均batch-mismatch；仅SessionAndGuardAllows false（其他可信）仍可确认。④前态目标已领、未完成或不可领→baseline-not-claimable，前后任一缺目标→target-missing，后态未完成/未知→completion-unconfirmed，未领/未知→claimed-state-unconfirmed，无变化不确认；检查负例未改账本；反射确认规则仅一个声明静态方法Evaluate，无Send/Settle方法，结果仅Confirmed与Reason。
+- 本轮实际Release重建最终Rules与Game二进制：完整Rules643项（639+4）与Game211项全过，共854项，零警告零错误。测试期间修正空账本辅助参数的默认值覆盖、前后态无效矩阵的批次字段覆盖及CA1861分析器触发的数组写法；最终全通过。
+- 限制：仅纯规则，尚未接入Coordinator/Game预检/回执观察管线；不会把Confirmed自动Settle或把Unknown自动Resolve。尚无真实独立只读采集、前后态持久基线、奖励回执、真实周期与凭证验证；前后模型只证明规则要求的声明形状。调用方必须真实采集并保证evidenceIndependent与attributionExclusive属实，不能把本决策当奖励到账证明、业务拒绝码、重试许可或领取授权。
