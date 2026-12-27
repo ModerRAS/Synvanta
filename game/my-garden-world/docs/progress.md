@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round238）故事参数JSON严格字面边界补测：生产不改，在既有TryParse拒绝表增3例：NBSP前缀（非JSON合法空白）→invalid；batchId=1e2指数形式→batch-invalid；orderIdx=0.0零值小数→order-invalid。严格整数形状不因数值等价放宽；完整Rules669+Game277=946零警告。仍本地惰性codec，无发送/授权/到账。
+> 2026-12-28（round239）故事参数JSON规范化满值边界回归：生产不改，既有normalizer Fact增重排JSON两字段均Int64.MaxValue→true/error null，输出规范紧凑{"batchId":9223372036854775807,"orderIdx":9223372036854775807}，确认无溢出/无指数或精度漂移。既有4096、错误原因等保持（Game仍277）。完整Rules669+Game277=946零警告。仍本地惰性codec，无发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2095,3 +2095,10 @@
 - 既有合法重排/外围ASCII空白roundtrip、其他坏输入、TryNormalize和协调器复核均未改并通过。纯内存测试。
 - 本轮Release重建Game零警告零错误（构建耗时较长仍成功）；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
 - 限制：仅本地惰性参数严格JSON字面规则覆盖，不声称真实服务器会接受或拒绝同类报文/不授权不发送无Host或到账。
+
+## 本轮新增（goal round 239）
+
+- 生产代码未改；扩展既有TryNormalizeDocumentedArgumentJson的Game Fact（Game仍277）：输入顺序重排`{"orderIdx":9223372036854775807,"batchId":9223372036854775807}`→true、error null，输出规范紧凑`{"batchId":9223372036854775807,"orderIdx":9223372036854775807}`，两字段精确long.MaxValue，无溢出、指数化或浮点舍入。
+- 既有一致性/4096边界/错误原因和全部故事测试保持通过。纯内存本地字符串。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
+- 限制：仅本地Int64最大整数规范序列化测试，不声明真实服务器接受这些最大Key，不授权/签名/发送/到账，无Host/RPC。

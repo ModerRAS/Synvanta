@@ -434,3 +434,8 @@
 
 - 无生产变更；严格JSON拒绝表新增NBSP前缀→invalid、batchId指数1e2→batch-invalid、orderIdx=0.0小数→order-invalid，确认整数token严格形状不因数值等价放宽；既有合法和错误路径保持。
 - 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仍仅本地惰性codec结构测试，不证明真实协议/授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round239）
+
+- 无生产变更；normalizer既有Fact补整数最大边界：重排JSON两字段均9223372036854775807→true/error null/规范紧凑顺序batchId、orderIdx且完整十进制无指数或精度漂移。既有4096/错误原因/一致性保持。
+- 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仅本地惰性JSON表示，不证明真实服务器接受或授权，无Host/RPC/发送/到账。
