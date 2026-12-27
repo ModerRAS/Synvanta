@@ -1356,7 +1356,7 @@
 ## 本轮新增（goal round 161）
 
 - 新 `Rules/SpecialOrders/SpecialOrderVideoFailureCooldownCodec.cs`：pure projection不可变字典`ImmutableDictionary<SpecialOrderVideoCooldownKey,long>`的严格v1 JSON编解码；失败/成功事实证明、持久化、时钟、清理、视频动作均不涉及。
-- Serialize只接受非null且每项key合法、until>=300000的账本；null/坏键/坏until抛ArgumentException。输出确定性`{"version":1,"entries":[...]}`，entry精确`shareId,scope,scopeId,untilUnixMs`四数值；按shareId/scope枚举数值/scopeId升序，空字典输出`{"version":1,"entries":[]}`，long.Max、负? 不允许负；枚举范围/小数文本拒绝。
+- Serialize只接受非null且每项key合法、until>=300000的账本；null/坏键/坏until抛ArgumentException。输出确定性`{"version":1,"entries":[...]}`，entry精确`shareId,scope,scopeId,untilUnixMs`四数值；按shareId/scope枚举数值/scopeId升序，空字典输出`{"version":1,"entries":[]}`，long.Max及非负范围；负值、枚举范围错误/小数文本拒绝。
 - TryDeserialize：null/空白→json-empty；语法错误（含尾随文本）／JsonException→json-invalid；根必须object且精确version+entries，每个entry必须object精确四数值字段且全为Number并用TryGetInt64/Int32（非数字或小数/字符串不抛而是schema-invalid）；缺/重/未知/错字段类型/entries非数组→schema-invalid；version非1（0/2/-1）→version-unsupported（超出int→schema-invalid）。
 - 结构通过后验证所有键canonical合法（正share、scope Kind1仅id7/8、scope Box2仅id>0）及until>=300000，重复规范键拒绝（包括同share/box跨kind规范重合）；任一失败state-invalid绝不返回部分账本。仅编码结构，不证明真实冷却/未过期/失败来源；不自动理过期项（由纯Evaluate明确），不执行清除。
 - 新增3项Rules Facts：空/精确JSON、5项混合scope与long.Max往返及排序、原账本结构保留；null/空白/坏JSON归empty/invalid，root/缺重未知/错类型/小数/嵌套额外字段/重复内部字段分类；版本0/2/-1/越int、until0/299999/负、坏share0/scope0或99/kindid9/scopeId0、重复canonical、超出long数值、非法Serialize输入均拒。
@@ -1542,7 +1542,7 @@
 
 - 新 `Game/CyclicStory/CyclicStoryAttemptFileStore.cs`：`CyclicStoryAttemptFileStatus Missing=0/Valid=1/Invalid=2`；`CyclicStoryAttemptFileRead(Status,Ledger?,Error)`；显式路径保存轮回故事订单奖励尝试账本（Rules不可变有序类型）。只存储/读取，不进入活动或观察发奖结果，不改变PeriodKey或阶段。
 - 构造null/空白/whitespace路径抛ArgumentException，Path.GetFullPath与FullPath；Read先Directory.Exists数据路径→Invalid `cyclic-story-attempt-file-read-failed`不误报缺失；无文件Missing/null/null不创建；有效UTF8读→Codec.TryDeserialize：Valid+ledger+error null，codec错误Invalid/null/原codec原因（fallback file-invalid）；IOException/Unauthorized→Invalid/null/read-failed。Read不改坏文件、不自动推进、不清历史/终态/不切周期。
-- Write：null→ArgumentNullException；Codec.Serialize验证合法整账本，否则ArgumentException且不建目录；lock内建父目录、唯一隐藏tmp CreateNew/Share.None/WriteThrough、无BOM UTF8规范JSON、Flush(flushToDisk:true)、File.Move(temp,path,overwrite:true)原子替换；finally只删自己的tmp。IO/权限异常外抛不冒充保存成功。PeriodKey经Codec JSON转义保存保真，无序小写? 不规范化（大小写/前后空格原样）。
+- Write：null→ArgumentNullException；Codec.Serialize验证合法整账本，否则ArgumentException且不建目录；lock内建父目录、唯一隐藏tmp CreateNew/Share.None/WriteThrough、无BOM UTF8规范JSON、Flush(flushToDisk:true)、File.Move(temp,path,overwrite:true)原子替换；finally只删自己的tmp。IO/权限异常外抛不冒充保存成功。PeriodKey经Codec JSON转义保存保真，不做大小写或空白归一化（原样保存）。
 - 可选`TryAcquireExclusiveLease(out error)`在数据路径+`.lock`建OpenOrCreate/ReadWrite/Share.None/DeleteOnClose合作流；占用→null/`cyclic-story-attempt-file-lock-busy`；权限/IO→unavailable；返回IDisposable幂等释放不等待/不抢锁。显式说明Read/Write不自动获取租约，持有租约时仍可写（纯合作可选）；不提供跨文件/账号/服务端权威周期保护。
 - 新增3项Game真实临时目录测试：缺失不建文件→Empty精确JSON新实例Valid空→Rules.Reserve创建Pending(id1 batch99 period day-1 order0)写→新实例Valid值Equal/真实Pending且同目标再Reserve被拒，原内存pending未变；显式MarkInFlight→Confirmed加第二Pending(id4 batch100 day-2 order2)写→新实例两有序条目[1 Confirmed,4 Pending]正确，不自动推进，未有未决策略仍阻新key5，无tmp/lock。
 - 非法输入：构造null空白抛ArgumentException、Write null ArgumentNullException、default ledger/AttemptId0/period空白/重复id等ArgumentException且不创建目录。覆盖坏schema JSON→Read Invalid schema-invalid/null，原字节不变且非法Write不覆盖；坏语法not-json→json-invalid保持；写合法pending恢复Valid；数据路径实际目录→Invalid read-failed；无tmp残留。
