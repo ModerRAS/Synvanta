@@ -152,4 +152,17 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Documented_argument_json_uses_actual_nonzero_order_index_from_the_ledger_key_not_a_hardcoded_sample()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json");
+        try
+        {
+            var alternate = Model(O(1), O(2), O(3)); var coordinator = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, alternate, Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, alternate, Period).Status); var raw = File.ReadAllText(path);
+            var prepared = coordinator.PrepareRewardClaimArgument(7, On, alternate, Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, prepared.Status); var argument = Assert.IsType<CyclicStoryRewardClaimArgument>(prepared.Argument); Assert.Equal(99, argument.BatchId); Assert.Equal(1, argument.OrderIdx); Assert.Equal("{\"batchId\":99,\"orderIdx\":1}", argument.ToDocumentedArgumentJson()); Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal(argument, coordinator.PrepareRewardClaimArgument(7).Argument);
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round219）故事奖励参数规范化惰性JSON：CyclicStoryRewardClaimArgument新增ToDocumentedArgumentJson()，只用System.Text.Json输出文档recvOrderRwd两字段batchId/orderIdx的紧凑规范形式；不传入网络/签名/命令队列，不改变Ready门槛/账本。2个既有只读参数测试补精确JSON断言；完整Rules669+Game264=933零警告。仍本地惰性投影，无真实发送/回执/授权或到账。
+> 2026-12-28（round220）故事规范化参数非零订单测试：生产规则不变，新增真实目录Fact让Admit先选OrderIdx=1并受保护InFlight，再以4参数新鲜Prepare→Ready、BatchId99/OrderIdx1，ToDocumentedArgumentJson精确输出{"batchId":99,"orderIdx":1}，原单参数惰性视图同参数且账本bytes不变；证明JSON取实际账本Key而非样例硬编码。完整Rules669+Game265=934零警告。仍本地惰性投影，无签名/发送/授权或到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1962,3 +1962,10 @@
 - 测试未新增Fact（Game仍264）：①单参数惰性Ready的argument精确等于`{"batchId":99,"orderIdx":0}`；②真实InFlight四参数新鲜Ready的Argument同样精确序列化，继续验证无文件改动。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game264=933通过，无失败跳过。
 - 限制：仅序列化文本，不证明协议编码可被真实服务端接受、不提供发送/传输/回执/授权或到账；System.Text.Json输出为本地测试断言格式，未来若接入真实传输需单独协议核对。
+
+## 本轮新增（goal round 220）
+
+- 无生产代码与规则变更；为规范化惰性参数JSON补1项Game真实临时目录Fact（Game264→265）。模型只提供O(1),O(2),O(3)（未给O0），真实AdmitAndReserveFirst成功预留首个候选OrderIdx=1并受保护MarkInFlightIfStillEligible成功。
+- 随后4参数新鲜PrepareRewardClaimArgument→Ready，Argument的BatchId=99、OrderIdx=1，ToDocumentedArgumentJson精确输出`{"batchId":99,"orderIdx":1}`；原单参数惰性视图也返回相同参数。两调用前后账本原bytes不变、只存在attempts.json且无lock。该回归证明JSON来自真实账本Key字段而非常量0样例。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game265=934通过，无失败跳过。
+- 限制沿用前一Round：只本地惰性参数文本，不验证真实协议额外字段或服务器接受，不签名/入队/发送/结算；无Host/RPC/回执/授权或到账。

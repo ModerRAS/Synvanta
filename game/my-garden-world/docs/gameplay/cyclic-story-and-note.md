@@ -345,3 +345,8 @@
 
 - 惰性奖励参数`CyclicStoryRewardClaimArgument`新增`ToDocumentedArgumentJson()`，用System.Text.Json仅输出文档recvOrderRwd两字段紧凑JSON（如`{"batchId":99,"orderIdx":0}`）；不加签名或协议额外字段，不读写文件/不签名/不入队/不发送，不改变任何Ready门槛。既有两参数测试补精确JSON断言。
 - 本轮Release重建Game零警告；完整Rules669+Game264=933通过。仍本地规范表示，不证明真实服务端接受，无Host/RPC/回执/授权或到账。
+
+## 当前实现进度（round220）
+
+- 无生产规则变更；新增1项真实临时目录测试：真实预留/受保护InFlight的OrderIdx=1后，4参数新鲜参数Ready且惰性JSON精确为`{"batchId":99,"orderIdx":1}`，原单参数视图同参数、账本bytes不变且无lock/tmp，证明投影取实际Key非硬编码。
+- 本轮Release重建Game零警告；完整Rules669+Game265=934通过。仍本地惰性文本，无签名/发送/授权或到账。
