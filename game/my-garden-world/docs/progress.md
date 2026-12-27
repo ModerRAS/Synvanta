@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round102）土地纯规则增 `GardenLandSelectionRules`：`SelectHarvest(summary?, maxHarvestCount)` 仅有效已评估汇总且调用方显式上限1..16时按原成熟列表存前缀候选，0/负/>16/缺汇总拒绝，无成熟仍accepted空列表原因no-mature；`SelectWater(summary?)` 仅原始行State精确1且非空非熟作浇水目标（排除state2未知/未来、熟、空、坏汇总）。2新Rules测试；本轮Rules完整477+Game完整109实际通过=586。仅内部目标选择，无真实土地接口/经验守卫/水滴库存/重试/账本/Host/发送。
+> 2026-12-27（round103）花园土地增严格同步输入读取 `GardenLandSyncInputReader.Read(JsonNode?)`：只认`$usrLandTot.usrLand.landMap`对象，正规范十进制landId、数值行、state缺失/null→null、已有须非负整数（字符串/小数/负数/布尔/非对象整表失败）；仅state2的`nextTime`字符串用Invariant按UTC偏移解析毫秒，缺失/非字符串/坏/超范围→null由分类作生长中。不补行/别名/不清洗。3新Rules测试，本轮Rules完整480+Game完整109实际通过=589。仍无服务器时间权威/经验/真实动作。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -804,6 +804,15 @@
 - 新增2项Rules测试：乱序汇总成熟[2,5]及state1 [1,4]，上限1/2/16边界前缀，0/-1/17/intMax拒绝空；无成熟accepted空；水只选精确state1 [1,4]排除未来时点/缺失时间/成熟/空/未知正state，空报告无目标，null/未评估/坏报告两方法拒。
 - 本轮完整Rules477项通过（475+2），重建并实际跑Game109项通过，共586项本轮实际通过。
 - 限制：只对调用方已有有效内存汇总的纯子集筛选，不验证汇总由本轮Summarize生成、不读真实权威同步/经验可用性/水滴余额/库存，不检查收获或浇水的经验动作守卫与回读。无收获/浇水命令、请求预算执行、每块失败跳过/重试、持久意图/结果确认、策略/Host/发送或实机；Accepted/LandIds仅内部候选，不是动作或服务器接受授权。
+
+## 本轮新增（goal round 103）
+
+- 新增 Rules `GardenLandSyncInputReader.Read(JsonNode? sync)`→`GardenLandInputRead(Known,Error,Rows)`：仅接受root `$usrLandTot`对象→`usrLand`对象→`landMap`对象；缺失/别名/坏容器map-unavailable无行。可交给既有Summarize与纯选择规则做候选；本读取不执行任何动作。
+- landMap键须NumberStyles.None可解析正long且Invariant canonical十进制等于原键（零/负/前导0/字母拒）；每值须对象；任何坏行或重复键（JsonNode已解析层，本读取不查原始JSON重复）整Read失败row-invalid并返回空Rows。空map已知空有效。
+- state字段缺失或null→输入State=null（分类为空）；已有值必须是有限整数值非负（long/int/double整数范围转换；字符串"1"、布尔、数组、null以外非法类型、负数、非整小数皆整表拒绝）。仅state精确2时读取nextTime：仅字符串用`DateTimeOffset.TryParse` Invariant/AssumeUniversal/AdjustToUniversal转Unix ms；缺失/null/数字/空/坏/超范围→NextTime=null让分类为未到期生长而非推断到期或整表失败。非state2的nextTime忽略。
+- 新增3项Rules测试：嵌套大JSON含3/2到点与+08偏移/ms边界、state2坏或缺失/数字nextTime、state0/缺失/1/字符串state阻断场景、未知正state照生长；多种root/alias/null/array及坏键/行类型/负/小数/字符串/数组state全失败空行；空map已知空、ISO时间恰等于now成熟而now-1毫秒不熟且毫秒精度保持。最终代码重新构建并完整通过Rules。
+- 本轮完整Rules480项通过（477+3），重建并跑Game109项通过，共589项本轮实际通过。
+- 限制：只解析已经物化JsonNode，没有原始UTF8/重复属性检测或完整同步schema/新鲜度；`TryParse`的Invariant宽松ISO类语义/UTC假设仅近似，未确认与旧JS/服务器时间/时区完全一致，也非可信时间权威。没有实际玩家账号/同步读取、推荐/经验/水滴/库存接线，无收获/浇水/播种命令、重试/冷却/意图/回执/策略/Host/发送或实机；读取或分类/选择成功均不是动作授权。
 
 ## 已知边界
 
