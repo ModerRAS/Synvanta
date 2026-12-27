@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：免费水滴默认禁用纯资格预检——显式时区/显式时段默认11–14与17–21左闭右开，canonical freeWater/嵌套一致账本，按 rTime 本地日判断 recvIdx 是否有效，要求显式权威水量<阈值16且当前唯一活动时空参数索引未领，至多一个 `gs.freeWater.recv {idx}` 建议。**无真实水量投影/刷新/发送/到账确认/GameHost/实机**。
+> 2026-12-27 本轮新增：水滴权威余额只读投影——按文档8条显式自有键路径依次读取服务端快照，严格非负整数；先出现坏显式值即失败关闭不回退后续路径，客户端推算值不被接受。**仅余额来源投影，无新鲜度/失效标记、刷新、发送/到账/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -351,6 +351,13 @@
 - 账本仅 canonical freeWater 或 freeWaterTot.freeWater；两存都有须 DeepEquals 否则 conflict，坏形状 shape-invalid，缺 missing。rTime 必须有显式时区有效时间；按注入时区的本地日比较，与当前不同则忽略 recvIdx（旧日下标不阻止今日索引），同日则 recvIdx 必须非负整数数组、坏值阻断。只有当前活动时段下标未领才 ready，blocked already-received 时仍保留 active 与 receivedTodayIndices 诊断。
 - ready 输出唯一 FreeWaterPlannedRequest("gs.freeWater.recv", idx) 与 PreflightOnly=true/WritesSupported=false；idx 为显式时段配置顺序下标，不猜不遍历。未实现权威水量读取、刷新节流、参数真实发送、余额/recvIdx到账确认、每日上限执行、阈值来源设置/免费奖励额度。
 - 新增 `FreeWaterEligibilityTests` 4 项（默认时区时段/默认禁用/阈值边界；同日 recvIdx 尊重与旧日忽略/坏下标；显式窗口左闭右开与坏配置；缺冲突坏账本/坏时钟）。Rules 完整 248 项通过；Game 重新构建 54 项通过，共 302 项。
+
+## 本轮新增（goal round 46）
+
+- 新增 `GardenWater/WaterDropAuthorityReader.cs`：严格按顺序路径 $usrTot.data.bag[7]、$usrTot.data.itemMap[7]、$usrTot.usr.bag[7]、$usrTot.usr.itemMap[7]、$usrTot.bag[7]、$usrTot.itemMap[7]、$usrTot.oi.bd[7]、oi.bd[7] 查自有键 `"7"`。仅接受非负整数（double-backed整值/纯数字字符串/非负long/int），不取 floor、不把负数归零；空字符串/负/小数/空白字符串/null/bool invalid。
+- 返回 `WaterDropAuthorityReport(Known,Count?,SourcePath?,Issue?)`；首个存在键若坏则 Unknown 带路径且不继续后续路径；路径容器非对象记 `water-drop-map-shape-invalid:<path>`；无任何候选 key 为 unavailable。仅读取服务端同步快照，不接受/模拟 client-computed-server-baseline 信任类别；无失效标记函数。
+- 可把 Known 的 Count 显式传给 FreeWaterEligibilityPlanner；未自动从同步串联进策略。新增 `WaterDropAuthorityReaderTests` 3项（优先级；全部7+1路径与零/字符串整数；坏值不回退、坏形状、缺路径、非7键）。Rules 完整 251 项通过；Game 重新构建 54 项通过，共 305 项。
+- 未实现：来源快照新鲜度/观测时间戳、权威 vs 客户端推算信任状态机、每次水源动作后失效、刷新节流、免费水滴领取及到账核对、持久化、动作/Game/Host 或实机。
 
 ## 已知边界
 
