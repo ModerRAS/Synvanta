@@ -2145,3 +2145,11 @@
 - 既有超长too-long、截断到4096合法Ready matched及全程bytes不变断言保持。无文件/网络写入。
 - 本轮实际执行`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`：成功0警告0错误（完整四项目）；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：Game.Tests/Rules.Tests均通过，汇总946成功/0失败/0跳过。
 - 限制：只是本地惰性JSON解析边界和只读复核传播行为，不声明真实协议/认证/库存/授权，无Host/RPC/签名发送/回执到账。
+
+## 阶段交接与剩余缺口（goal round 246，commit 91f21e3 后）
+
+- 当前分支/工作树：game/my-garden-world；基线最近提交91f21e3（游戏级文档、专用测试与实现均只在该分支）。整体goal仍active，尚未完成“全部旧玩法文档逐项实现并真正接入Synvanta引擎”。
+- 本阶段主要加固轮回故事与轮回便签的本地规则/协调器：故事有默认关候选/准入预检、受保护Pending→InFlight、只读Pending资格与InFlight延续复核、惰性recvOrderRwd两字段视图/严格JSON Codec/匹配/规范化、显式结算本地原语；便签有默认关候选/准入预检、在途/确认/Unknown解决、绑定证据确认/解决、Confirmed归档修复、只读归档覆盖策略、可选证据协作租约及损坏旁车显式不覆盖隔离。详见各round记录与gameplay专题。
+- 本轮最近的真实总体验证（Round245构建与946全测）：MyGardenWorld.slnx在Release no-restore重建Rules/Game/Host/Cli为0警告0错误；随后dotnet test该解决方案-c Release --no-build两个测试程序集均过，946成功/失败0/跳过0。此数字只包括游戏级项目，不是Synvanta通用引擎全仓测试，也不等于实机。
+- 未完成的关键：真实账号/会话/传输与同步证据接线、Game/Host真实引擎动作目录/前置判定/验证器组合接入、服务器权威回执和跨重启持久对账、奖励额度/库存校验与真实到账证据；故事奖励回执证据仍缺；其他玩法仍有各自文档列明的缺口。当前任何Ready/Archived/Confirmed均为本地调用方证据/声明/文件状态语义，不授权真实请求或证明到账。
+- 重启规则：默认禁用、不实机登录或发送真实请求；如之后允许真实传输，必须先补独立权威证据/未知结果恢复/明确授权与实机核验流程，不能直接把当前惰性JSON视图当作已接受请求。
