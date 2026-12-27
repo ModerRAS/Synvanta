@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MyGardenWorld.Cli</RootNamespace>
+    <AssemblyName>MyGardenWorld.Cli</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MyGardenWorld.Host\MyGardenWorld.Host.csproj" />
+  </ItemGroup>
+</Project>

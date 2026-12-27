@@ -3,6 +3,7 @@
     <Project Path="src/MyGardenWorld.Rules/MyGardenWorld.Rules.csproj" />
     <Project Path="src/MyGardenWorld.Game/MyGardenWorld.Game.csproj" />
     <Project Path="src/MyGardenWorld.Host/MyGardenWorld.Host.csproj" />
+    <Project Path="src/MyGardenWorld.Cli/MyGardenWorld.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MyGardenWorld.Rules.Tests/MyGardenWorld.Rules.Tests.csproj" />
