@@ -79,13 +79,14 @@
 8. **默认关闭**：新程序未验证前开关默认关且唯一事实来源。
 9. **数值单测**：默认门槛常量与旧源码一致（10000/10/1/1/10000/3/720/0.45），5 分钟拒绝冷却常量一致。
 
-## 8.1 当前实现进度（部分 SpendingGate 与严格费用配置纯规则）
+## 8.1 当前实现进度（部分 SpendingGate、严格费用配置与只读成本连接）
 
 - round41 新增 `FlowerUpgradeSpendingGate`：只允许精确 guard 开启，legacy/未知/空关闭；默认门槛常量与设置合法性校验；Evaluate 只评估当前金币/精华、扣费后保留线、本轮/本日次数、每日金币累计及溢出，返回原因和投影，不写余额。
 - round42 新增 `FlowerUpgradeRejectionCooldown` 不可变内存记录与 `EvaluateWithCooldown` 显式前置：默认常量 now+5分钟，0覆盖不新增，未知/未决原样不写/不清，成功清空，非法时钟不变，溢出饱和；这只是状态转换原语，不分类真实错误/不持久化/不自动重试。
 - round43 新增 `FlowerCultivateLevelReader` 严格只读 canonical cultivateTot.cultivateMap：正花ID/对象行/等级同义字段一致正整数；坏行隔离并记原因，空map known，缺/别名map unknown不回退。
 - round59 新增严格 `FlowerUpgradeCostConfigReader`：实际读取解码 `c_flowerLvl`，唯一元数据 `$lvlMax`1..99；逐花逐级精确行须 fLvl 与id后两位一致，扣前为花ID且不重复；未满级须正金币与 [正精华ID,正数量]，满级行必须金币0且无 lvlUpCost；旧3字段基础行只校验并忽略，不用于升级。`TryGetUpgradeCost`仅精确命中返回，缺/坏不回退。26新测试，Rules341+Game63=404通过；旧仓库17/17历史解码快照实读 Available，均max20/5415费用行/285花（历史配置读取证据，非实机）。
-- 未实现：解锁要求/库存与金币精华余额关联、白名单、可下种/增产、回本双口径、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
+- round60 新增 FlowerUpgradeCostProjector：只把权威cultivateMap健康等级行与严格c_flowerLvl费用按花/级精确连接，状态明确为 UpgradableCostResolved/MaxLevelReached/LevelOutsideConfiguredMaximum/CostMissing 并保留MapIssues；地图或费用配置不可用整投影不给成本，不把未持有花补入。3测试，Rules344+Game63=407通过。UpgradableCostResolved仅表示查到成本，不是余额/库存/白名单/增产/回本/守卫通过，更非发送许可。
+- 未实现：解锁要求/库存与金币精华余额关联、白名单、可下种/增产、回本双口径、守卫真实候选筛选、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 

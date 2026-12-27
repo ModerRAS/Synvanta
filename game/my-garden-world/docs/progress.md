@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级严格逐花逐级费用配置——现有 GameDataTableDecoder 确认实际表名 `c_flowerLvl`（旧代码称 c_flowerLevel），要求唯一 id=-1 元数据 `$lvlMax` 1..99；详细行按 fLvl 与 id 后两位一致且扣前两位为花ID，1..max-1 须正金币与 [正精华ID,正数量]，max 档只允许金币0且无升级成本。旧无 fLvl 的3字段基础行仅只读校验并忽略，不用于升级；缺/坏行不做别级回退。旧仓库17/17历史解码快照实读均 Available，max20/5415费用行/285花。仍纯配置，无库存/候选/发送/实机。
+> 2026-12-27 本轮新增：花升级等级→成本只读连接投影——把严格权威 cultivateMap 的健康等级行与严格 c_flowerLvl 费用行按花ID/当前级精确匹配，输出 UpgradableCostResolved、MaxLevelReached、LevelOutsideConfiguredMaximum、CostMissing 诊断并保留 MapIssues；未知/坏地图或坏费用配置整投影 fail-closed 不给候选成本；不读余额/库存/白名单/增产/回本，仍不是升级许可或发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -459,6 +459,13 @@
 - 实际历史解码表包含无 fLvl 的旧3字段基础行（id,gldCost,cd），不是逐级升级费用：只允许恰好3个键、gldCost/cd非负整数，通过后忽略，不把它当指定花/等级成本；其他无 fLvl 形状/额外键/坏数值全部 `flower-cost-config-legacy-base-invalid`。所有坏行使整配置 Invalid/空费用行，不继续用健康行。错误稳定 `flower-cost-config-*`，不做旧默认20回退。
 - 新增26项测试：逐花精确读取/满级不返费用/基础行不混用/未知花；整数double-backed与排序；$lvlMax缺坏重复；行ID/fLvl不一致/重复/级别越界；非法或缺失金币精华成本/满级行污染；旧基础行只允许精确形状。Rules 完整341项、Game 完整63项（仅兼容重跑）共404项通过。
 - 另用系统外临时探针对旧仓库17份 `work/g-data.*.text` 实际调用新Reader：17/17 Available，全部 MaxLevel=20、UpgradeRows=5415、Distinct FlowerId=285；实读例：花23001 lvl1→金币80/精华(22001,1)，lvl19→金币60000/精华(22001,15000)，lvl20无升级行；花23319 lvl19→金币1125000/精华(22319,15000)。仅为历史解码快照，不代表线上现行或实机升级结果。
+
+## 本轮新增（goal round 60）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeCostProjection.cs`：`FlowerUpgradeCostProjector.Project(FlowerCultivateMapReport? levels,FlowerUpgradeCostConfig? costs)` 只做纯查询连接。地图 Known 且费用配置 Available 才 CostsProjectable=true；否则 Error 取对应严格原因且空候选/空issues，不伪造成本。不消费原始JSON或自行放宽读取器规则。
+- 对权威等级映射中的健康行（坏行已由LevelReader隔离并保留issues）按 FlowerId/CurrentLevel：level==MaxLevel -> MaxLevelReached（无需成本，不读满级0金币档）；level>MaxLevel -> LevelOutsideConfiguredMaximum（越界不猜）；1<=level<max且 `costs.TryGetUpgradeCost` 精确命中 -> UpgradableCostResolved携带Cost；否则 CostMissing。保留地图 issues 原顺序；不把费用表中未持有的花补进候选。
+- `FlowerUpgradeCostCandidate` 明确仅描述成本查询：UpgradableCostResolved 不代表当前余额够、库存有精华、白名单、可下种、增产正、回本<=3天、金币/精华保留线通过、账本允许或受控发送。未读取金币/精华余额或库存、未实现真实候选筛选/守卫/耐久动作/GameHost。
+- 新增3项测试：健康等级+坏行隔离→按ID排序精确成本/满级/越界/缺费用及issues保留；缺地图/坏费用配置/null输入不产候选；Known空地图与全坏地图不视为连接错误且不产候选。Rules完整344项、Game完整63项（仅兼容重跑）共407项通过。
 
 ## 已知边界
 
