@@ -144,6 +144,27 @@ public sealed class CyclicNoteAttemptCoordinator
     }
 
     /// <summary>
+    /// Explicit Unknown-only bundle resolution. Under one cooperative lease, the structurally valid evidence must
+    /// bind to the actual entry by AttemptId and full key, and meet the unchanged confirmation thresholds. Only then
+    /// is Unknown resolved as Confirmed and persisted with readback. It never touches InFlight/terminal entries,
+    /// archives the evidence, sends, retries or proves any reward.
+    /// </summary>
+    public CyclicNoteAttemptCoordinatorResult ResolveUnknownFromEvidence(CyclicNoteRewardClaimEvidence? evidence)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-note-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var assessment = CyclicNoteRewardClaimEvidenceRules.EvaluateUnknown(current, evidence);
+        if (!assessment.Confirmed)
+            return new(CyclicNoteAttemptCoordinatorStatus.Rejected, assessment.Reason, current);
+        var change = CyclicNoteAttemptRules.ResolveUnknown(current, evidence!.AttemptId, CyclicNoteAttemptOutcome.Confirmed);
+        if (!change.Accepted) return new(CyclicNoteAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
+    /// <summary>
     /// Guarded local Pending-to-InFlight transition under one cooperative lease. Re-evaluates the actual pending
     /// entry against default-off fresh candidate selection and pure admission in a projection without that entry,
     /// then requires its own batch, opaque period and target to remain eligible. Rejection does not write or send;
