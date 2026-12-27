@@ -115,3 +115,7 @@
 
 - 已落地仅纯Rules `MainTaskRewardEligibilityRules`：主任务奖励资格默认关闭，显式验证类型仅居民订单主线1009或3006，严禁升级类型2/未知/未验证；需正TaskId、配置与账本明确已知、明确未领、无pending、当前进度非负且达正目标。3新Rules测试；本轮重建完整实跑Rules555+Game155=710，0警告错误。
 - 仅纯资格，无main任务/居民订单状态配置解析、真实类型/账本来源验证、耐久意图/冷却/到账或经验证据、无宫殿订单选择/预留/刷新/提交实现、无Game/Host策略或发送；候选非实机授权。
+
+### round147 增补
+
+- 纯 `MainTaskRewardRoundRules`主任务奖励轮预算：默认最多10次已启动含业务拒占额，Ready/Pending/InFlight/Unknown；Reserve置Pending、Mark仅Pending、Settle仅InFlight，Confirmed/拒清active留次数，Unknown保留阻所有推进；仅Ready显式Roll清空，坏态归一Empty。仅计数当前active，不跟踪逐TaskId已确认/已试历史。3新Rules测试；本轮重建完整实跑Rules558+Game155=713，0警告错误。无日预算/持久防重/真实账本证据/自动领奖或发送，非授权。

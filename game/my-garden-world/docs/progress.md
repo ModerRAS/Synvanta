@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round146）宫殿订单域启动：纯主任务奖励资格 `MainTaskRewardEligibilityRules` 默认关且须显式验证类型1009或3006，拒绝旧升级类型2/未支持/未显式验证类型；需正任务ID、配置与账本明确已知、明确未领、无pending、非负当前进度>=正目标才内部候选。策略即使关也会拒非法验证类型，开启无验证类型拒。3新Rules测试；本轮Rules完整555+Game155实跑=710，零警告错误；仅纯资格，无宫殿订单/主线状态解析/持久/请求发送。
+> 2026-12-28（round147）主任务奖励轮预算纯状态 `MainTaskRewardRoundRules`：单账号默认最多10次启动含业务拒占额；Ready/Pending/InFlight/Unknown + AttemptsStarted0..10 + ActiveTaskId?。Reserve正TaskId仅Ready<10置pending；Mark仅Pending；Settle仅InFlight，Confirmed/Business拒绝清active保留次数，Unknown留active全阻；仅Ready显式Roll才清，坏态拒归一Empty。3新Rules测试；本轮Rules完整558+Game155实跑=713，零警告错误；无逐TaskId持久防重/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1177,6 +1177,16 @@
 
 - 新域开始 `Rules/PalaceOrders/MainTaskRewardEligibilityRules.cs`：`MainTaskRewardFact Unknown/No/Yes`；`MainTaskRewardPolicy(bool Enabled=false,long? ExplicitVerifiedTypeId=null)`；`MainTaskRewardEvidence(TaskId?,TypeId?,CurrentProgress?,TargetValue?,ConfigKnown,LedgerKnown,AlreadyClaimed,PendingBlocks)`；`MainTaskRewardDecision(Eligible,Reason)`。仅纯主任务领取资格，宫殿订单enter/finish/refresh与奖励接口均未实现/不发送。
 - 常量ResidentOrderType1009、ResidentOrderVariantType3006、LegacyUpgradeType2；IsSupportedResidentType仅1009或3006，显式拒绝升级类型2及未知类型。新实现没有继承旧推断式尝试；只有调用方显式验证的单一居民订单主线类型可开，旧升级主线不在自动领取范围。
+
+## 本轮新增（goal round 147）
+
+- 新增 `PalaceOrders/MainTaskRewardRoundRules.cs`：`MainTaskRewardRoundPhase Ready/Pending/InFlight/Unknown`、`MainTaskRewardRoundOutcome Confirmed/BusinessRejected/Unknown`、`MainTaskRewardRoundState(AttemptsStarted,ActiveTaskId?,Phase)`、Transition与静态Empty。`DefaultMaxClaimsPerRound=10`来自宫殿主线奖励轮有限预算要求；纯内存预算，不请求领奖。
+- IsValid：次数0..10；合法phase；Ready须active null（次数可0..10），其它phase须次数>0且ActiveTaskId正。坏null、越界次数、非法枚举、Ready带active、非Ready空/非正/次数0无效。拒绝辅助对无效state返Empty，不把坏态当结果；有效state拒保持原值。
+- Reserve：有效状态且正TaskId；仅Ready（Pending/InFlight/Unknown→pending-or-unknown-blocks）且次数<10→round-limit；接受次数+1/active task/phase Pending。Mark仅Pending。Settle仅InFlight合法outcome：Confirmed/BusinessRejected清active为Ready保留次数（拒占额）；Unknown保留active与次数改Unknown。非法outcome/重复Mark/非in-flight拒保留有效原态。
+- Pending/InFlight/Unknown均阻后续Reserve/Roll，Unknown还要阻推进/结算直到人工处理；仅Ready显式RollToNextRound→Empty，达到10次后也须显式Roll。无时间自动清/真实账号轮来源，无逐TaskId已试集合：Confirmed清active后同一任务在本内存状态可再Reserve，若须防重领仍需外部已领eligibility/未来耐久账本。这是主任务纯资格+轮预算，不是完整幂等领取账本。
+- 新增3项Rules测试：10轮交替确认/业务拒绝真实消耗十格、每步保留次数/状态，10次后拒绝、显式Roll Empty后可再Reserve；pending阻Reserve/Roll、只Pending可Mark、只InFlight可Settle、Unknown留task501/次数1阻Reserve/Mark/Settle/Roll；非法TaskId0负/长期值、非法outcome99/-1保原态、重复Mark/非InFlightSettle、十类坏结构、满10 Ready可Roll、10 Unknown有效非法拒归一Empty。
+- 本轮重建后分别实际完整跑Rules558（555+3）与Game155，共713，0警告0错误。
+- 限制：仅纯主任务轮预算状态，不是完整领取账本/逐TaskId pending或confirmed集合，不保证同任务不重发；无持久/codec/FileStore/锁/恢复或真实冷却/跨轮预算执行。无main任务真实配置同步来源、类型/账本/进度证据校验、奖励到账或经验证据；无`gs.taskMain.recv`构造/发送、无宫殿订单enter/refresh/finish/预留、无Game/Host策略。默认关，Reserve非授权。
 - Evaluate顺序：policy null→policy-missing；ExplicitVerifiedTypeId非null但不是1009/3006→policy-invalid（即使disabled也先拒坏策略）；Enabled为true但ExplicitVerifiedTypeId null→policy-invalid；!Enabled→reward-disabled；evidence null→missing；TaskId正；evidence.TypeId只支持1009/3006否则type-not-supported；与policy显式验证type不等→type-not-explicitly-verified；ConfigKnown与LedgerKnown精确Yes；AlreadyClaimed精确No；PendingBlocks false；TargetValue>0；CurrentProgress非null非负；CurrentProgress>=TargetValue才further-checks-candidate。
 - 未知/否定/非法枚举任一阻；无进度推断、无经验奖励内容检查、没有主任务/居民订单状态结构解析。Ids上限仅long范围，进度比较不加法无溢出；max long边界事实上可过纯比较但不代表真实任务进度合法。
 - 新增3项Rules测试：默认关/空策略/常量与支持类型/启用缺验证类型与非法类型坏策略（关闭也拒）；1009/3006各自候选、错配阻、等于门槛/远大于/低于门槛/极值比较；空坏ID、不支持或未验证Type、配置账本Unknown/No/非法枚举、claimed未知/已领/非法、pending、目标null零负、进度null负、最大long任务ID候选。
