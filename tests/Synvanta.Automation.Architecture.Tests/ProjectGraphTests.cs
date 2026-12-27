@@ -134,8 +134,9 @@ public sealed class ProjectGraphTests
             Assert.NotEmpty(gameSolutions);
             foreach (var project in gameProjects.Where(project => GameIdOf(project) == gameId))
             {
+                var projectRelativeToGame = project[($"game/{gameId}/").Length..];
                 Assert.Contains(gameSolutions, file =>
-                    File.ReadAllText(file).Replace('\\', '/').Contains(project, StringComparison.Ordinal));
+                    File.ReadAllText(file).Replace('\\', '/').Contains(projectRelativeToGame, StringComparison.Ordinal));
             }
         }
     }
