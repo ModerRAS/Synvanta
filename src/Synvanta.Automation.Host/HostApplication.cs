@@ -47,10 +47,38 @@ public static class HostApplication
             ["--scheduler-interval"] = "Scheduler:PollInterval",
         };
 
+    /// <summary>Builds the default host, including the Fake demonstration world.</summary>
     public static IHost Build(string[] args, Action<HostApplicationBuilder>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(args);
+        return BuildCore(args, static builder =>
+        {
+            ConfigureEngineServices(builder.Services);
+            ConfigureFakeGameIntegration(builder);
+        }, configure);
+    }
 
+    /// <summary>
+    /// Builds a host with the generic engine services and exactly the game integration registered by
+    /// <paramref name="configureGame"/>. No Fake adapter, schema, normalizer, catalog, verifier,
+    /// strategy, condition evaluator or derived-state projector is registered by this entry point.
+    /// </summary>
+    public static IHost BuildWithGame(string[] args, Action<HostApplicationBuilder> configureGame)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(configureGame);
+        return BuildCore(args, builder =>
+        {
+            ConfigureEngineServices(builder.Services);
+            configureGame(builder);
+        }, configure: null);
+    }
+
+    private static LeasedHost BuildCore(
+        string[] args,
+        Action<HostApplicationBuilder> registerGameIntegration,
+        Action<HostApplicationBuilder>? configure)
+    {
         var builder = global::Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
             Args = args,
@@ -60,7 +88,7 @@ public static class HostApplication
         builder.Configuration.AddCommandLine(args, CommandLineSwitchMappings);
         ConfigureLogging(builder);
         ConfigureRuntime(builder);
-        ConfigureGameIntegration(builder);
+        registerGameIntegration(builder);
         configure?.Invoke(builder);
 
         var startupRuntimeOptions = BindStartupRuntimeOptions(builder.Configuration);
@@ -154,7 +182,24 @@ public static class HostApplication
         services.AddRuntimeCore();
     }
 
-    private static void ConfigureGameIntegration(HostApplicationBuilder builder)
+    private static void ConfigureEngineServices(IServiceCollection services)
+    {
+        services.AddSingleton<StateProjector>();
+        services.AddSingleton<IStateProjector>(static provider => provider.GetRequiredService<StateProjector>());
+        services.AddSingleton<IObservationPipeline, ObservationPipeline>();
+        services.AddSingleton<IDecisionPipeline, DecisionPipeline>();
+        services.AddSingleton<ActionDispatcher>();
+        services.AddSingleton<IActionDispatcher>(static provider => provider.GetRequiredService<ActionDispatcher>());
+        services.AddSingleton<VerificationCoordinator>();
+        services.AddSingleton<IVerificationCoordinator>(static provider => provider.GetRequiredService<VerificationCoordinator>());
+        services.AddSingleton<IObservationCommittedHandler>(static provider => provider.GetRequiredService<VerificationCoordinator>());
+        services.AddSingleton<SchedulerCore>();
+        services.AddSingleton<IScheduler>(static provider => provider.GetRequiredService<SchedulerCore>());
+        services.AddSingleton<RecoveryManager>();
+        services.AddSingleton<IRecoveryManager>(static provider => provider.GetRequiredService<RecoveryManager>());
+    }
+
+    private static void ConfigureFakeGameIntegration(HostApplicationBuilder builder)
     {
         var services = builder.Services;
         services.AddSingleton<FakeExternalSystem>();
@@ -164,25 +209,12 @@ public static class HostApplication
         services.AddSingleton<IGameStateSchema>(static provider => provider.GetRequiredService<FakeWorldSchema>());
         services.AddSingleton<PortfolioScoreProjector>();
         services.AddSingleton<IDerivedStateProjector>(static provider => provider.GetRequiredService<PortfolioScoreProjector>());
-        services.AddSingleton<StateProjector>();
-        services.AddSingleton<IStateProjector>(static provider => provider.GetRequiredService<StateProjector>());
         services.AddSingleton<IObservationNormalizer, FakeWorldNormalizer>();
-        services.AddSingleton<IObservationPipeline, ObservationPipeline>();
         services.AddSingleton<IActionCatalog>(static _ => new FakeActionCatalog(TimeSpan.FromSeconds(3)));
         services.AddSingleton<IPreconditionEvaluator, FakeBalanceAtLeastEvaluator>();
         services.AddSingleton<IActionVerifier, FakeGameVerifier>();
         services.AddSingleton<IStrategy, FakeGameStrategy>();
-        services.AddSingleton<IDecisionPipeline, DecisionPipeline>();
-        services.AddSingleton<ActionDispatcher>();
-        services.AddSingleton<IActionDispatcher>(static provider => provider.GetRequiredService<ActionDispatcher>());
-        services.AddSingleton<VerificationCoordinator>();
-        services.AddSingleton<IVerificationCoordinator>(static provider => provider.GetRequiredService<VerificationCoordinator>());
-        services.AddSingleton<IObservationCommittedHandler>(static provider => provider.GetRequiredService<VerificationCoordinator>());
         services.AddSingleton<ITriggerConditionEvaluator, FakeWorldConditionEvaluator>();
-        services.AddSingleton<SchedulerCore>();
-        services.AddSingleton<IScheduler>(static provider => provider.GetRequiredService<SchedulerCore>());
-        services.AddSingleton<RecoveryManager>();
-        services.AddSingleton<IRecoveryManager>(static provider => provider.GetRequiredService<RecoveryManager>());
     }
 
     private static RuntimeOptions BindStartupRuntimeOptions(ConfigurationManager configuration)

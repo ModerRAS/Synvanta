@@ -108,7 +108,7 @@ flowchart LR
 | [Core](../src/Synvanta.Automation.Core) | 归一化管线、投影、决策门禁、行动状态机/派发/验证协调、恢复、调度、Replay | 不引用 Host、Runtime、SQLite、Fake |
 | [Persistence.Sqlite](../src/Synvanta.Automation.Persistence.Sqlite) | 事务性仓储、追加式表约束/触发器、SQLite WAL、迁移、宿主文件租约、只读数据源 | 不理解游戏规则，不派发 |
 | [Runtime](../src/Synvanta.Automation.Runtime) | 轮询/行动/策略/调度后台服务、RuntimeSupervisor、RuntimeGate、健康与选项校验 | 不直接写业务规则，不硬编码游戏 |
-| [Host](../src/Synvanta.Automation.Host) | 默认 DI 装配、租约/迁移生命周期、run/replay CLI | 当前硬编码 Fake 接线；不是插件加载器 |
+| [Host](../src/Synvanta.Automation.Host) | 默认 Fake 演示装配、BuildWithGame 无 Fake 通用生产组合、租约/迁移生命周期、run/replay CLI | 默认 Build 仍硬编码 Fake；BuildWithGame 只登记显式传入的游戏端口，不是插件加载器 |
 | [FakeAdapter](../src/Synvanta.Automation.FakeAdapter) | 内存虚构外部系统、故障注入、虚构世界读取 | 不属于任何真实游戏 |
 | [Simulation](../src/Synvanta.Automation.Simulation) | Fake schema/normalizer/策略/目录/评估器/验证器/纯提案工厂 | 不属于通用游戏规则；真实游戏不得复用其契约 ID |
 | tests | 契约/核心/持久化/集成/架构约束、真实崩溃宿主、压力验收 | CrashTestHost 仅 tests/Tools，不被生产引用 |
@@ -121,9 +121,11 @@ flowchart LR
 
 1. 创建 .NET Host builder，映射 CLI 参数（`--database`、`--poll-interval`、`--action-interval`、`--strategy-interval`、`--recovery-interval`、`--scheduler-interval` 等）。
 2. ConfigureRuntime：绑定并校验 Runtime/Persistence/ObservationPolling/Actions/Recovery/Scheduler 选项；注册 SqliteDatabase/SqliteUnitOfWork；注册轮询、行动、Runtime core 后台 worker。
-3. ConfigureGameIntegration：注册 FakeExternalSystem、Fake schema/projectors/normalizer/pipeline/action catalog/preconditions/verifier/strategy/dispatcher/coordinator/evaluators/scheduler/recovery。
+3. ConfigureEngineServices 注册通用引擎服务：StateProjector、ObservationPipeline、DecisionPipeline、ActionDispatcher、VerificationCoordinator、SchedulerCore、RecoveryManager 及其公开端口；随后 ConfigureFakeGameIntegration 只注册 Fake 端口、Fake schema/normalizer/action catalog/preconditions/verifier/strategy、PortfolioScoreProjector 与 Fake 条件评估器。
 4. 调用可选 configure(builder) 回调；之后强制校验选项、构建容器。
 5. Build 在返回 IHost 前获取 SQLite 独占宿主锁并 EnsureCreated（迁移+完整性检查）；失败释放容器/锁。返回的 LeasedHost 保证租约随 IHost.Dispose 释放。
+
+**真实游戏生产组合入口 `HostApplication.BuildWithGame(args, configureGame)`** 不运行 Fake 步骤：在 ConfigureRuntime 后只调用 ConfigureEngineServices，再调用游戏的 configureGame(builder) 注册该游戏自己的端口（IObservationSource/IActionExecutor/IGameStateSchema/IObservationNormalizer/IActionCatalog/IPreconditionEvaluator/IActionVerifier/IStrategy，以及按需的派生投影/条件评估器），随后同样校验、构建、取租约。缺少必需端口或游戏回调抛错时启动失败并释放租约，不会回退 Fake。它不提供多余的 configure 回调，也没有 --game/动态发现；游戏可执行宿主编译期显式调用。组合回归见 `tests/Synvanta.Automation.Integration.Tests/GameCompositionTests.cs`。
 6. 启动后 RuntimeSupervisor 先不 Ready；完成恢复后 RuntimeGate.MarkReady，worker 才可工作。RuntimeSupervisor 启动失败保持未就绪并按 Recovery.RetryInterval 重试；HostCli 将 run 退出码 0/1/2/64 映射为成功/运行失败/配置无效/用法错误。
 
 后台服务默认周期（均可配置/校验）：ObservationPolling.PollInterval=1s；Actions.MaintenanceInterval=1s、StrategyInterval=1s；Recovery.RetryInterval=1s；Scheduler.PollInterval 见选项源码。真实游戏接入时**不可假定默认 Host 是生产组合**：默认始终注册 Fake；现无 --game、插件发现、动态程序集加载或游戏配置 provider。详见 [接入指南](integration-guide.md)。

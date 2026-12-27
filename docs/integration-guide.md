@@ -8,8 +8,8 @@
 
 - **可复用的跨游戏引擎**：ObservationPipeline、StateProjector 框架、DecisionPipeline、ActionStateMachine/Repository 约束、ActionDispatcher、VerificationCoordinator、RecoveryManager、SchedulerCore 调度语义、SQLite 持久化/迁移、Runtime 门禁与 worker、只读 Replay。
 - **游戏必须自己提供的语义**：协议读取/派发、字段映射与 schema、动作目录/前置条件、策略、验证规则、游戏配置/资源。
-- **不能直接当生产接入的默认值**：[HostApplication.cs](../src/Synvanta.Automation.Host/HostApplication.cs) 的 ConfigureGameIntegration 目前总是注册 FakeExternalSystem、FakeWorldSchema、FakeWorldNormalizer、FakeActionCatalog、FakeBalanceAtLeastEvaluator、FakeGameVerifier、FakeGameStrategy、PortfolioScoreProjector、FakeWorldConditionEvaluator 等 Fake 组件。默认 run 命令运行虚构演示。
-- **没有的能力**：没有 --game 选择、插件目录、反射扫描/程序集动态加载、游戏配置 provider；HostApplication.Build(args, configure) 的 configure 只是进程内编译期 Action<HostApplicationBuilder> 回调，最后执行，不等于插件框架或已解决 Fake 残留。
+- **不能直接当生产接入的默认值**：默认的 [HostApplication.Build](../src/Synvanta.Automation.Host/HostApplication.cs) 仍固定装配 FakeExternalSystem、FakeWorldSchema、FakeWorldNormalizer、FakeActionCatalog、FakeBalanceAtLeastEvaluator、FakeGameVerifier、FakeGameStrategy、PortfolioScoreProjector、FakeWorldConditionEvaluator 等 Fake 组件，默认 run 命令运行虚构演示。真实游戏必须使用不注册这些组件的 `HostApplication.BuildWithGame(args, configureGame)`（见 §5.2）。
+- **没有的能力**：没有 --game 选择、插件目录、反射扫描/程序集动态加载、游戏配置 provider。`HostApplication.Build(args, configure)` 仍是默认 Fake 宿主，其 configure 只是进程内编译期的最后回调，不能移除已注册的 Fake，不等于插件框架；`BuildWithGame` 是进程内显式组合入口，也不做自动发现。
 - **Fake 只作契约行为参考**：不要复用 SourceId "fake-game"、Schema "fake.world"、FakeConditionContracts、FakeActionContracts（如 BuyItem/GainExperience/fake.*）、Fake 常量或 PortfolioScoreProjector 语义；不要将真实游戏代码塞进 FakeAdapter/Simulation。
 
 ## 2. 分支、目录与提交归属
@@ -71,24 +71,28 @@ Fake 项目属于 main 的引擎夹具（CONTRIBUTING.md），不得在其中添
 
 ### 5.1 当前 Host 的真实行为
 
-HostApplication.Build(args, configure) 顺序：Host.CreateApplicationBuilder + 配置/CLI 映射 → ConfigureRuntime（选项/DB/UoW/worker/runtime）→ ConfigureGameIntegration（硬编码 Fake）→ configure?.Invoke(builder) → 校验/构建 Host → 取独占租约 → EnsureCreated → 返回 IHost。默认 Program/HostCli run 使用固定 Fake 装配，没有选择游戏的参数。
+HostApplication.Build(args, configure) 顺序：Host.CreateApplicationBuilder + 配置/CLI 映射 → ConfigureRuntime（选项/DB/UoW/worker/runtime）→ ConfigureEngineServices（只注册通用引擎服务）+ ConfigureFakeGameIntegration（Fake 端口、schema、normalizer、动作目录/验证/策略与派生投影）→ configure?.Invoke(builder) → 校验/构建 Host → 取独占租约 → EnsureCreated → 返回 IHost。默认 Program/HostCli run 使用固定 Fake 装配，没有选择游戏的参数。
 
 因此：
 
 - configure 回调是现有的最后注入点；单实例端口“最后注册胜出”只是 DI 机制，Fake 描述符并未消失；多实例端口（IObservationNormalizer、IPreconditionEvaluator、ITriggerConditionEvaluator 等）会把所有注册组成集合，Fake 可能残留/冲突；PortfolioScoreProjector 等默认派生行为也会继续生效。
 - 不要只在 configure 中 Add 真实 IStrategy 就宣称接入完成；不要假定默认 run 会为某游戏自动切换。
 
-### 5.2 推荐：先引擎 commit 提供无 Fake 的通用组合入口，再游戏 commit 实现
+### 5.2 已提供：无 Fake 的通用生产组合入口 BuildWithGame
 
-这是当前缺口，不是现有 API；以下步骤应遵守 commit 拆分：
+**已实现（引擎提交，main 可独立 cherry-pick）**：`HostApplication.BuildWithGame(string[] args, Action<HostApplicationBuilder> configureGame)` 先调用 ConfigureRuntime 与 ConfigureEngineServices，再调用显式传入的 configureGame(builder)，最后校验选项、构建 Host、获取独占租约并确保数据库结构。默认 Fake 步骤完全不执行；没有 --game 选择或自动发现。
 
-1. **引擎 commit（main，可独立 cherry-pick）**：把 Fake 演示装配与通用生产装配分离，提供不注册 Fake 的通用组合扩展点/注册方法，让游戏项目只提供自己端口实现；明确与 Runtime/ActionWorkers 的注册顺序；保留/测试现有 Fake 宿主与 CLI 行为。可在通用层增加游戏集成的描述接口或注册 helper，但不得出现某真实游戏类型/名字/字段/依赖。
-2. **同步引擎测试/项目图**：ProjectGraphTests 当前硬编码允许的引擎/Fake/测试项目并断言仓库所有 csproj 等于清单；ActionBoundaryTests 也以 FakeGameStrategy 为唯一样本。若游戏项目将进入仓库或解决方案，先由引擎 commit 通用地允许 game/<game-id>/ 项目、维持架构依赖规则（游戏→Contracts/可选 Host；引擎不得反向引用游戏）；不要在游戏 commit 偷改通用测试。是否需要单独 game solution/构建过滤也在通用设计中决定。
-3. **游戏分支先准备基线**：从 main 建/更新 game/<game-id>，把所需引擎 commit cherry-pick -x 过来并确认引擎测试通过。
-4. **游戏 commit**：在 game/<game-id>/ 新建游戏实现项目（生产纯规则优先只依赖 Contracts；宿主/适配器若需 Host/DI 则是组合侧依赖）。注册真实 adapter/schema/normalizer/catalog/preconditions/verifier/strategy/derived projector/evaluators；启动入口使用引擎通用生产组合或游戏专属可执行宿主（编译期显式引用真实实现）。真实配置单独绑定、密钥不落库不进 Git/Wiki；运行输出明确是哪一个 game profile，不默默回退 Fake。
-5. **游戏验证与文档 commit**：实现端口/场景测试与最小运行说明；只含该游戏。通用文档只写接入方法/已实现通用能力；游戏专属协议/字段/脚本写游戏自己的 docs。
+- 引擎先注册且不让游戏覆盖的通用服务：StateProjector、ObservationPipeline、DecisionPipeline、ActionDispatcher、VerificationCoordinator、SchedulerCore、RecoveryManager 及它们的公开端口。
+- 游戏回调必须自己绑定游戏配置，并注册玩法所需的 `IObservationSource`、`IActionExecutor`、`IGameStateSchema`、`IObservationNormalizer`、`IActionCatalog`、`IPreconditionEvaluator`、`IActionVerifier`、`IStrategy`。`IDerivedStateProjector` 与 `ITriggerConditionEvaluator` 是可选集合，没注册时不会被 Fake 顶替。
+- 缺少必需端口、游戏回调抛错或选项非法时，启动失败并释放宿主租约；不会回退到 Fake。组合回归在 `tests/Synvanta.Automation.Integration.Tests/GameCompositionTests.cs`：只注册游戏端口的宿主可构建/启停，且容器中没有 Fake 的派生投影与条件评估器。
+- 默认的 `HostApplication.Build(args, configure)` 与 `Program/HostCli` 行为仍保留为 Fake 演示，`configure` 不能用于干净的正式游戏组合。
 
-在通用组合入口尚未落地前，可在游戏分支做不改 main 的接入原型：用自定义可执行宿主显式构造 Core 对象/自有 DI，或通过 Build 回调替换**全部** Fake 注册并用容器解析测试确认无 Fake 残留；这属于实验/游戏专属代码，不能视为已验收的正式接入，也不能在游戏 commit 改 HostApplication 的通用部分或 Fake 项目。正式接入前优先完成上述引擎 commit。
+接入按以下顺序进行：
+
+1. 游戏分支从 main 取到该引擎提交并确认引擎测试通过。
+2. **项目图仍需后续引擎提交**：当前 ProjectGraphTests 仍只允许引擎/Fake/测试项目并断言仓库所有 csproj 等于清单；ActionBoundaryTests 也以 FakeGameStrategy 为唯一样本。游戏项目真要进入仓库或解决方案前，先由独立引擎提交通用地允许 game/<game-id>/ 项目并维持依赖边界（游戏→Contracts/可选 Host；引擎不得反向引用游戏），不要在游戏 commit 偷改通用测试来迎合游戏。
+3. **游戏 commit**：在 game/<game-id>/ 新建游戏实现项目（纯规则优先只依赖 Contracts；宿主/适配器若需 Host/DI 则是组合侧依赖），用编译期显式引用的可执行宿主调用 BuildWithGame 并注册自己的实现。真实配置单独绑定、密钥不落库不进 Git/Wiki；运行输出明确是哪一个 game profile，不默默回退 Fake。
+4. **游戏验证与文档 commit**：实现端口/场景测试与最小运行说明；只含该游戏。通用文档只写接入方法/已实现通用能力；游戏专属协议/字段/脚本写游戏自己的 docs。
 
 ### 5.3 组合实现验收最低要求
 
