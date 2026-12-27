@@ -129,3 +129,8 @@
 
 - 新增 `CustomerOrderRejectCooldownCodec` 对自动拒单失败冷却快照提供严格v1 JSON：精确version与entries，每项正npcId/blockedUntilUnixMs，输出按NPC升序确定；空快照、无序输入规范化和long边界往返通过。
 - 3新Rules测试；本轮重建完整实跑Rules606+Game178=784，零警告错误。仅编解码，尚无文件持久化/锁/协调器/真实10分钟失败记录来源或自动拒单，不发送任何请求；仍默认禁用，编码成功不是执行或到账证明。
+
+## 当前实现进度（round172）
+
+- 新增 `CustomerOrderRejectCooldownFileStore` 显式路径存储顾客拒单失败冷却快照：Missing/Valid/Invalid，目录数据路径Invalid；Write经Codec验证、临时UTF8无BOM/flushToDisk/原子覆盖并清临时，按NPC升序规范JSON。可选非等待合作.lock租约不自动参与读写。
+- 3新Game真实临时目录测试；本轮完整实跑Rules606+Game181=787，零警告错误。仍无持久协调器/账号绑定/真实失败或10min时间源/自动过期清理，不自动拒单或发请求；存储成功不等于发生过拒单失败或动作授权。

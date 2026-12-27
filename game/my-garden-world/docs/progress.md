@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round171）顾客订单自动拒单失败冷却（账号+NPC，10分钟纯快照）严格v1 JSON编解码：仅version+entries，每项npcId/blockedUntilUnixMs数值；输出按NpcId升序确定，空/长边界往返；重复/未知/缺失/错类型/溢出/版本/非正NPC或until/重复NPC全拒，不返回部分。3新Rules测试；本轮重建完整实跑Rules606+Game178=784零警告错误。仅编码，无持久化/实际拒单或发送。
+> 2026-12-28（round172）顾客订单拒单冷却显式FileStore：Missing/Valid/Invalid Snapshot读出、目录目标Invalid read-failed；Write经严格Codec、同目录临时无BOM UTF8/flushToDisk/原子Move并清temporary；可选非等待合作.lock不自动参与读写；不自动记录失败/拒单/清过期/改坏文件。3新Game真实临时目录测试；本轮完整实跑Rules606+Game181=787零警告错误。仅存储无协调器/真实账号/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1464,3 +1464,14 @@
 - 新增3项Rules Facts：空精确JSON及合法性；无序4条含long.Max NPC/until往返排序/精确值、Rules.IsBlocked到截止不阻；null/空白/坏语法/根/重未知缺字段/字符串小数null/非数组；版本0/2/-1越int、npc0/-2、until0/-1、重复NPC、超long边界、Serialize null/坏数组/非正/重复条全拒。
 - 本轮重建后分别实际完整跑Rules606（603+3）与Game178（重跑），总计784，0警告0错误。
 - 限制：仅严格编解码；尚无CustomerOrders FileStore/租约/写回读/协调器、账号实际持久路径/时间来源/失败分类、重复记录/到期清理策略，不自动拒单、不调用订单API/不发送；未接Host或真实同步，保留默认关闭与人工授权边界。
+
+## 本轮新增（goal round 172）
+
+- 新 `Game/CustomerOrders/CustomerOrderRejectCooldownFileStore.cs`：`CustomerOrderRejectCooldownFileStatus Missing=0/Valid=1/Invalid=2`；`CustomerOrderRejectCooldownFileRead(Status,Snapshot?,Error)`；显式路径存储顾客订单自动拒单失败冷却快照。仅存储/读取，不拥有实际失败分类、账号认证或时间源，不执行自动拒单。
+- 构造拒绝null/空白/whitespace并抛ArgumentException，Path.GetFullPath；Read先Directory.Exists目标判Invalid `customer-order-cooldown-file-read-failed`不误报缺失；无文件Missing/null/null不创建；有效读UTF8经Codec：Valid返回规范化Snapshot/error null，codec失败Invalid/null/原codec错误（fallback file-invalid），IOException/Unauthorized→Invalid/null/read-failed。Read只读不记录失败、不执行拒绝、不自动删过期NPC条目、不改坏文件。
+- Write先验证参数：null抛ArgumentNullException，非null不合法Snapshot（规则非法/重复NPC/非正）Codec抛ArgumentException且尚未创建目录；验证后lock内建父目录、同目录唯一隐藏tmp CreateNew/Share.None/WriteThrough无BOM UTF8规范JSON、Flush(flushToDisk:true)、Move(temp,path,overwrite:true)，finally删自己tmp；写IO/权限异常外抛不宣称持久化。合法输入无序快照按顾客ID规则还是同一快照但落盘为升序canonical，回读按升序。
+- 可选`TryAcquireExclusiveLease(out error)`打开`.lock`同路径OpenOrCreate/ReadWrite/Share.None/DeleteOnClose；持有者互斥返回null/`customer-order-cooldown-file-lock-busy`，IO权限错误unavailable；IDisposable幂等释放、不等待不抢锁；Read/Write不自动获取，持有租约仍可写，纯合作可选。
+- 新增3项Game真实临时目录测试：缺失不建文件→Empty精确JSON→新实例Valid空；规则记录NPC5失败→读回blockedUntil Now+600000，截止恰不阻；随后延长NPC5并新增NPC2，回读分别为Now+600000与Now+601000，较早失败不缩短截止，原failed5未变、回读两条有序截止值；手工无序快照写后规范文件精确JSON及读回按NpcId[3,9]；无tmp或lock。
+- 非法输入：构造空白/null Write/bad Snapshot/重复NPC/非正NPC或until抛异常且不建目录；坏JSON账本Read Invalid/null schema并保留原文，后续非法Write不覆盖；覆盖为not-json再读json-invalid保留原样；合法Write Empty恢复Valid；数据路径目录Invalid read-failed；无tmp。租约两实例互斥/同实例重复拒绝/持有期间仍可写正确快照/Dispose幂等释放可重取/lock删除。
+- 本轮分别实际完整跑Rules606（无规则改动、重跑）与Game181（178+3真实临时目录），总计787，0警告0错误。
+- 限制：单文件显式路径与进程内门，原子tmp/fsync/Move尽力无目录fsync掉电恢复实测/迁移；可选租约无自动读保护；无协调器/回读确认/账号账本绑定/真实10分钟失败来源/重复调用分类/自动过期清理策略；未接任何自动拒单流程/订单API/主机发送，默认关闭。Valid或Recorded不是失败发生或动作授权。
