@@ -265,3 +265,8 @@
 
 - 协调器新增`ConfirmInFlightFromEvidence(CyclicNoteRewardClaimEvidence?)`重载：同一合作租约读实际账本→纯证据关联评审，仅结构有效且AttemptId与完整Key匹配真实InFlight、门槛全过才Settle为Confirmed并写盘结构回读Applied confirmed。未证Rejected原原因保原态；坏/占用Unavailable；真实ReadOnly写失败PersistenceFailed/null保持InFlight恢复后重试成功；不确认Pending/Unknown/终态、不解决Unknown、不自动归档/读旁车。
 - 3新Game真实目录测试：真实旁车解码bundle确认仅一次且旁车不变、重复终态拒保持原文；无效bundle/错键/门槛/缺id/Pending全拒不改实际InFlight；外租约/坏账/缺失/ReadOnly失败及恢复重试。本轮完整重跑Rules665+Game238=903，零警告错误。Confirmed仅本地传入证据评审后的状态写入，不验证真实来源也不代表奖励到账或授权；无Host/RPC。
+
+## 当前实现进度（round204）
+
+- 协调器新增`ConfirmInFlightFromEvidenceAndArchive(evidence,evidenceStore)`：先整包绑定评审并持久确认账本；仅Applied后才写规范化证据旁车并Read规范字节核实，成功Archived。拒绝/不可用/账本写失败不触归档；真实ReadOnly旁车导致已确认但归档失败时单独ConfirmedArchiveFailed并保留已Confirmed Ledger与旧旁车，不回滚不自动重试，恢复后可直接归档。两文件顺序编排非原子。
+- 3新Game真实目录测试：Archived后重调Rejected不重建旁车，无效/错键/门槛/Pending不建归档，外租约/attempts只读不归档，旁车只读真实部分成功+恢复写入。最终完整Rules665重跑+Game241=906，零警告错误。仍仅本地证据与归档，不验证权威/到账/授权，无Host/RPC。
