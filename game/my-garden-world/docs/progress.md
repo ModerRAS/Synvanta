@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增并纠正：福利宝箱每轮动作预算必须是显式 1..8，非法值（0/负数/>8）阻断而非回退或夹到 8；新增不可变内存失败冷却记录（普通失败 now+10分钟，成功清空，显式时间判断，不持久化）。**冷却记录不分类异常/停止信号，非耐久状态，不是发送许可；无 Game/Host 或礼包实现**。
+> 2026-12-27 本轮新增：福利宝箱 Game 适配器与独立 Host 组合——canonical drawCnt/reset 全快照、仅空参数单动作、每 tick 最多一个且要求原始 drawCnt>0（不从纯累积零原始量发起）、注入时钟前置、仅同 ActionId 快照恰好消费1且 reset 不回退才确认；4适配器+3真实引擎SQLite测试通过。**保守回执假设未实机；仍单玩法宿主、无真实传输/礼包**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -253,6 +253,15 @@
 - 新增不可变 `BenefitBoxFailureCooldown(long? BlockedUntilUnixMs)` 纯内存记录：`RecordOrdinaryFailure(now>0)` 取 now+10分钟（溢出 long.MaxValue）并与已有更晚截止取最大；`RecordAuthoritativeSuccess()` 清空；`IsBlocked(now)` 只在正 now 且截止>now 时为真；非法时钟不生成窗口。保留原记录不变。planner 的 cooldown 输入仍由调用方显式给出，未自动接入。
 - 明确不是完整失败分类器：不区分超时/会话过期/经验保护停止信号，不记录每接口映射/审计/写前失败，不持久化/重载/重启恢复，不把成功冷却清除当作刷新完成；无 Game/Host、发送/回执/经验/礼包实现。
 - 新增/调整 1 项测试使 BenefitBoxClaimTests 共4项；Rules完整210、Game47共257通过。文档中 round31 的无效预算回退描述已注明纠正并替换，避免将旧不安全行为误记为新要求。
+
+## 本轮新增（goal round 33）
+
+- 规则层 `BenefitBoxStatusReader` 抽取 `TryReadLedger`/`BenefitBoxLedgerSnapshot` 与 `ToSyncValue` 供 Game 复用；仅 canonical benefitBoxTot.benefitBox 且 drawCnt 非负整数、reset 有效正时间的完整快照。
+- 新增 `MyGardenWorld.Game/BenefitBox/`：状态 schema（drawCnt/resetCntTime）、normalizer、空参数 `mygarden.benefitbox.draw` 动作目录、expected effects 记 previousDrawCnt/previousResetAtUnixMs、策略/注入 IClock 前置、ActionVerifier。策略每 tick 最多一个动作；只有原始 drawCnt>0 才提出，纯时间累积出的可用量即使 planner ready 也不自动发起（待回执模型实机确认）。
+- 保守回执模型：同 ActionId 且 Applied/AppliedNoChange 的完整快照 `afterDraw == previousDraw-1` 且 `afterReset >= previousReset` 才 Confirmed；无关联当前可见只 NeedMoreEvidence/Unproven，不变/降2/重置回退不确认，基线不符 Indeterminate。它假设一次 draw 恰好消费一个原始 drawCnt 且 reset 不回退，**不是已实机证实**；没有奖励/经验/背包核对。
+- Host 新增 `BenefitBoxHostConfiguration`、`CreateBenefitBoxConfiguration(raw, policy?, clock)`、`AddMyGardenWorldBenefitBox`、`BuildBenefitBoxHost`；只注册宝箱 draw，不注册礼包。
+- 新增 `BenefitBoxGameAdapterTests` 4 项与 `BenefitBoxHostIntegrationTests` 3 项：规范化/目录/默认禁用/clock 前置/原始量限制/确认与未关联/异常快照；真实引擎临时 SQLite 确认一次重启不重发、禁用零派发、Accepted 无证据在途跨重启不重发。Game 完整 54 项（原47+7），Rules 重新构建 210 项，共264项通过。
+- 仍无持久冷却接线、跨 tick/重启后继续消费剩余量的完整验证（本轮 Host 夹具仅1个原始箱验证清零后不重发）、重试/错误停止分类、经验保护/奖励估值、真实发送权限/传输/回执实证或现代/旧礼包；不能与该独立 Host 外其他切片共宿。
 
 ## 已知边界
 

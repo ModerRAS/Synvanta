@@ -18,6 +18,8 @@ public sealed record BenefitBoxStatusReport(
     bool CappedAtMax,
     bool ConfigAvailable);
 
+public sealed record BenefitBoxLedgerSnapshot(long DrawCnt, long ResetAtUnixMs);
+
 public static class BenefitBoxStatusReader
 {
     public const string PhaseKnown = "known";
@@ -27,17 +29,41 @@ public static class BenefitBoxStatusReader
     public const string ReasonResetUnknown = "benefit-box-reset-time-unknown";
     public const string ReasonClockInvalid = "benefit-box-clock-invalid";
 
+    public static bool TryReadLedger(JsonNode? syncValue, out BenefitBoxLedgerSnapshot snapshot, out string? reason)
+    {
+        snapshot = null!;
+        reason = null;
+        if (syncValue is not JsonObject root || root["benefitBoxTot"] is not JsonObject total
+            || total["benefitBox"] is not JsonObject ledger) { reason = ReasonLedgerMissing; return false; }
+        if (!ledger.TryGetPropertyValue("drawCnt", out var drawNode) || !TryNonNegativeInteger(drawNode, out var drawCnt))
+        { reason = ReasonLedgerInvalid; return false; }
+        if (!ledger.TryGetPropertyValue("resetCntTime", out var resetNode)
+            || !MailExpiryResolver.TryParseTime(resetNode, out var resetAtMs) || resetAtMs <= 0)
+        { reason = ReasonResetUnknown; return false; }
+        snapshot = new BenefitBoxLedgerSnapshot(drawCnt, resetAtMs);
+        return true;
+    }
+
+    public static JsonObject ToSyncValue(BenefitBoxLedgerSnapshot snapshot) => new()
+    {
+        ["benefitBoxTot"] = new JsonObject
+        {
+            ["benefitBox"] = new JsonObject
+            {
+                ["drawCnt"] = snapshot.DrawCnt,
+                ["resetCntTime"] = snapshot.ResetAtUnixMs,
+            },
+        },
+    };
+
     public static BenefitBoxStatusReport Read(JsonNode? syncValue, BenefitBoxConfig? config, long nowUnixMs)
     {
         config ??= BenefitBoxConfig.Defaults(false);
         if (nowUnixMs <= 0) return Unknown(ReasonClockInvalid, config);
-        if (syncValue is not JsonObject root || root["benefitBoxTot"] is not JsonObject total
-            || total["benefitBox"] is not JsonObject ledger) return Unknown(ReasonLedgerMissing, config);
-        if (!ledger.TryGetPropertyValue("drawCnt", out var drawNode) || !TryNonNegativeInteger(drawNode, out var drawCnt))
-            return Unknown(ReasonLedgerInvalid, config);
-        if (!ledger.TryGetPropertyValue("resetCntTime", out var resetNode)
-            || !MailExpiryResolver.TryParseTime(resetNode, out var resetAtMs)
-            || resetAtMs <= 0) return Unknown(ReasonResetUnknown, config);
+        if (!TryReadLedger(syncValue, out var snapshot, out var ledgerReason))
+            return Unknown(ledgerReason!, config);
+        var drawCnt = snapshot.DrawCnt;
+        var resetAtMs = snapshot.ResetAtUnixMs;
         try
         {
             long available = drawCnt;

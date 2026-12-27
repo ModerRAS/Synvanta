@@ -2,11 +2,13 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MyGardenWorld.Game.Achievements;
+using MyGardenWorld.Game.BenefitBox;
 using MyGardenWorld.Game.Collection;
 using MyGardenWorld.Game.DailyTasks;
 using MyGardenWorld.Game.Pearl;
 using MyGardenWorld.Game.SignIn;
 using MyGardenWorld.Rules.Achievements;
+using MyGardenWorld.Rules.BenefitBox;
 using MyGardenWorld.Rules.Collection;
 using MyGardenWorld.Rules.DailyTasks;
 using MyGardenWorld.Rules.Pearl;
@@ -50,6 +52,12 @@ public sealed record DailyTaskHostConfiguration(
 public sealed record PearlDailyFreeHostConfiguration(
     PearlDailyFreePolicy Policy,
     TimeZoneInfo TimeZone,
+    IClock Clock);
+
+/// <summary>Benefit box config/policy plus injected clock. Only the box draw slice is registered, not giftbags.</summary>
+public sealed record BenefitBoxHostConfiguration(
+    BenefitBoxConfig Config,
+    BenefitBoxClaimPolicy Policy,
     IClock Clock);
 
 /// <summary>
@@ -113,6 +121,16 @@ public static class MyGardenWorldHostComposition
         ArgumentNullException.ThrowIfNull(timeZone);
         ArgumentNullException.ThrowIfNull(clock);
         return new PearlDailyFreeHostConfiguration(policy ?? new PearlDailyFreePolicy(false), timeZone, clock);
+    }
+
+    public static BenefitBoxHostConfiguration CreateBenefitBoxConfiguration(
+        JsonNode? rawStaticConfig,
+        BenefitBoxClaimPolicy? policy,
+        IClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return new BenefitBoxHostConfiguration(BenefitBoxConfigReader.Load(rawStaticConfig),
+            policy ?? new BenefitBoxClaimPolicy(false), clock);
     }
 
     public static IServiceCollection AddMyGardenWorldSign(
@@ -222,6 +240,40 @@ public static class MyGardenWorldHostComposition
         {
             registerWorld(builder.Services);
             builder.Services.AddMyGardenWorldPearlDailyFree(configuration);
+        });
+    }
+
+    public static IServiceCollection AddMyGardenWorldBenefitBox(
+        this IServiceCollection services,
+        BenefitBoxHostConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton(configuration);
+        services.AddSingleton(configuration.Config);
+        services.AddSingleton(configuration.Policy);
+        services.AddSingleton(configuration.Clock);
+        services.AddSingleton<IGameStateSchema, BenefitBoxGameSchema>();
+        services.AddSingleton<IObservationNormalizer, BenefitBoxObservationNormalizer>();
+        services.AddSingleton<IActionCatalog, BenefitBoxActionCatalog>();
+        services.AddSingleton<IPreconditionEvaluator, BenefitBoxPreconditionEvaluator>();
+        services.AddSingleton<IActionVerifier, BenefitBoxVerifier>();
+        services.AddSingleton<IStrategy, BenefitBoxStrategy>();
+        return services;
+    }
+
+    public static IHost BuildBenefitBoxHost(
+        string[] args,
+        BenefitBoxHostConfiguration configuration,
+        Action<IServiceCollection> registerWorld)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(registerWorld);
+        return HostApplication.BuildWithGame(args, builder =>
+        {
+            registerWorld(builder.Services);
+            builder.Services.AddMyGardenWorldBenefitBox(configuration);
         });
     }
 

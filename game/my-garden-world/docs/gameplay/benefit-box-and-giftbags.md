@@ -98,7 +98,9 @@
 
 - round30 新增 `BenefitBoxConfigReader` 与 `BenefitBoxStatusReader`（Rules/BenefitBox）：c_benefitBox meta 读取上限/间隔/奖励类型，缺坏配置回退 8/3600；仅 canonical `benefitBoxTot.benefitBox`、非负整数 drawCnt 与有效 resetCntTime、正 now 才输出 known 报告。以内存公式计算可积累数、封顶与下一箱时间，不写回同步。
 - round31 新增 `BenefitBoxClaimPlanner` 默认禁用纯快照预检：只有已知可用箱才产生 min(可用数,有效上限) 条空参数 `gs.benefitBox.draw` 预检候选，有效上限默认8且必须为1..8，round32 纠正为非法预算直接阻断 `benefit-box-policy-invalid`（不回退/夹取）；显式未来冷却截止时间阻断，未知状态/禁用/空闲零候选。固定非写入无非耐久意图；另有不可变内存失败冷却记录（普通失败10分钟、成功清空、显式时间），但不分类异常/停止信号、不持久化。候选不是批量发送许可，每次成功后必须刷新状态再判断。
-- 未实现：持久每接口失败冷却、串行派发/成功后刷新流程/经验保护、Game/Host 或持久意图回执；现代视频礼包与旧免费礼包均未开始。
+- round33 新增 `MyGardenWorld.Game/BenefitBox/` 最小全快照状态/归一化、唯一 `mygarden.benefitbox.draw {}` 目录、策略/注入时钟前置/关联快照 verifier 与 Host 独立配置/注册/构建工厂。每 tick 最多一个，仅原始 drawCnt>0 发起（不从纯累积量发起）；4适配器+3真实引擎 SQLite测试通过：确认一次重启不重发、默认禁用零派发、Accepted无证据在途跨重启不重发。
+- 回执是保守模型假设：同 ActionId 完整快照需 drawCnt 恰减1且 reset 不回退才确认；尚未有真实服务端证据。
+- 未实现：持久每接口失败冷却接线、剩余量/刷新后连续多次成功流程的完整验证、重试/错误停止分类、经验保护/奖励库存估值、真实传输/回执实证或统一宿主；现代视频礼包与旧免费礼包均未开始。
 
 ## 9 未验证与待确认
 
