@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round135）周/成长逐动作失败冷却纯值 `WeeklyRewardActionCooldownRules`：每值绑定有效结构身份，常量每轮5/失败冷却10分钟（仅常量），只RecordBusinessRejection写now+10m并取较晚/饱和不缩短，过期IsBlocked不阻但不自动清，仅RecordAuthoritativeSuccess清同一身份；坏状态/非正钟fail-closed，拒不改状态，Unknown不得调用。3新Rules测试；本轮Rules完整537+Game142实跑=679，零警告错误；无每轮预算状态实现/账本/证据/发送。
+> 2026-12-27（round136）周/成长轮内预算纯内存状态 `WeeklyRewardRoundBudgetRules`：单账号Ready/Pending/InFlight/Unknown，AttempsStarted0..5 + ActiveAction；Reserve有效身份并消费一格置pending，Mark仅pending，Settle仅in-flight；Confirmed/BusinessRejected清pending保持已消费（拒占额），Unknown留active阻再次/推进/滚动；非法outcome/态不改有效值，坏态拒绝回Empty不传坏态。仅Ready才显式Roll新轮清零。3新Rules测试；本轮Rules完整540+Game142实跑=682，零警告错误；无持久/证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1110,3 +1110,13 @@
 - 新增3项Rules测试：常量/null/合法身份与正until/坏身份/零负until/坏钟/阻断前中后；首次10分钟、重复取晚延长、更早now不回退、饱和max、坏钟不写、坏状态拒绝null；过期原值保留、显式成功清同Identity含box身份、不同任务及类型值互不相等独立。修正box合法成功预期。
 - 本轮重建后分别实际完整跑Rules537（534+3）与Game142，共679，0警告0错误。
 - 限制：仅纯逐动作冷却值；未实现每轮全局5次预算状态/原子计数、全动作账本/持久映射、真实时钟/账号/业务错误分类或权威成功证据自动提取；不计入其它享益/冷却或冲突动作。无codec/FileStore/协调器、无自动接入四族资格、无真实回包证据/到账/经验内容保护、无GameHost策略/发送。默认关，冷却值非授权。
+
+## 本轮新增（goal round 136）
+
+- 新增 `WeeklyRewards/WeeklyRewardRoundBudgetRules.cs`：`WeeklyRewardRoundPhase Ready/Pending/InFlight/Unknown`、`WeeklyRewardRoundOutcome Confirmed/BusinessRejected/Unknown`、`WeeklyRewardRoundState(AttemptsStarted,ActiveAction?,Phase)`、Transition与静态Empty。仅单个账号轮内纯内存预算，不含账号字段/时间范围/持久。
+- IsValid：次数0..5；合法phase；Ready须active null（次数0空态或已用若干格）；Pending/InFlight/Unknown须次数>0且ActiveAction通过结构身份规则。非法null/次数越界/enum/phase与active不匹配/坏身份无效。拒绝辅助对无效state返回Empty，不把坏态当结果；有效state拒绝原样返回。
+- Reserve：有效状态+有效动作身份，仅Ready且active null（Pending/InFlight/Unknown→pending-or-unknown-blocks），次数>=5→round-limit；接受次数+1、记录该action、Pending。MarkInFlight仅Pending→InFlight。Settle仅InFlight且合法outcome：Confirmed或BusinessRejected清active为null、Phase Ready、保留已消费次数（业务拒绝不返还额度）；Unknown保留action/次数仅改Unknown。非法outcome→outcome-invalid原有效状态不变。
+- Pending/InFlight/Unknown不能再Reserve；Unknown下Mark/Settle/Roll皆拒且保值，不自动重试/清空。RollToNextRound仅有效Ready且active null→Empty；满载5次仍Ready显式滚新轮才清0，不基于时间自动判断。失败冷却10分钟/身份独立未自动合并在本状态，调用方另用ActionCooldown等规则；同轮业务拒后是否可同身份再试须由外部冷却/真实证据约束，状态机本身只计次数不记已试集合。
+- 新增3项Rules测试：交替确认/业务拒消耗5格（A/B/C/D/另一A任务）每步Reserve/Mark/Settle，次数到5拒绝、显式Roll后可再Reserve；pending阻新Reserve/Roll、只Pending可Mark、只InFlight可Settle、未知保留原action阻四项推进、非法outcome原样拒；null/无效动作Reserve不耗预算、empty各操作拒、重复Mark/非InFlight、十类坏状态拒且Roll返回Empty、满5 Ready可Roll。修正测试构造与拒绝坏态归一。
+- 本轮重建后分别实际完整跑Rules540（537+3）与Game142，共682，0警告0错误。
+- 限制：仅纯轮内状态，无持久/原子并发存储/codec、无跨调用真实轮来源/账号锁和重置审计、无账号内多动作真实映射。不自动查询四族资格或失败冷却，不实现W-06周活跃后重读再算顺序的实际编排；无证据分类/被拒冷却自动应用/到账确认、无真实帐本或奖励经验检查、无GameHost策略/请求发送。本地Confirmed只清预算pending，不代表服务端或到账；Reserve不是授权。

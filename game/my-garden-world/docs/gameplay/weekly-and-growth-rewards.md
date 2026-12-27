@@ -136,3 +136,7 @@
 ### round135 增补
 
 - 纯 `WeeklyRewardActionCooldownRules`/`WeeklyRewardActionCooldown(Identity,Until?)`：每动作身份绑定失败冷却值，仅显式业务拒写10分钟（饱和取晚不缩短），过期查询不阻但不自动清，仅显式权威成功清同一身份；坏身份/坏钟failclosed。每轮5仅常量，未实现预算计数。3新Rules测试；本轮重建完整实跑Rules537+Game142=679，0警告错误。纯值无持久/证据分类/自动资格接入/Host发送，非授权。
+
+### round136 增补
+
+- 纯内存 `WeeklyRewardRoundBudgetRules`：每账号独立轮状态，五次Started含业务拒占额，Reserve置Pending、MarkInFlight、Settle仅InFlight；Confirmed/拒清pending留次数，Unknown保留active阻所有推进；仅Ready显式RollToNextRound清空，坏态归一Empty。3新Rules测试；本轮重建完整实跑Rules540+Game142=682，0警告错误。无持久/自动时钟或证据/冷却组合/实际四族编排/Host发送，非授权。
