@@ -123,3 +123,7 @@
 ### round148 增补
 
 - 纯 `MainTaskRewardAttemptRules`逐TaskId轮账本（ImmutableArray有序条目）：最多10条/至多1未决；同ID任何相位已记录不能同轮再Reserve，终态保留防重，仅唯一Pending可Mark/唯一InFlight可Settle，Unknown全阻，所有终态或空才显式Roll到Empty。3新Rules测试；本轮重建完整实跑Rules561+Game155=716，0警告错误。仅纯内存保守防重，无持久/真实时间轮/回执到账证据/自动冷却联动/Host发送，非授权。
+
+### round149 增补
+
+- 纯 `MainTaskRewardAttemptCodec` v1严格2外层version+entries，每项2字段taskId/phase；序列化仅有效有序唯一最多10条至多1未决账本，保持原排序。读分empty/invalid/schema/version/state（含重复乱序/多未决/超10/非法phase/ID），超long schema。3新Rules测试；本轮重建完整实跑Rules564+Game155=719，0警告错误。仅编解码，无FileStore锁恢复/真实轮回执证据/自动资格冷却/Host发送，非授权。

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round148）主任务逐TaskId轮账本 `MainTaskRewardAttemptRules`：ImmutableArray条目按TaskId升序唯一，默认最多10条，至多1个未决。Reserve仅Ready无未决且<10、同一TaskId本轮任何相位已记录即拒；唯一Pending可Mark，唯一InFlight可Settle为Confirmed/BusinessRejected/Unknown；终态保留阻止同任务重试，Unknown全阻；仅所有条目终态才显式Roll Reset。Public独立于旧单active轮预算，未持久/证据/发送。3新Rules测试；本轮Rules完整561+Game155实跑=716，零警告错误。
+> 2026-12-28（round149）主任务逐TaskID账本v1严格JSON `MainTaskRewardAttemptCodec`：2外层version=1+entries数组（每项精确taskId/phase整数、有序唯一正TaskId、合法phase、最多10条、至多1未决），Serialize仅有效态并确定性输出。TryDeserialize分空白/语法/schema/schema超long/version非1/state语义（重复乱序/非法phase/零负ID/多个未决/超10）；空entries合法。3新Rules测试；本轮Rules完整564+Game155实跑=719，零警告错误；仅编解码无文件锁/真实证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1187,6 +1187,15 @@
 
 - 新增 `PalaceOrders/MainTaskRewardAttemptRules.cs`：`MainTaskAttemptPhase Pending/InFlight/Confirmed/BusinessRejected/Unknown`、`MainTaskAttemptEntry(TaskId,Phase)`、`MainTaskRewardAttemptLedgerState(ImmutableArray<MainTaskAttemptEntry> Entries)`静态Empty、Transition与Reserve/MarkInFlight/Settle/RollToNextRound。使用.NET共享框架System.Collections.Immutable，未新增PackageReference。
 - 目的补足前轮单active纯预算未记逐TaskId历史：本轮账本每条最多一次TaskId，同轮Confirmed/BusinessRejected/Unknown任何已记录ID均拒再次Reserve；最多10条总尝试（与文档默认每轮10一致）；等TaskId间升序保证结构比较/未来codec可预测。仍纯内存，不验证真实轮来源。
+
+## 本轮新增（goal round 149）
+
+- 新增 `PalaceOrders/MainTaskRewardAttemptCodec.cs`：`Serialize(MainTaskRewardAttemptLedgerState?)`、`TryDeserialize(string?,out state,out error)`。v1 JSON外层2字段`version:1`、`entries`数组；每项严格2字段整数`taskId`与`phase`；有序唯一输入由后续Rules.IsValid验证，仅形状和纯内存不变量，不是实际轮/回执证据。
+- Serialize先MainTaskRewardAttemptRules.IsValid（空数组合法），null/非法default/坏entry抛ArgumentException；用InvariantCulture按现有排序输出紧凑JSON、无额外字段。TryDeserialize空白→main-task-attempt-json-empty；JsonDocument语法错→-json-invalid；根非对象/外层缺多未知重复/错类型、entries非数组、条目非对象/缺多未知重复字段、taskId非long整数或phase非int整数→-schema-invalid；整数version非1→-version-unsupported。
+- 对entries长度>10先直接state-invalid（避免构造超额）；JsonDocument超long taskId在TryGetInt64失败归schema；>int phase归schema；phase整数超0..4、taskId零负、重复/非严格升序、pending/inflight/unknown多于1个等由Rules.IsValid统一→-state-invalid；失败state null不抛。包含Json数组顺序不得重排静默修复。
+- 新增3项Rules测试：空精确文本往返；业务拒30/确认5已按5,30排序输出/回读Entries.SequenceEqual；单条confirmed/rejected及7 pending/inflight/unknown各相位roundtrip并查2外层与条目2字段；空白/语法/根类型/缺多未知重复字段/错类型/浮点/字符串、entries null/非对象/null元素/缺字段/重复taskId或phase/未知字段→schema；version0/2/-1版本拒、version溢出schema；phase99/-1、零负ID、重复5、乱序30/5、多pending、多未知、11条→state；超long schema；Serialize null/default/双未决抛。修正测试变量名遮蔽。
+- 本轮重建后分别实际完整跑Rules564（561+3）与Game155，共719，0警告0错误。
+- 限制：仅纯编解码；无显式路径FileStore/tmp+Move/独占锁/fsync/恢复、无持久轮账本/幂等协调器或账号作用域认证；未自动与MainTaskRewardEligibility/RoundRules组合、无真实main配置账本进度证据、冷却/奖励到账/经验验证、无GameHost策略或请求发送。空账本/有效JSON不是请求/授权。
 - IsValid：非null/非default ImmutableArray/长度<=10；entry非null；TaskId>0且严格递增（故唯一排序）；phase合法枚举；Pending/InFlight/Unknown至多1条。有效空数组合法；不把可变数组引用或恶意重复/乱序当有效。拒绝辅助无效state返Empty，有效原样。
 - Reserve：有效状态→正TaskId→同ID已有任何相位条目→already-recorded-this-round；否则若有Pending/InFlight/Unknown→pending-or-unknown-blocks；否则长度>=10→round-limit；接受插入排序Pending。MarkInFlight仅唯一Pending→InFlight。Settle仅唯一InFlight且outcome合法：Confirmed/BusinessRejected/Unknown改该条phase保留ID与总数；非法outcome→outcome-invalid原态不变。Unknown保持active未决，阻新Reserve、Mark、Settle、Roll，后续人工恢复未实现。Roll仅所有条目为终态Confirmed/BusinessRejected（或无条目）→Empty；任何未决阻，不清也不允许自动过期。
 - 已确认/业务拒绝都保留同轮已记录ID；因此业务拒绝后即使冷却结束也须到下一轮显式Roll才能再次尝试同任务，较保守。新轮Roll清空所有TaskId历史；失败冷却模块和本账本尚未自动联动。Confirmed不代表奖励到账，仍仅调用方声明。
