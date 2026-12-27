@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round91）分享奖励补齐培育失败冷却纯规则 `ShareRewardCultivationCooldown`：仅显式 RecordBusinessRejection(now>0) 将截止推到 max(既有,now+30分钟饱和)，Unknown/Pending不调用不改变；显式权威成功清空，过期仅IsBlocked判定不改存储。无效记录/非正时钟 fail-closed，2新Rules测试；本轮Rules460+Game97双套实际通过=557。纯内存不可变，无自动分类/写入/定时器/文件/策略/发送。
+> 2026-12-27（round92）培育分享失败冷却增加显式路径文件存储 `ShareRewardCultivationCooldownFileStore`：严格version1 JSON（恰好version/blockedUntilUnixMs正或null），Missing/Valid/Invalid；显式RecordBusinessRejection(now>0)经独占同路径.lock租约读改写持久取max+30分钟，RecordAuthoritativeSuccess显式清空，无效参数/损坏/争用/写失败不假成功；3项真实临时目录测试，Game完整100本轮通过（97+3）；Rules未改沿用上轮460，共560证据。仍无自动分类/定时器/默认衔接资格bool/策略/Host/凭证/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -713,6 +713,15 @@
 - 新增2项Rules测试：默认/常数/未知不更改/拒绝设置精确截止和边界（now阻断，截止时刻不阻断）/较晚拒绝延长/更早时钟的较小新候选不缩短既有截止→ 权威成功清空且原值不变；非正时钟、invalid记录不变/始终阻塞、long.MaxValue饱和不回绕。
 - 本轮实际完整Rules460项通过（458+2），重建并实际跑Game97项通过，共557项本轮通过。
 - 限制：仅培育线冷却值原语，尚未接入培育资格/尝试账本（`failureCooldownBlocked`仍人工bool）、无业务拒绝/成功分类器或回执、无计时器/自动调用、无文件或SQLite存储/编解码/恢复、无Game/Host策略或发送器。不会自动重试、重置或发分享请求；无平台凭证，不绕广告/分享。
+
+## 本轮新增（goal round 92）
+
+- 新增 Game `ShareRewardCultivationCooldownFileStore`（Game/ShareRewards）：显式非空路径Path.GetFullPath；Read Missing/Valid/Invalid。验证version1精确两字段：version整数=1，blockedUntilUnixMs为null或正int64；重复/额外/错类型/坏JSON/空均Invalid不删除/修复；IO或无权限Invalid read-failed。
+- Write先验证ShareRewardCultivationCooldown有效（仅null或正）并构造JSON，无效抛ArgumentException不建目录/临时/不碰旧文件；同目录唯一隐藏tmp UTF8无BOM，Move(temp,target,overwrite:true)，finally清tmp。无fsync/断电保证/自动修复。
+- RecordBusinessRejection(now) 对now<=0显式Accepted=false arguments-invalid/Cooldown=null不写。有效now取独立 `.lock` FileShare.None独占租约，读缺失=Empty/有效原值/Invalid拒绝；调用纯ShareRewardCultivationCooldown.RecordBusinessRejection，若值未变（如更早now候选不大于原截止）返回unchanged不写；变更才Write。争用/无权限/写失败Accepted=false Cooldown=null原因明确，不假成功。RecordAuthoritativeSuccess同样受租约保护，缺失或Empty unchanged无写入，阳性清空；Write直接调用不自动持租约。
+- 新增3项真实临时目录测试：Missing已知Empty、Record后新store Valid读回30分钟截止、后来拒绝延长、较小候选unchanged、权威成功清除且重复unchanged；预置坏JSON读写拒绝原字节保留、no时钟/负/无效Write拒绝不建目录、有效显式覆盖恢复；外部持OS lock令Record lock-busy且不创建目标，释放后成功。
+- 完整Game100项本轮通过（97+3）；Rules未改沿用上轮完整460项，共560项已有通过证据。仅本机同进程真实文件测试。
+- 限制：冷却文件独立于分享尝试账本/资格规则，无跨文件事务、自动日切清冷却、业务拒绝/成功分类器、回执证据、计时器或自动调用。仍未接入ShareRewardAttemptRules/Coordinator或培育资格failureCooldownBlocked，无策略/Game宿主/SDK合法凭证或发送动作。文件持久化只记内部冷却，不是分享授权；禁止直接分享/模拟广告/绕过平台。
 
 ## 已知边界
 
