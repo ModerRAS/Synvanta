@@ -100,7 +100,8 @@
 - round72 新增不可变纯内存日账规则：显式时区同日/日切清零、Prepare先累计attempts/gold并Pending、非Confirmed pending阻塞、仅InFlight可Settle、Confirmed解除。4测试，Rules431+Game63=494通过。无序列化/原子写前派发/恢复/互斥/自动落账，不构成真实耐久或防重发。
 - round73 新增 FlowerUpgradeGuardLedgerCodec：version1/精确字段集严格JSON编解码，五种pending相位/计数/费用roundtrip，坏JSON/重复缺字段/错version/非整负零/未知相位拒绝。纯字符串，不文件IO/数据库/恢复接线。14测试，Rules445+Game63=508通过。
 - round74 新增 Game层FlowerUpgradeGuardLedgerFileStore：显式路径严格JSON读取Missing/Valid/Invalid、临时文件同目录+File.Move覆盖写入、坏state不触碰文件；真实临时目录3测试跨新store实例读回Pending/InFlight。仅同实例lock无fsync/跨进程锁/自动恢复接线，未接引擎策略/发送。Game66+Rules445=511通过。
-- round75 新增 Game 层 `FlowerUpgradeGuardLedgerCoordinator`：在通过显式路径构造的文件存储上协调日账读取、Prepare 预留、InFlight 推进和结算；显式时区日切，接受写入才返回成功，真实 I/O 异常返回 write-failed/State=null，损坏/缺失文件按严格状态拒绝或初始化。真实临时目录3测试跨四个新实例验证跨“重启”读回、Unknown 阻断、次日清零新预留、损坏文件不被覆盖和写入失败不假成功且清临时文件；Game 69+Rules 445=514 通过。仅实例内串行，未接引擎数据库/发送器、无 fsync/跨进程锁/自动恢复/真实派发。
+- round76 新增可选独占 OS 文件租约：store.TryAcquireExclusiveLease 独占兄弟 .lock（FileShare.None/DeleteOnClose），协调器 Reserve/MarkInFlight/Settle 全程持租约，争用或不可用返回 lock-busy/lock-unavailable 且 State=null 不写账；释放后可预留。2真实临时目录测试覆盖持租约阻断/释放与24个新协调器并发预留恰1 Accepted、其余无部分写入、最终账本一致。Game 71+上轮Rules445=516已有通过证据；只验证本机同进程多句柄争用，未多进程/网络FS实测，无 fsync/自动恢复/引擎DB/先持久后派发/实机。
+- round75 新增 Game 层 `FlowerUpgradeGuardLedgerCoordinator`：在通过显式路径构造的文件存储上协调日账读取、Prepare 预留、InFlight 推进和结算；显式时区日切，接受写入才返回成功，真实 I/O 异常返回 write-failed/State=null，损坏/缺失文件按严格状态拒绝或初始化。真实临时目录3测试跨四个新实例验证跨“重启”读回、Unknown 阻断、次日清零新预留、损坏文件不被覆盖和写入失败不假成功且清临时文件；Game 69+Rules 445=514 通过。当时仅实例内串行，round76补可选文件租约，未接引擎数据库/发送器、无 fsync/跨进程锁/自动恢复/真实派发。
 - 未实现：账本/尝试写入引擎数据库并自动重启恢复、fsync/跨进程锁、原子“先持久后发送”接线、真实失败冷却落账、权威关联回执确认/重复观察处理、每轮计数持久化、动作参数构造/真实发送、Game/Host 或实机。
 
 ## 9. 未验证与待确认

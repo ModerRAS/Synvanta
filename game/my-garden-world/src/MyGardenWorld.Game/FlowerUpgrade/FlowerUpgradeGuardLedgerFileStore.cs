@@ -11,7 +11,7 @@ public sealed record FlowerUpgradeLedgerFileRead(
     FlowerUpgradeGuardLedgerState? State,
     string? Error);
 
-/// <summary>Explicit-path JSON file storage. No implicit default path, timers, locks, or automatic dispatch.</summary>
+/// <summary>Explicit-path JSON file storage. Exclusive OS file leases are opt-in; there are no default paths, timers, or dispatch.</summary>
 public sealed class FlowerUpgradeGuardLedgerFileStore
 {
     private readonly string _path;
@@ -24,6 +24,36 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
     }
 
     public string FullPath => _path;
+
+    /// <summary>Acquires an exclusive sibling .lock file held until the returned lease is disposed. No waiting or stale-lease takeover.</summary>
+    public FlowerUpgradeLedgerFileLease? TryAcquireExclusiveLease(out string? error)
+    {
+        lock (_gate)
+        {
+            FileStream? stream = null;
+            try
+            {
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Ledger path has no parent directory.");
+                Directory.CreateDirectory(directory);
+                var lockPath = _path + ".lock";
+                stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                error = null;
+                return new FlowerUpgradeLedgerFileLease(stream);
+            }
+            catch (IOException)
+            {
+                stream?.Dispose();
+                error = "flower-upgrade-ledger-lock-busy";
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                stream?.Dispose();
+                error = "flower-upgrade-ledger-lock-unavailable";
+                return null;
+            }
+        }
+    }
 
     public FlowerUpgradeLedgerFileRead Read()
     {
@@ -67,4 +97,14 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
             }
         }
     }
+}
+
+/// <summary>Owns one exclusive sibling lock-file handle. Disposal releases it; the process OS reclaims it on crash.</summary>
+public sealed class FlowerUpgradeLedgerFileLease : IDisposable
+{
+    private FileStream? _stream;
+
+    internal FlowerUpgradeLedgerFileLease(FileStream stream) => _stream = stream;
+
+    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
 }

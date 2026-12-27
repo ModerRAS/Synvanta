@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级日账显式路径文件存储（Game层）——缺失/有效/损坏三态读取，严格codec校验；写入先生成同目录临时文件再File.Move覆盖，坏状态不触碰文件、失败清理临时文件。真实临时目录测试跨新store实例重载Pending/InFlight；仅同实例lock、无fsync/跨进程锁/自动恢复接线，也无发送。
+> 2026-12-27（round76）花升级文件日账协调器补齐独占 OS 文件租约：文件存储可选取得同路径 `.lock` 的 `FileShare.None` 租约，协调器的 Reserve/MarkInFlight/Settle 全程持有，读完到替换写之间不允许第二个协作者进入；争用/锁文件无权限分别返回 lock-busy/lock-unavailable 且 State=null、不写账本。真实临时目录 2 项新测试验证租约阻断与释放、24 个新协调器同时预留仅 1 次接受且最终文件一致；Game 完整 71 项通过。仍无 fsync、引擎数据库接线、自动恢复或派发，不等于已自动防重发。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -584,6 +584,13 @@
 - 实际 I/O 异常时返回 `Accepted=false, reason=flower-upgrade-ledger-write-failed, State=null`，不把未确认落盘的候选当耐久结果。损坏文件返回解析错误且不覆盖；缺失文件 Read 保持缺失，只有 Reserve 成功才写盘。无效/缺文件上的生命周期操作拒绝。
 - 真实临时目录新增 3 项 Game 测试：跨四个协调器实例读回 Pending→InFlight→Unknown 的阻断，次日新预留后 InFlight 与 Confirmed；损坏文件 Read/Reserve/MarkInFlight/Settle 全部失败且原字节保留；目标路径为目录致写入失败返回 write-failed/State=null 且无临时文件残留。Game 69 项通过（+3）；未改 Rules，沿用上轮 Rules 445 项通过，合计 514 项通过。
 - 仍仅显式文件上的操作编排；未接引擎数据库/先持久后真实发送、fsync、跨进程锁、独立版本比较、未知写结果回查、自动重启修复或人工恢复接口，无真实动作/回执；不得宣称已自动防重发或实机可用。
+
+## 本轮新增（goal round 76）
+
+- `FlowerUpgradeGuardLedgerFileStore` 新增显式 `TryAcquireExclusiveLease(out error)` 与一次性 `FlowerUpgradeLedgerFileLease`：创建父目录并独占打开同路径 `.lock` 兄弟文件（`FileShare.None`, `DeleteOnClose`），释放或进程退出时 OS 回收；不等待、不抢过期租约、不把锁文件当账本。IO 争用/路径错误为 `lock-busy`，无权限为 `lock-unavailable`，均返回 null 非抛异常。
+- `FlowerUpgradeGuardLedgerCoordinator` 的 Reserve/MarkInFlight/Settle 在实例门内先取得租约，全程覆盖读取、日切/纯转移和文件替换写，结束释放。拿不到租约返回 `Accepted=false, State=null`，不读/不写目标账本。`Read` 不取得写租约，仍可看到原子替换前或后的完整文件；直接调用 store.Write 不自动持租约，只有通过协调器变更是受锁保护的。
+- 真实临时目录新增 2 项 Game 测试：同 store 第二租约及另一 store 的协调器均 lock-busy、不产生账本，释放后 `.lock` 消失且新协调器预留成功；24 个各自新 store/协调器经共同起跑事件并发预留，恰 1 个 Accepted，其余仅为 lock-busy 或 pending-blocks（前者无 State，后者保留尝试1/未持久新账），磁盘最终严格 Valid、attempts=1/gold=80/Pending。测试为本机同进程多句柄争用，未单独跑多进程。
+- Game 完整 71 项通过（69+2）；本轮未改 Rules（沿用上轮 445 项完整通过记录），合计 516 项已有通过证据。仍仅显式本机文件协调：有可选 OS 文件租约，但未经过多进程/网络文件系统验证，无 fsync、引擎 SQLite 写入/恢复接线、先持久后真实发送、自动清残留临时/锁恢复、未知写结果回查或人工恢复流程，无真实派发/实机；不能宣称完整防重发。
 
 ## 已知边界
 
