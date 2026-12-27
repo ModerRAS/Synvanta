@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round226）故事新鲜参数JSON复核错误优先级回归：生产代码未改，为5参数ReviewDocumentedArgumentJson补真实临时目录Fact验证默认关策略+坏JSON仍报invalid、默认关+order不匹配仍mismatch，均在策略检查前；不存在id99优先not-found附实际InFlight，非法id0优先id-invalid附InFlight；显式转Confirmed终态后合法JSON→not-inflight/null Argument/实际终态且bytes不变。完整Rules669+Game271=940零警告。仍只读本地复核，无发送/授权/到账。
+> 2026-12-28（round227）故事惰性参数JSON解析输入上限：Codec新增public const MaxDocumentedArgumentJsonLength=4096，TryParse先检查原始字符串长度（UTF-16 chars），超限即false/null参数/cyclic-story-argument-json-too-long且不进入JsonDocument.Parse；4096内按原严格规则。新1项Game Fact精确边界4096有效、4097拒绝；完整Rules669+Game272=941零警告。仅本地惰性解析资源边界，不改变授权/发送/到账或真实协议。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2016,3 +2016,10 @@
 - 该InFlight状态传不存在attemptId99+关闭策略/null模型/错period→优先not-found/null Argument/附实际InFlight；传id0+坏JSON→优先id-invalid/null Argument/附实际InFlight。前后账本bytes不变。最后显式SettleInFlight(Confirmed)得到真实终态，再传合法JSON+On/Green/原Period→Rejected/not-inflight/null Argument/附实际终态Ledger，终态bytes不变。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game271=940通过，无失败跳过。
 - 限制：只固定本地验证层级/拒绝原因与实际文件只读结果，不证明服务端协议接受、来源真实性、库存或授权；无Host/RPC/签名发送/到账。
+
+## 本轮新增（goal round 227）
+
+- `CyclicStoryRewardClaimArgumentCodec`新增`public const int MaxDocumentedArgumentJsonLength = 4096`；`TryParseDocumentedArgumentJson`在argument=null后、空白检查/String解析前检查`json is not null && json.Length > Max...`→error=`cyclic-story-argument-json-too-long`并false/argument null。超限输入不进入JsonDocument.Parse；UTF-16 code unit长度计数，null不触发长度失败而走empty。4096及以下沿用Round221/222严格对象/字段/范围规则。仅本地惰性codec资源上限，不修改Prepare/Review/写账/网络。
+- `CyclicStoryGuardedInFlightTests`新增1 Fact（Game271→272）：合法紧凑JSON尾部补空格到4096→true、record(1,0)、error null；补到4097→false/null argument/too-long；公开上限常量断言4096。全Game/Rules实跑通过。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game272=941通过，无失败跳过。
+- 限制：4096只是调用方给本地纯解析器的资源上限，不是真实服务端协议最大包/签名输入约束；未验证生产报文或真实Host/RPC，不产生授权/发送/到账。

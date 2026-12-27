@@ -259,4 +259,12 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Documented_argument_json_parser_has_a_4096_character_local_input_limit_before_parsing()
+    {
+        const string core = "{\"batchId\":1,\"orderIdx\":0}"; var atLimit = core.PadRight(CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength); Assert.Equal(4096, atLimit.Length); Assert.True(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(atLimit, out var accepted, out var error)); Assert.Equal(new CyclicStoryRewardClaimArgument(1, 0), accepted); Assert.Null(error);
+        var overLimit = core + new string(' ', CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength + 1 - core.Length); Assert.Equal(4097, overLimit.Length); Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(overLimit, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal("cyclic-story-argument-json-too-long", reason);
+        Assert.Equal(4096, CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength);
+    }
 }

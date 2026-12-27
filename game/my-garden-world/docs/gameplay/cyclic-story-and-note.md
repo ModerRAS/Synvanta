@@ -380,3 +380,8 @@
 
 - 无生产变更；新1项Game真实目录Fact锁定5参数JSON复核错误顺序：默认关闭策略下坏JSON仍invalid、错order仍mismatch（parse/Key先于政策）；不存在id99→not-found、id0→id-invalid均附真实InFlight/零写；真实Confirmed终态后合法JSON→not-inflight/null参数/实际终态且bytes不变。
 - 本轮Release重建Game零警告；完整Rules669+Game271=940通过。仍只读本地校验，不证明服务器权威/库存或授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round227）
+
+- 故事惰性参数JSON Codec新增公开上限常量4096 UTF-16字符；TryParse在解析前先拒超长输入（false/null参数/cyclic-story-argument-json-too-long），不进入JsonDocument.Parse，上限内仍严格结构/整型/范围。新1项Game测试精确验证4096有效、4097拒绝。
+- 本轮Release重建Game零警告；完整Rules669+Game272=941通过。仅本地解析资源边界，不代表真实协议限制或授权；无Host/RPC/发送/到账。

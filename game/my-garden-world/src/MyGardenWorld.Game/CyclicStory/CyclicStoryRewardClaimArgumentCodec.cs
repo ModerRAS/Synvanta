@@ -5,9 +5,12 @@ namespace MyGardenWorld.Game.CyclicStory;
 /// <summary>Strict local parser for the inert documented reward argument shape only. It never accepts authority or sends.</summary>
 public static class CyclicStoryRewardClaimArgumentCodec
 {
+    public const int MaxDocumentedArgumentJsonLength = 4096;
+
     public static bool TryParseDocumentedArgumentJson(string? json, out CyclicStoryRewardClaimArgument? argument, out string? error)
     {
         argument = null;
+        if (json is not null && json.Length > MaxDocumentedArgumentJsonLength) { error = "cyclic-story-argument-json-too-long"; return false; }
         if (string.IsNullOrWhiteSpace(json)) { error = "cyclic-story-argument-json-empty"; return false; }
         try
         {
