@@ -139,3 +139,7 @@
 ### round152 增补
 
 - 纯 `PalaceOrderSubmissionEligibilityRules`默认关提交候选：需调用方显式进入/刷新权威态、完整订单字段、正ID/需求、非负库存足够、明确权威剩余每日次数>=1、无pending/冲突；双倍金币仅显式RequireDoubleGoldWindow才需明确Active且余量>=60000ms。3新Rules测试；本轮重建完整实跑Rules567+Game160=727，0警告错误。仅必要纯候选，无真实订单选择/预留原子或每日次数来源/缺货回执到账/耐久冷却/Host发送，非授权。
+
+### round153 增补
+
+- 纯 `PalaceOrderShortageRecoveryRules`：显式TryRecordShortage记正订单ID与非负当时库存；后续仅新鲜权威同步且无刷新/pending未完成时，订单变化或同订单库存严格更高才MayReevaluate true，相等更低未知阻。仅重新评估线索，不解析真实缺货、不重试提交、不授权；无持久/冷却/证据分类/Host发送。3新Rules测试；本轮重建完整实跑Rules570+Game160=730，0警告错误。

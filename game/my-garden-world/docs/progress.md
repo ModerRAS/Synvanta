@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round152）宫殿订单提交纯资格 `PalaceOrderSubmissionEligibilityRules`：Policy默认关且RequireDoubleGoldWindow默认false；显式开需进入/刷新后的权威态、订单字段完整、正订单ID/正需求、库存非null非负且足够、明确权威剩余每日次数>=1、无pending/冲突；可选显式双倍金币门需Active明确Yes、Remaining非null非负>=60000ms。不处理真实订单/库存预留/原子版本/到账。3新Rules测试；本轮Rules完整567+Game160实跑=727，零警告错误；无发送。
+> 2026-12-28（round153）宫殿订单缺货后再评估纯规则 `PalaceOrderShortageRecoveryRules`：仅显式TryRecordShortage(正订单ID,非负当时库存)形成记录；后续必须新鲜权威同步、无刷新/pending未完成、观察订单正：订单改变→可再评估（不看库存）；同订单需观察库存非null非负且严格>缺货时库存→可再评估；相等/更低或未知阻。MayReevaluate仅重查线索，不是可提交/重试；无真实缺货分类/持久/发送。3新Rules测试；本轮Rules完整570+Game160实跑=730，零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1207,6 +1207,16 @@
 
 - 新增 `PalaceOrders/PalaceOrderSubmissionEligibilityRules.cs`：`PalaceOrderFact Unknown/No/Yes`；`PalaceOrderSubmissionPolicy(bool Enabled=false,bool RequireDoubleGoldWindow=false)`；`PalaceOrderSubmissionEvidence(AuthoritativeAfterEnterRefresh,OrderId?,OrderFieldsComplete,RequiredQuantity?,AvailableInventory?,DailyAllowanceAuthoritative,RemainingDailyCompletions?,DoubleGoldActive,DoubleGoldRemainingMs?,PendingOrConflictBlocks)`；`PalaceOrderSubmissionDecision(Eligible,Reason)`。纯默认关宫殿提交候选，不调用enter/finish/预留/发送。
 - 常量`MinimumDoubleGoldRemainingMs=60000`；默认Policy不要求双倍金币（旧默认忽略；新默认关）。Evaluate：policy null/missing；disabled即使坏证据也先拒；evidence null/missing；AuthoritativeAfterEnterRefresh必须true否则not-authorized-by-enter-refresh；OrderFieldsComplete精确Yes；正OrderId、正RequiredQuantity；AvailableInventory非null非负；DailyAllowanceAuthoritative精确Yes；RemainingDailyCompletions非null非负且>=1（0→daily-limit）；PendingOrConflictBlocks true阻；仅RequireDoubleGoldWindow=true时验证DoubleGoldActive精确Yes与Remaining非null非负>=60000ms（59999/0→window-too-short，未知→对应未知/invalid）；最后AvailableInventory>=RequiredQuantity含相等才candidate。
+
+## 本轮新增（goal round 153）
+
+- 新增 `PalaceOrders/PalaceOrderShortageRecoveryRules.cs`：`PalaceOrderShortageRecord(OrderId,InventoryAtShortage)`、`PalaceOrderRecoveryObservation(FreshAuthoritativeSync,ObservedOrderId?,ObservedInventory?,PendingOrRefreshIncomplete)`、`PalaceOrderShortageReevaluationDecision(MayReevaluate,Reason)`；TryRecordShortage(orderId,inventory)/IsValid/Evaluate。仅缺货之后“允许重新评估”的纯门，绝不重试提交或证明已到到账。
+- TryRecordShortage仅正orderId且inventory>=0接受（库存0合法）返回record，否则null不抛。IsValid record非null/ID正/库存非负。记录须来自真实业务缺货语义由调用方保证；本规则不做错误文本/码解析，不自动将未知/超时/失败归缺货。
+- Evaluate：record非法→invalid；observation null→missing；FreshAuthoritativeSync false→not-fresh-authoritative；PendingOrRefreshIncomplete true→refresh-or-pending-incomplete（先刷新/缺货回填未完成不查）；ObservedOrderId nonnull正否则observed-order-unknown；若观察订单≠旧订单→MayReevaluate true（order-changed，库存未知/负/低仍仅重新评估）；同订单时ObservedInventory必须非null非负否则observed-inventory-unknown-or-invalid；必须严格大于记录InventoryAtShortage才inventory-recovered；等于或更低→inventory-not-recovered。
+- 输出仅布尔可再评估，不转成PalaceOrderSubmissionEligibility；后续仍须满足提交完整纯资格、实际库存预留/原子版本、真实订单选择与到账等未实现条件。没有时间退避/冷却、没有自动等待缺货回升或定时再查、没有把同订单库存回升当作可提交授权。
+- 新增3项Rules测试：记录正/零库存/ID零负/库存负/nests；非法record三值均阻，null观察/旧同步/未完成刷新均阻；同订单等/低/零库存阻、未知负库存阻、严格高/极大库存可再查；订单改变即便库存0/null/负可再查、新订单null/0/负阻、非新鲜或pending即使订单变化仍阻、另一合法record回看回升；全部只MayReevaluate非提交。
+- 本轮重建后分别实际完整跑Rules570（567+3）与Game160，共730，0警告0错误。
+- 限制：仅纯缺货后重评估判断，无真实缺货响应识别/缺货记录持久/跨轮存储、无真实同步来源认证或库存回升因果证明、无冷却/重试次数/到账与经验保护证据、无订单切换提交/预留结算、无GameHost策略或gs.orderPalace.*发送。默认关，MayReevaluate仅线索非授权。
 - 双倍金币关闭时完全忽略金币Active/Remaining（含Unknown/负）；是显式配置门，不把默认要求加上。金币活动/余额/库存/订单字段均调用方不可信事实，无真实来源校验；没有订单标识/来源选择规则、orderPalace多源唯一性、字段结构解析、真实每日计数/上限字段验证。
 - Pending/Conflict bool只能由调用方声明；本层未实现P-03固定订单选取/来源暴露，P-04同库存版本预留及原子结算，P-07/08成功前不扣减、缺货记录，P-09错误分类，以及真实双倍窗口时间。因此通过仅是必要纯条件候选，甚至不是完整安全提交权限。
 - 新增3项Rules测试：默认关闭/false金币门槛/常量、启用with ready候选、库存等于需求通过低于/0阻、未刷新权威/字段Unknown或No或非法枚举、ID/需求null零负、库存null负、pending阻；每日允许事实Unknown/No/非法、剩余null负、0阻与≥1通过及极大long；默认模式忽略金币Unknown/负；Gold模式Yes+60000/60001通过、Active其他值阻、Remaining null负阻、59999/0 window-too-short。
