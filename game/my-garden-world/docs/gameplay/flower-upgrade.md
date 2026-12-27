@@ -101,6 +101,7 @@
 - round73 新增 FlowerUpgradeGuardLedgerCodec：version1/精确字段集严格JSON编解码，五种pending相位/计数/费用roundtrip，坏JSON/重复缺字段/错version/非整负零/未知相位拒绝。纯字符串，不文件IO/数据库/恢复接线。14测试，Rules445+Game63=508通过。
 - round74 新增 Game层FlowerUpgradeGuardLedgerFileStore：显式路径严格JSON读取Missing/Valid/Invalid、临时文件同目录+File.Move覆盖写入、坏state不触碰文件；真实临时目录3测试跨新store实例读回Pending/InFlight。仅同实例lock无fsync/跨进程锁/自动恢复接线，未接引擎策略/发送。Game66+Rules445=511通过。
 
+- round83 新增内存线程安全 FlowerUpgradeGuardRunCounter(TryRecordAttempt显式限额/ResetForNewRun显式重置)与FlowerUpgradeGuardRunEvidenceSource(组合内存run计数和真实冷却文件reader)。2测试含32并发cap3恰3、Reset、真实冷却读回；Game91+上轮Rules445=536证据。仍纯手动无持久/自动动作生命周期，未策略/执行/Host运行循环/发送。
 - round82 新增 Host 显式可选 DI 注册 AddMyGardenWorldFlowerUpgradeGuardAdapters：只装配观察schema/normalizer、动作目录、前置评估器、验证器；不注册策略/执行器/传输/写状态/后台服务，未接Host工厂或Runtime循环。2项独立容器测试解析/单例/无策略/参数保护；Game89+上轮Rules445=534证据，不能视为完整可运行游戏宿主或发送许可。
 - round81 新增 Game 显式文件拒绝冷却存储与 IFlowerUpgradeGuardCooldownReader：严格 JSON version1，显式 RecordBusinessRejection/RecordAuthoritativeSuccess 才持租约原子替换写，缺失为空/损坏抛异常不回退；接入 round80 文件状态源与引擎前置。4真实临时文件测试含新实例读回、损坏/锁阻断、引擎前置阻塞与清除恢复；Game87+上轮Rules445=532已有证据。账本与冷却分开非原子，无自动分类/成功接收接线/策略/执行器/Host/发送/实机。
 - round80 新增 Game 只读 FlowerUpgradeGuardFileStateSource 接协调器文件日账到 IFlowerUpgradeGuardStateSource：真实时钟+时区读取，缺失为空、损坏null Unknown、pending阻断、Confirmed计数入纯前置；当轮次数/冷却由调用方 IFlowerUpgradeGuardRunEvidenceSource 提供，无写入或持久冷却。3真实文件合成测试，Game83+上轮Rules445=528已有证据；仍无策略提案/执行器/Host注册/协议发送或持久冷却实现。

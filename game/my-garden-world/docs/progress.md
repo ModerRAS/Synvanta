@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round82）花升级守卫评估适配器显式 Host DI 注册：新增 `FlowerUpgradeGuardHostComposition` 扩展 `AddMyGardenWorldFlowerUpgradeGuardAdapters`。仅可选注册观察schema/normalizer、动作目录、前置评估器、验证器及配置，刻意不注册 IStrategy、执行器、传输、账本写/冷却记录或后台服务；无启动宿主/组合进运行时空循环。2组DI测试（含服务解析、单例、无策略、空依赖不变），完整Game89项通过；Rules未改沿用445。
+> 2026-12-27（round83）花升级守卫运行证据补齐：新增 `FlowerUpgradeGuardRunCounter`（内存线程安全当轮计数，仅显式 TryRecordAttempt 达上限拒绝，ResetForNewRun 显式重置且调用方保证无在途）与 `FlowerUpgradeGuardRunEvidenceSource`（组合当轮计数和 round81 真实冷却文件 reader 实现运行证据接口）。2项合成/并发测试验证32并发cap3恰3、重置、真实冷却文件读回；完整Game91通过，Rules未改沿用445。无自动记录/重置/持久计数、未接策略/执行器/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -643,6 +643,13 @@
 - 新增2项 DI/Game 测试（一个 Fact 内多场景）：独立ServiceCollection注册后返回同集合；解析到各确切实现、前置为单例；IStrategy解析为空；未配置模式的真实前置Evaluate在空投影上明确PolicyDisabled；目录校验真实参数成功；normalizer规范化空JSON投影。null services/config及各必需依赖抛ArgumentNullException且集合保持空。测试仅DI容器与合成契约，不启动真实Runtime/DB/网络。
 - Game完整89项通过（87+2），Rules未改沿用上轮445项完整通过记录，共534项已有通过证据。
 - 限制：注册是适配器集合的局部容器契约测试，未接入既有游戏Host工厂、统一多玩法宿主或引擎运行循环；与其它单玩法共宿/多schema解析冲突未解决也未验证。无策略/动作提案/执行/Host SQLite生命周期/真实协议回包/实机；通过前置或验证器不等于可发送。
+
+## 本轮新增（goal round 83）
+
+- 新增 `FlowerUpgradeGuardRunCounter`：纯内存int计数，Volatile读取；`TryRecordAttempt(maxPerRun)` 非正上限拒绝，循环CAS只在不超上限时增一，溢出由上限约束；`ResetForNewRun()` Interlocked显式置0，调用方必须在无上一轮动作在途时调用。不自动随引擎动作、账本预留或回包增减，不落盘，不提供真实轮生命周期监督。
+- 新增 `FlowerUpgradeGuardRunEvidenceSource : IFlowerUpgradeGuardRunEvidenceSource`：构造要求各自非空，ReadUpgradesThisRun读内存counter，ReadCooldown委托给注入 `IFlowerUpgradeGuardCooldownReader`（可接真实显式文件存储AsReader；缺失为空、无效抛异常）。只组合读取，不记录/清除冷却、不重置计数。
+- 新增2项测试：单线程cap0/-1拒绝、达2后拒第三、显式Reset再记录；32 Task同起跑争cap3，恰3接受且Value=3。组合源对接真实临时冷却文件：缺文件返回空冷却，真实显式记录拒绝后读到同一正截止值，无文件/参数null抛ArgumentNullException。完整Game91项通过（89+2），Rules未改沿用上轮445项完整通过记录，共536项已有通过证据。
+- 限制：运行计数仍在内存且完全手动，不自动在耐久预留/派发时加一，不自动在重启/取消/结果分类时重置；误用可在预留前虚耗预算或新轮计数未清零（后者被引擎一致性检查拦）或跨轮提前重置。无策略提案/动作调度/执行器/真实回包分类/Host运行循环接线或实机，不能据此类宣称已完整执行MaxPerRun或防重发。
 
 ## 已知边界
 
