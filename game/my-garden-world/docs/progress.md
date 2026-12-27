@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水车本地水桶懒生成纯规则——显式时区本地日的不可变内存状态，在剩余可领额度与桶存在上限共同容量内按配置30秒节拍懒生成、封顶、满额停表、扩容后重新起表；跨本地日清零本地桶与配额表，时钟回拨保持原状态不重复生成。坏配置/额度/旧状态 fail-closed；无持久化、无对账、无领取/skip/发送许可，仍无实机。
+> 2026-12-27 本轮新增：水车收桶保守证据纯规则——仅当 before/after 完整水车状态 known、claim 数恰好 +1、前后水滴均为可信服务端权威且严格正向增加不超过配置最大奖励时才返回 Confirmed；仅 claim +1 而水滴未升/权威未知留待 Pending；权威增量超过配置最大上限标为异常只作旁证，即便 claim +1 也不确认；纯无状态，无动作关联/耐久尝试/发送或实机。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -412,6 +412,15 @@
 - 安全边界：时钟回拨 now<lastObserved 返回原状态引用、generated=0、ClockRolledBack=true、Changed=false，不裁剪不生成；跨日不继承旧日本地桶。坏 config/remaining/now/state 均 Valid=false,State=null 且无变更。算术 checked，溢出 fail-closed。状态没有 profile/账户绑定、持久化、重载、同步对账或失败冷却字段（失败退避仍独立不可变规则）。
 - 设计差异：相对于只读旧参考的机器本地日，本实现强制注入 TimeZoneInfo（测试UTC+8跨日与UTC仍同日）；按已记录每日重置语义清零本地存储估算，旧实现是否跨日保留本地计数未被本实现继承。此为纯确定性本地计时模型，不证明服务端实际有桶、不抽奖励、不发 `enter/recv/skip`、不与策略/GameHost 接线。
 - 新增6项测试：首次/未到期；到期边界/长间隔按容量截断/重复观察不重复计；封顶/剩余容量扩容/裁剪；显式时区跨日与UTC对照；回拨不改状态；坏配置/额度/时钟/旧状态失败关闭。Rules 完整296项、Game 完整63项，共359项通过。
+
+## 本轮新增（goal round 54）
+
+- 新增 `Rules/GardenWater/WaterwheelReceiveEvidence.cs`：`WaterwheelReceiveEvidenceEvaluator.Evaluate(before,after,beforeAuthority,afterAuthority,config)` 先验严格配置 Available 与前后完整服务端状态 Known，否则 Unavailable，不产生证据。计算 claim 差与权威水滴差；客户端推算/失效/null 权威不计作差值。
+- 保守证据规则：仅 claimAfter-claimBefore==1、前后水滴权威都 CanConfirmReceipt、水滴差>0 且<=c_waterwheel 配置最大奖励（WaterRewards max）才 `Confirmed`，同时携带 StateAdvancedExactlyOne/两种差值/abnormal=false。任一侧权威不可用仍可保留 StateAdvancedExactlyOne=true，但 PendingWaterSync 且 WaterDelta=null，不确认。
+- `PendingWaterSync`：claim恰+1但权威水滴未增（0/负/不可用），稳定区分 before/after 不可用与未增原因。`WaterIncreasedWithoutClaimApplication`：权威水滴增加但 claim 未恰+1（同数或跳变），不确认。claim 减少/重置为 NotObserved(regressed-or-reset)，跳变未增为 NotObserved(jumped)，同数同水为 NotObserved(unchanged)。
+- W-17异常：只要两权威可信且水滴差>配置最大奖励，优先 `OutOfRangeWaterDelta`、IsAbnormalWaterDelta=true，不确认，即使 claim恰+1；此超限只作旁证。没有最低奖励/精确奖励额度验证（自然恢复可叠加），没有新发送/冷却/重试。
+- 明确边界：该函数仅比较调用方提供的状态，不提供动作/请求关联、snapshot链接、权威新鲜度、持久尝试或在途锁；Confirmed只是观察证据分类，不是发送回执/持久到账/实机证明。无 Game/Host 或接口参数生成。
+- 新增5项测试：精确+1且水滴正增量/边界max确认；未增/客户端推算/失效/无基线/下降留Pend；仅水增/claim跳变/回退/不变不确认；超配置max即使+1也异常；缺配置或不可用状态Unavailable。Rules完整301项、Game完整63项（无Game源码改动，提交前重跑），共364项通过。
 
 ## 已知边界
 
