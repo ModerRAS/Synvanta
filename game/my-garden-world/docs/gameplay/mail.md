@@ -1,5 +1,7 @@
 # 邮件：玩法要求与限制
 
+> 状态：部分实现（仅本地字段结构清单、去重与只读排除纯规则；未读取 c_mail/c_rwd 模板、未判临期/经验保护/预算冷却，无任何领取计划、发送、Game/Host 或实机；`LocallyNotExcludedIdentities` 不可当可领取候选）。
+
 > 只读依据：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。主要事实来自 `work/mail-state.mjs`、`work/mail-line.mjs`、`work/automation-settings-defaults.mjs`、`work/automation-settings-normalize.mjs`、`work/automation-settings-readers.mjs`、`work/claim-terminal-ledger.mjs`。旧指南、旧测试和注释中的实测陈述仅作线索。
 
 ## 1 玩法是什么
@@ -76,6 +78,8 @@
 - 确认口径：请求函数成功仅证明收到响应；旧代码把 `requestSync` 成功放进 `claimedActions`，随后仅以同步刷新展示。新实现必须有明确奖励/附件状态或邮件已领字段的权威变化，排除并发他端领取后记录；无法确认则不明，不能把合并回包或估算经验当到账。
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+> 实现进度（2026-12-27）：`MyGardenWorld.Rules/Mail/MailInventory.cs` 已落地纯只读 `MailInventoryScanner.Scan`：合并 `mailTot/$mailTot` 的 list/mailAll/map，规范化 msId/allId 身份并去重，按本地可证字段排除 deleted/picked/无附件/非法项/负附件/付费字段/refund 关键字，报告固定 `ClaimEligibilitySupported=false`、`WritesSupported=false`、`RequestAttempted=false`；3 项测试通过。仅结构清单，**没有 c_mail/c_rwd 退款模板/有效期、临期排序、经验估算/保护、每轮8封预算/冷却、领取计划/回执/持久账、Game/Host、发送或实机**；未排除本地字段绝非可领取或授权。
 
 - 规则层：`MailEligibility`（跳过分类/付费与退款负值防御）、`MailIdentity`（ID 组合及稳定脱敏键）、`ExperienceEstimate`（附件和配置回退来源）、`ExpiryResolver`、`MailClaimPlanner`（经验保护裁决与确定性排序），全部为纯函数/纯值对象。
 

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：经验保护 follow 的纯不可变状态转移——安全权威升级可推进 ceiling/last level/exp；安全阀异常将 breached 锁存并保留，之后正常观察只能返回 AlreadyBreached、不能自动清除；仅显式 confirmed 人工重布防可清熔断并重置历史。**仍为内存纯记录，无持久化/SQLite状态存储、无同步观察/真正动作、无 protect 模式 ceiling 等完整状态机；不是已上线全局保护**。
+> 2026-12-27 本轮新增：第六项玩法「邮件」的纯本地字段结构清单——只读 `mailTot/$mailTot` 的 list/mailAll/map 合并去重、msId/allId 动作身份规范化，跳过删除/已领/无附件/付费字段/退款关键字/负附件/坏条目；不生成 `gs.mail.pick`、不判可领。**未解析 c_mail/c_rwd 退款模板、临期/过期排序、经验保护、冷却、持久账或任何发送，`LocallyNotExcludedIdentities` 不是领取候选**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -33,6 +33,7 @@
 | 经验保护阈值与动作前判定（纯规则，跨玩法前置闸） | `src/MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardRules.cs`、`docs/gameplay/experience-guard.md` | 新增 4 项测试；完整游戏方案 218 项通过（规则 178 + 适配/宿主/CLI 40）。`ExperienceGuardPolicy` 默认 protect/0.5%；非法/缺失模式回落 protect，负数/非 0.01 百分点精度/溢出值阈值不生效回落 0.5，零阈值有效；`follow` 的 EffectiveThresholdPercent 恒 0。`TryCalculateThreshold` 全 decimal：R>0 且阈值合法，`Reserved=ceil(R×p/100)`、`Limit=R−Reserved`（示例 R=1000,p=.5→5/995）。`Evaluate` 对账户经验 null/负→account-experience-unknown，R null/≤0→required-experience-unknown，收益 null→experience-estimate-unknown，负收益→experience-estimate-invalid；仅 p>0 且 gain>0 且 projected≥Limit 阻断；p=0 不按阈值阻断但未知/负值仍阻断；current+gain decimal 溢出也阻断；输出模式/有效百分比/保留量/上限/预测 | 仅无状态阈值与单动作判定；没有持久 ceiling/state，无 follow 权威观察自动跟进、等级跳变/单次经验/矛盾观察安全阀与熔断人工重置，无经验估算器/结算/冲突归并/状态读取失败阻断，无 Game/Host 接入或真实发送；默认未接入任何业务动作，不能声称全局经验保护已生效 |
 | 经验保护 follow 自动跟进安全阀（纯规则） | `src/MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardFollow.cs` | 新增 4 项测试；完整游戏方案 222 项通过（规则 182 + 适配/宿主/CLI 40）。`ExperienceGuardFollowPolicy` 默认 MaxLevelJump=5、MaxExpMultiplier=10，非法 jump<1/null 回落5、multiplier<1/null回落10，构造值在 Evaluate 再次归一化。`ExperienceGuardFollowSafety.Evaluate(previousLevel,observedLevel,ceilingLevel,currentExp,requiredExp,actualExpDelta,deduplicatedDelta,policy?)` 仅对 observed>ceiling 判定：previous 缺失 jump=0，否则相邻差；jump≥max→BreachedLevelJump；单次 gain（优先合法 actual，否则合法 dedup）≥required×multiplier→BreachedExpGain（乘法溢出 fail-closed同码）；随后 current≥required>0→BreachedExpLevelMismatch；否则 SafeToFollow。达到 ceiling 不前进。缺失/负 current/required/gain 不凭空判 anomaly，也不代表动作获准。输出 ShouldFollow/Breached/Jump/ExpGain/Reason；无状态变更 | 仅无状态异常分类；没有持久 ceiling/breached 状态、自动跟进写入、熔断后禁止自动解除或人工重布防、等级/经验观察/结算/确切估算、经验保护状态机读取失败阻断、Game/Host 或任何动作接入；不能把 SafeToFollow 当发送许可 |
 | 经验保护 follow 不可变状态转移与人工重布防（纯规则） | `src/MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardFollowState.cs` | 新增 4 项测试；规则项目 186 项、Game 项目 40 项分别通过（合计 226）。`ExperienceGuardFollowState(ceiling,breached,reason,lastLevel,lastExp)` 不可变；`ApplyAuthoritativeObservation` 校验负等级/经验无效不变，已 breach→AlreadyBreached原样返回；ceiling缺失→NoCeiling；observed≤ceiling只记录最后有效level/exp；更高时调用 FollowSafety 纯分类，Breached 则锁存 breached/reason并记录最后值，SafeToFollow 则 ceiling=observed、记录last、保持未breach；`TryManualRearm(confirmed=false/ceiling<0)`不改，confirmed true 才清 breached/reason并重置 last、设置新ceiling。无任何 I/O/时间/账号/持久版本/加密字段 | 仅纯内存记录与转换；无持久化存储/重载/状态版本/写入失败阻断、无只读同步观察服务、无 protect 模式的常规超 ceiling 布防/阈值+ceiling 联合决策/breached 全模式、无结算/经验估算/人工确认界面/GameHost/任何动作接入；StateOutcome.InvalidObservation也用于重布防失败，非完整状态机 API |
+| 邮件本地字段结构清单（纯只读规则，第六项玩法） | `src/MyGardenWorld.Rules/Mail/MailInventory.cs`、`docs/gameplay/mail.md` | 新增 3 项测试；Rules 项目独立完整189项通过 + Game项目40项通过（合计229）。只读 `mailTot`/`$mailTot`（两存必须深相等），支持 tot 数组或对象 list/mailAll/map；身份 allId>0 归一 msId=0，否则 msId>0，否则 identity-invalid；同一身份只保留首次。仅检查邮件对象本地字段：isDel/isPick、非空 items、数值项、负数量、七个付费字段存在非null、tmpKey含refund（不区分大小写）；无本地排除原因只记 inspect-only 与 LocallyNotExcludedIdentities 供后续审查。报告固定 ScanOnly=true、RequestAttempted=false、WritesSupported=false、ClaimEligibilitySupported=false | 仍未读取/校验 c_mail 模板退款、c_rwd、hours/eTime 临期排序、经验估算/保护、8封预算/冷却；无任何 Mail Game/Host/发送/到账证据/持久账或实机；本地未排除并非可领取 |
 | 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：174 项通过（规则 152 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
@@ -43,7 +44,8 @@
 4. 每日任务：只读配置/快照/扫描、默认禁用的纯规则单任务规划/回证、Game 适配器与引擎 SQLite 临时库闭环已通过；下一步是真实发送器的 `{id}` 线缆编码与回包错误提取、普通轮预算与失败冷却、独立宝箱开关/动作/证据（未设计实现）、分数估算、统一多玩法宿主及授权后的实机验证；不得继承旧普通轮自动 `enter`（当前默认关闭，未实机验证）。
 5. 活动奖励（仅为紫打call）：只读定位与默认禁用预检纯规则已落地（4 项测试）；下一步必须先设计每账号耐久尝试表（batchId、活动实例、受信日键、attemptId、Dispatched/Unknown/终态唯一约束）与先落盘后发送的门、再谈 Game/Host 与唯一白名单动作；当前无发送/写前意图/到账证据，禁止把 pure eligible 当授权。
 6. 经验保护：decimal 阈值/无状态判定、follow 安全阀分类、follow 不可变状态转移/锁存 breach/显式重布防纯规则已落地（累计12项测试）；下一步必须实现持久状态存储与版本/损坏/读写失败阻断、受信只读观察接入、protect/follow 完整联合决策和结算/重布防控制台，再接经验估算与业务线保护；当前纯内存记录未接入任何动作，默认 protect/未breach 不构成动作许可或全局保护。
-7. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
+7. 邮件：仅本地字段结构清单/去重/身份/只读跳过纯规则已落地（3项测试）；下一步必须先实现严格 c_mail/c_rwd 退款模板与有效期配置投影、临期排序、经验估算与经验保护联合判定、默认禁用的单封规划/证据、耐久与冷却，再谈 Game/Host；当前零发送且未判可领。
+8. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
 
@@ -175,6 +177,13 @@
 - 新增 `ExperienceGuardFollowStateTests` 4 项并通过（安全跟进/无历史、锁存后不自动解除、各异常锁存、未超ceiling/缺ceiling/非法观察、仅确认重布防可清）。规则项目独立运行186项通过、Game项目独立运行40项通过（合计226）；本轮 solution 级并行运行曾挂起并被终止，未把挂起当失败，随后两个项目各自完整运行成功。
 - 仍仅纯内存状态转移：没有持久化或重载、无状态版本/损坏/写入失败阻断、无同步观察服务、无 protect 模式常规ceiling超限与阈值联合判定、无经验估算/结算、无人确认界面/计费版本/业务动作接入或 Game/Host。不得将 Followed/未breached 当成发送许可。
 
+## 本轮新增（goal round 22）
+
+- 新增 `MailInventoryScanner.Scan(sync?)`、`MailInventoryReport`、`MailScanItem`、`MailActionIdentity`。只读 `mailTot` 或 `$mailTot`（同时存在 DeepEquals，否则 conflict）；tot 数组或对象 list/mailAll/map（至少一源）；list/map/entry 类型畸形扫为 blocked，空数组是已知空列表。
+- 动作身份：allId>0 时归一为(0,allId)，否则要求 msId>0；同身份去重保持首条。仅本地结构排除：坏 flags、isDel true、isPick true、items非非空数组、付费七字段存在非null、项非法、负数量、tmpKey含refund；无排除原因仅 inspect-only 并进 LocallyNotExcludedIdentities。无 Request 类型、无计划接口、无真实发送器；报告明确 ClaimEligibilitySupported=false。
+- 新增 `MailInventoryTests` 3 项并通过。本轮 solution 级并行运行曾不稳定，使用项目独立完整运行：Rules 189 + Game40 = 229通过，0失败。未执行真实游戏/网络/实机，未运行旧 JS 对照。
+- 明确缺口：c_mail/c_rwd 模板退款判定、default hours/eTime 临期排序、7→8封上限/冷却、经验估算与 ExperienceGuard 联合、规划/回执/持久化/GameHost 均未实现；不得把 inspect-only 当领取动作可用。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
@@ -183,3 +192,4 @@
 - 每日任务已有纯规则 + 仅单任务的 Game 适配器 + Host 本地 SQLite 临时库测试（默认禁用）；仍无真实发送/同步/回包错误提取、宝箱开关/动作、普通轮预算/冷却、独立分数估算或每日任务耐久账本；canonical 快照包装、uTime 时区/刷新语义与服务端真实回包仍待验证，四玩法注册不能共宿。
 - 活动奖励仅有为紫打call 的只读扫描/默认禁用纯预检，没有任何持久尝试、发送、回包/到账、Game/Host 或实机；显式 trustedPeriod/attempt state 由调用方给出，纯函数无法保证它们真实可信。
 - 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
+- 邮件目前只有本地字段结构清单与只读排除，不缺省为可领取：没有 c_mail/c_rwd 退款模板与有效期、经验保护、预算冷却、发送/回执/持久账、Game/Host 或实机。
