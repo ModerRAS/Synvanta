@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MyGardenWorld.Rules.ShareRewards;
 
 namespace MyGardenWorld.Rules.Tests;
@@ -49,5 +50,44 @@ public sealed class ShareRewardPolicyTests
         }
         var noBaselineInvalidObservation = LevelUpShareObservationRules.Observe(null, 0);
         Assert.False(noBaselineInvalidObservation.Evaluated); Assert.Null(noBaselineInvalidObservation.NextBaselineLevel);
+    }
+
+    [Fact]
+    public void Settings_parser_accepts_only_missing_or_boolean_fields_and_malformed_input_closes_all_lines()
+    {
+        Assert.False(ShareRewardSettingsParser.Parse(null).IsValid); Assert.False(ShareRewardSettingsParser.Parse(null).Settings.IsEnabled(ShareRewardKind.LevelUp));
+        foreach (var bad in new[] { "[]", "true", "1", "\"true\"", "{\"claimLevelUpShareReward\":\"true\"}", "{\"claimLevelUpShareReward\":1}", "{\"claimFlowerArtFirstShareReward\":null}", "{\"claimCultivationShareReward\":{}}" })
+        {
+            var parsed = ShareRewardSettingsParser.Parse(JsonNode.Parse(bad));
+            Assert.False(parsed.IsValid); Assert.Equal("share-settings-invalid", parsed.Error);
+            Assert.False(parsed.Settings.LevelUpEnabled); Assert.False(parsed.Settings.FlowerArtFirstEnabled); Assert.False(parsed.Settings.CultivationEnabled);
+        }
+        var empty = ShareRewardSettingsParser.Parse(JsonNode.Parse("{}"));
+        Assert.True(empty.IsValid); Assert.Null(empty.Error); Assert.False(empty.Settings.LevelUpEnabled); Assert.False(empty.Settings.FlowerArtFirstEnabled); Assert.False(empty.Settings.CultivationEnabled);
+        var enabled = ShareRewardSettingsParser.Parse(JsonNode.Parse("""{"claimLevelUpShareReward":true,"claimFlowerArtFirstShareReward":false,"claimCultivationShareReward":true,"ignored":123}"""));
+        Assert.True(enabled.IsValid); Assert.True(enabled.Settings.IsEnabled(ShareRewardKind.LevelUp)); Assert.False(enabled.Settings.IsEnabled(ShareRewardKind.FlowerArtFirst)); Assert.True(enabled.Settings.IsEnabled(ShareRewardKind.Cultivation));
+        var malformedOne = ShareRewardSettingsParser.Parse(JsonNode.Parse("""{"claimLevelUpShareReward":true,"claimCultivationShareReward":"false"}"""));
+        Assert.False(malformedOne.IsValid); Assert.False(malformedOne.Settings.IsEnabled(ShareRewardKind.LevelUp)); Assert.False(malformedOne.Settings.IsEnabled(ShareRewardKind.Cultivation));
+    }
+
+    [Fact]
+    public void Level_up_eligibility_requires_explicit_enable_strict_increase_known_attempts_no_pending_and_daily_budget()
+    {
+        var off = ShareRewardSettings.AllDisabled; var on = new ShareRewardSettings(LevelUpEnabled: true);
+        Assert.Equal("share-level-disabled", LevelUpShareEligibilityRules.Evaluate(off, 5, 6, 0, [], ShareLedgerPendingState.None, false).Reason);
+        Assert.Equal("share-level-disabled", LevelUpShareEligibilityRules.Evaluate(null, 5, 6, 0, [], ShareLedgerPendingState.None, false).Reason);
+        var eligible = LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [], ShareLedgerPendingState.None, false);
+        Assert.True(eligible.Eligible); Assert.Equal("share-level-candidate-only", eligible.Reason); Assert.Equal(6, eligible.CandidateLevel);
+        Assert.False(LevelUpShareEligibilityRules.Evaluate(on, null, 5, 0, [], ShareLedgerPendingState.None, false).Eligible);
+        Assert.False(LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [6], ShareLedgerPendingState.None, false).Eligible);
+        Assert.Equal("share-level-daily-limit", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 3, [], ShareLedgerPendingState.None, false).Reason);
+        Assert.Equal("share-level-pending-blocks", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [], ShareLedgerPendingState.Pending, false).Reason);
+        Assert.Equal("share-level-pending-blocks", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [], ShareLedgerPendingState.Unknown, false).Reason);
+        Assert.Equal("share-level-cooldown-blocks", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [], ShareLedgerPendingState.None, true).Reason);
+        Assert.Equal("share-level-attempts-unknown", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, null, ShareLedgerPendingState.None, false).Reason);
+        Assert.Equal("share-level-attempts-invalid", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [6, 6], ShareLedgerPendingState.None, false).Reason);
+        Assert.Equal("share-level-attempts-invalid", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [0], ShareLedgerPendingState.None, false).Reason);
+        Assert.Equal("share-level-attempt-count-invalid", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, -1, [], ShareLedgerPendingState.None, false).Reason);
+        Assert.Equal("share-level-pending-unknown", LevelUpShareEligibilityRules.Evaluate(on, 5, 6, 0, [], (ShareLedgerPendingState)99, false).Reason);
     }
 }
