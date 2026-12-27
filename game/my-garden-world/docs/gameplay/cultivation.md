@@ -102,3 +102,8 @@
 - **分享奖励机制**：`gs.usr.share` 的 `ext` 精确结构、`CULTIVATION_SHARE_DAILY_LIMIT = 3`、冷却与默认值的完整实现见 `work/cultivation-share-*.mjs` 与分享文档；本文只取状态模块暴露常量，奖励领取本身不在本文范围。
 - **"已实机验证"标注**（领取、分享的 `REAL_MACHINE_VERIFIED = true`）：只是旧源码/旧测试声明，属二手证据【待实机确认】，不构成新实现的验证结论。
 - **旧默认开启结论**：新实现全部默认关闭。
+
+## 当前实现进度（round121）
+
+- 已落地仅纯Rules：`CultivationStartEligibilityRules`与`CultivationRecvEligibilityRules`，各自Policy默认关闭；显式开仅返回内部further-checks-candidate，不发请求。开种显式订单需缺新花、材料足够、新鲜快照/受信钟、本轮<1/今日<3、无未决与失败冷却边界；接取需快照/受信钟/服务观察明确Ready、本轮<1、无未决/失败冷却边界。
+- 3新Rules测试，本轮重建后完整实跑Rules515+Game123=638通过。无订单/材料/同步真实读取、无耐久账本/跨轮协调/配置、无Game/Host策略、无发送或到账验证；培育分享仍只另有通用ShareRewards纯边界，未接入本域。

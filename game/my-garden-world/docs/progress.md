@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round120）月花不变量与耐久加固：AttemptRules.IsValid收紧为每周期次数仅0或1，有确认必须1次且无pending时phase None；Reserve先同花已确认再周期限。文件Preflight与防护预留均以加载态的AttemptsThisCycle覆盖调用方，已消费周期即使候选为其它已确认花也拒。FileStore临时文件WriteThrough+Flush(true)后才替换，仍无目录/掉电验证。本轮重建实跑Rules512+Game123=635全通过，0警告错误；仅加固无新测试方法，无发送。
+> 2026-12-27（round121）新花培育纯入门规则：新增Rules `CultivationStartEligibilityRules`与`CultivationRecvEligibilityRules`，独立Policy默认关。显式开且正花ID、快照新鲜/受信时钟、开种需订单明确缺少新花且材料明确足够（接取需服务同步明确可领取）、无未决、正且未超本轮上限/开种日上限、有效失败冷却未阻才内部候选。3新Rules Facts；本轮Rules515+Game123重建完整实跑=638。仅纯事实门，无配置/耐久/请求/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -969,3 +969,13 @@
 - 显式文件Store写耐久加固：临时文件改FileStream `FileMode.CreateNew`+`FileOptions.WriteThrough`，写UTF8无BOM字节后`Flush(flushToDisk:true)`，再同目录Move替换；finally清理tmp。无目录fsync/掉电恢复保证、无跨平台掉电实测，不改读/租约/容错分类，仍仅合作调用者锁。
 - 验证：修改Rules/Game生产代码后重建并分别完整实跑Rules512、Game123，共635项全通过，0警告0错误。本轮无新增Fact方法；扩展既有异常状态样例含Attempts=2与0次已确认，修正Preflight/Guarded测试期望为已消费周期的拒绝原因；真实临时目录/文件测试继续通过。
 - 限制不变：仍非真实游戏读取/授权/传输；无证据分类、未验证扣费/到账、无请求构造或Host/发送器，无IO失败/掉电注入验证。收益是持久态更严格单调、调用方不能把已消费周期改回可用，不是实机证明；默认关。
+
+## 本轮新增（goal round 121）
+
+- 新域开始：`Cultivation/CultivationStartEligibilityRules.cs`与`CultivationRecvEligibilityRules.cs`及`CultivationFact Unknown/No/Yes`。独立默认关闭策略`CultivationStartPolicy(Enabled=false)`/`CultivationRecvPolicy(Enabled=false)`，`CultivationGateDecision(Eligible,Reason)`。只做调用方明确事实的纯候选检查，无配置读取/旧开关继承/请求。
+- 开种费据`CultivationStartEvidence(FlowerId?,OrderRequiresMissingNewFlower,MaterialsSufficient,SnapshotFresh,ClockTrusted,NowUnixMs,AttemptsThisRound,AttemptsToday,PendingOrUnknownAttemptBlocks,FailureBlockedUntilUnixMs?)`。已公布旧数值常量为每轮1、每日3、失败冷却30分钟、滚动日窗24小时、成熟安全边际2分钟；这些仅常量/候选边界，不把理论成熟时间当实际成熟。
+- 开种Evaluate顺序：policy null/disabled；evidence null；正flowerId；SnapshotFresh精确Yes；ClockTrusted精确Yes；订单明确缺少新花精确Yes；材料明确足够精确Yes；未决bool为真阻；次数负invalid；本轮>=1阻；今日>=3阻（等于2可候）；Now>0；blockedUntil非null须>0（0负unknown阻）；仍>now则失败冷却阻，等于now已解禁可通过；全过candidate。未知/No/非法枚举一律不当作满足。
+- 接取`CultivationRecvEvidence(FlowerId?,SnapshotFresh,ServerObservedReadyToRecv,ClockTrusted,NowUnixMs,AttemptsThisRound,PendingOrUnknownAttemptBlocks,FailureBlockedUntilUnixMs?)`。默认关；需正ID、新鲜同步、受信钟、服务同步明确Ready精确Yes、无未决、次数非负且<1、正now、有效冷却且未阻塞；全过further-checks-candidate。未凭空设置未写入文档的每日接取额度/冷却数值，仅每轮1及30分钟失败冷却文档常量。
+- 新增3项Rules测试：开种默认/缺值/坏ID/旧快照/未信钟/订单·材料No或Unknown；每轮/每日上下界、负次数、pending、0负冷却、冷却前阻/等于或已过可候、合法候选；接取默认/缺值/坏ID/三事实No或Unknown、未决/负次数/本轮上限/钟/冷却边界与候选。
+- 本轮重建并分别完整实跑Rules515（512+3）与Game123，共638，0警告0错误。
+- 限制：仅two条纯事实资格，不读取订单/同步/材料/时钟/账本；无配置/策略/持久尝试/跨轮预算/冷却落盘/业务结果分类/重试/待处理恢复。开种候选不证明订单缺少/材料足够，接取候选不证明成熟或到账；尚未实现培育Game/Host策略、命令执行器、真实`gs.cultivate.cultivate`/`gs.cultivate.recv`、或培育分享奖励写路径。游戏默认关，不能视为实机授权。
