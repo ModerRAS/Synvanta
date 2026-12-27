@@ -6,7 +6,7 @@ public sealed record MonthFlowerPurchasePreflightResult(bool Evaluated, string? 
 
 /// <summary>
 /// Read-only composition of the explicit attempt file with the default-off purchase rules. It ignores the caller's
-/// LedgerStatus and projects the loaded state instead. The read is not leased, atomic with later spending, or authority.
+/// LedgerStatus and AttemptsThisCycle, derives them from the loaded state instead. The read is not leased, atomic with later spending, or authority.
 /// </summary>
 public static class MonthFlowerPurchaseFilePreflight
 {
@@ -18,7 +18,7 @@ public static class MonthFlowerPurchaseFilePreflight
         var state = read.Status == MonthFlowerAttemptFileStatus.Missing ? MonthFlowerAttemptRules.Empty : read.State!;
         if (!MonthFlowerAttemptRules.IsValid(state)) return new(false, "month-flower-attempt-state-invalid", MonthFlowerLedgerStatus.Unknown, null);
         var projected = MonthFlowerLedgerProjectionRules.Project(state, evidence?.FlowerId);
-        var eligibility = MonthFlowerPurchaseEligibilityRules.Evaluate(policy, evidence is null ? null : evidence with { LedgerStatus = projected });
+        var eligibility = MonthFlowerPurchaseEligibilityRules.Evaluate(policy, evidence is null ? null : evidence with { LedgerStatus = projected, AttemptsThisCycle = state.AttemptsThisCycle });
         return new(true, null, projected, eligibility);
     }
 }

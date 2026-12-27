@@ -18,7 +18,8 @@ public static class MonthFlowerAttemptRules
 
     public static bool IsValid(MonthFlowerAttemptState? state)
     {
-        if (state is null || state.AttemptsThisCycle < 0 || state.ConfirmedFlowerId is <= 0) return false;
+        if (state is null || state.AttemptsThisCycle is < 0 or > 1 || state.ConfirmedFlowerId is <= 0) return false;
+        if (state.ConfirmedFlowerId is not null && state.AttemptsThisCycle != 1) return false;
         if (state.PendingFlowerId is null) return state.PendingPhase == MonthFlowerPendingPhase.None;
         return state.PendingFlowerId > 0 && state.AttemptsThisCycle == 1
             && state.PendingPhase is MonthFlowerPendingPhase.Pending or MonthFlowerPendingPhase.InFlight or MonthFlowerPendingPhase.Unknown;
@@ -29,8 +30,8 @@ public static class MonthFlowerAttemptRules
         if (state is null || !IsValid(state)) return Rejected(state, "month-flower-attempt-state-invalid");
         if (flowerId <= 0) return Rejected(state, "month-flower-attempt-flower-invalid");
         if (state.PendingPhase != MonthFlowerPendingPhase.None) return Rejected(state, "month-flower-attempt-pending-blocks");
-        if (state.AttemptsThisCycle != 0) return Rejected(state, "month-flower-attempt-cycle-limit");
         if (state.ConfirmedFlowerId == flowerId) return Rejected(state, "month-flower-attempt-already-confirmed-current");
+        if (state.AttemptsThisCycle != 0) return Rejected(state, "month-flower-attempt-cycle-limit");
         return new(true, "month-flower-attempt-reserved-in-memory", state with { AttemptsThisCycle = 1, PendingFlowerId = flowerId, PendingPhase = MonthFlowerPendingPhase.Pending });
     }
 

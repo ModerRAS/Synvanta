@@ -28,7 +28,7 @@ public static class MonthFlowerGuardedReservation
         var state = read.Status == MonthFlowerAttemptFileStatus.Missing ? MonthFlowerAttemptRules.Empty : read.State!;
         if (!MonthFlowerAttemptRules.IsValid(state)) return new(MonthFlowerReservationStatus.Unavailable, "month-flower-attempt-state-invalid", null, null, MonthFlowerLedgerStatus.Unknown);
         var projected = MonthFlowerLedgerProjectionRules.Project(state, evidence.FlowerId);
-        var eligibility = MonthFlowerPurchaseEligibilityRules.Evaluate(policy, evidence with { LedgerStatus = projected });
+        var eligibility = MonthFlowerPurchaseEligibilityRules.Evaluate(policy, evidence with { LedgerStatus = projected, AttemptsThisCycle = state.AttemptsThisCycle });
         if (!eligibility.Eligible) return new(MonthFlowerReservationStatus.Ineligible, eligibility.Reason, state, eligibility, projected);
         var next = MonthFlowerAttemptRules.Reserve(state, evidence.FlowerId!.Value);
         if (!next.Accepted) return new(MonthFlowerReservationStatus.Ineligible, next.Reason, state, eligibility, projected);

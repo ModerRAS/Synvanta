@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round119）月花购买防护预留 `MonthFlowerGuardedReservation`：策略无效/默认关/证据已失败不进锁不建文件；其余在可选OS独占.lock内读文件、以正花ID投影账本并再次运行纯资格→仅Eligible才纯Reserve→Write→回读，成功Reserved pending；证据或账本拒Ineligible原态不变，忙/坏文件Unavailable不覆盖，写失败/回读不符不宣称成功。3新Game真实临时文件测试；本轮Game完整123实跑（Rules512未改未重跑），共635；仅本地预留非发送/授权。
+> 2026-12-27（round120）月花不变量与耐久加固：AttemptRules.IsValid收紧为每周期次数仅0或1，有确认必须1次且无pending时phase None；Reserve先同花已确认再周期限。文件Preflight与防护预留均以加载态的AttemptsThisCycle覆盖调用方，已消费周期即使候选为其它已确认花也拒。FileStore临时文件WriteThrough+Flush(true)后才替换，仍无目录/掉电验证。本轮重建实跑Rules512+Game123=635全通过，0警告错误；仅加固无新测试方法，无发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -960,3 +960,12 @@
 - 新增3项Game真实临时目录测试：默认关/旧快照零目录文件；显式开+168价格/余额等值+调用方伪造Clean/Corrupt仍按实际Clean→Reserved且文件Pending、二次Ineligible Pending保持；持久InFlight/Unknown/Confirmed当前均覆盖调用方声明拒绝且文件字节不变；坏价格/余额/VIP/售卖/Count/快照/期望ID均不写；evidence/store null、坏版本文件不变、外部持锁busy不写、释放后本守卫Reserved且协调器可InFlight。
 - 本轮重建并实际完整Game123通过（新3+原120）；Rules512未改动未重跑（上轮实跑），当前集合635；0警告0错误。
 - 限制：Store Write没有fsync/掉电保证；未注入真实IO失败/回读失败故障测试，守卫仅合作者锁而非强制跨进程互斥；无真实报价/币种/VIP/余额/快照来源验证，不预留真实库存或保证扣费，无证据分类/自动恢复/Host注册/创建gs.monthFlower.buy或发送器。成功Reserved只是本地持久pending，绝非请求授权/到账，默认关。
+
+## 本轮加固（goal round 120）
+
+- `MonthFlowerAttemptRules.IsValid`收紧：AttemptsThisCycle只允许0或1；存在ConfirmedFlowerId必须次数1且ID正；存在pending必须次数1、ID正、phase为Pending/InFlight/Unknown；无pending时phase必须None。不再把次数2或“0次却已确认”视为合法内存态/可载入态。码仍保留次数>1投影Unknown作为保守兜底，但正常规则入口已拒绝此类状态。
+- Reserve次序：无效态→花ID非正→pending阻→已确认同一花专属already-confirmed-current→其它次数非0 cycle-limit（确认其它花也是已消费周期，不能同周期重复尝试）→置Pending次数1。原Round113 fixture使用0次已确认其它花可继续Reserve，不符合一次/周期语义，已改为确认态1次并断言Reserve其它花cycle-limit；Round112及以后边界仍涵盖确认/拒绝/未知。
+- 集成不信任调用方次数：`MonthFlowerPurchaseFilePreflight`与`MonthFlowerGuardedReservation`在把加载态投影为LedgerStatus的同时覆盖evidence.AttemptsThisCycle=state.AttemptsThisCycle。实际持久已消费1次（Confirmed其它花也如此）不再能凭伪造attempts=0候选；纯规则单独调用保持原先事实输入接口，只作纯分类。购买资格先周期次数再账本门，实际拒绝reason可由专属已确认变为cycle-attempt-limit，均不写。
+- 显式文件Store写耐久加固：临时文件改FileStream `FileMode.CreateNew`+`FileOptions.WriteThrough`，写UTF8无BOM字节后`Flush(flushToDisk:true)`，再同目录Move替换；finally清理tmp。无目录fsync/掉电恢复保证、无跨平台掉电实测，不改读/租约/容错分类，仍仅合作调用者锁。
+- 验证：修改Rules/Game生产代码后重建并分别完整实跑Rules512、Game123，共635项全通过，0警告0错误。本轮无新增Fact方法；扩展既有异常状态样例含Attempts=2与0次已确认，修正Preflight/Guarded测试期望为已消费周期的拒绝原因；真实临时目录/文件测试继续通过。
+- 限制不变：仍非真实游戏读取/授权/传输；无证据分类、未验证扣费/到账、无请求构造或Host/发送器，无IO失败/掉电注入验证。收益是持久态更严格单调、调用方不能把已消费周期改回可用，不是实机证明；默认关。

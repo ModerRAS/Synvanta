@@ -39,11 +39,11 @@ public sealed class MonthFlowerAttemptRulesTests
         Assert.Equal("month-flower-attempt-not-pending", MonthFlowerAttemptRules.MarkInFlight(MonthFlowerAttemptRules.MarkInFlight(pending).State).Reason);
         Assert.Equal("month-flower-attempt-pending-blocks", MonthFlowerAttemptRules.Reserve(pending, 32).Reason);
         Assert.Equal("month-flower-attempt-pending-prevents-roll", MonthFlowerAttemptRules.RollToNextCycle(pending).Reason);
-        var confirmedOther = new MonthFlowerAttemptState(0, 31, null, MonthFlowerPendingPhase.None);
-        var next = MonthFlowerAttemptRules.Reserve(confirmedOther, 32); Assert.True(next.Accepted); Assert.True(MonthFlowerAttemptRules.Settle(MonthFlowerAttemptRules.MarkInFlight(next.State).State, MonthFlowerAttemptOutcome.Confirmed).State.ConfirmedFlowerId == 32);
+        var confirmedOther = new MonthFlowerAttemptState(1, 31, null, MonthFlowerPendingPhase.None);
+        Assert.Equal("month-flower-attempt-cycle-limit", MonthFlowerAttemptRules.Reserve(confirmedOther, 32).Reason); Assert.True(MonthFlowerAttemptRules.IsValid(confirmedOther));
         Assert.Equal("month-flower-attempt-flower-invalid", MonthFlowerAttemptRules.Reserve(MonthFlowerAttemptRules.Empty, 0).Reason);
         Assert.Equal("month-flower-attempt-already-confirmed-current", MonthFlowerAttemptRules.Reserve(confirmedOther, 31).Reason);
-        foreach (var bad in new MonthFlowerAttemptState?[] { null, new(-1, null, null, MonthFlowerPendingPhase.None), new(0, 0, null, MonthFlowerPendingPhase.None), new(0, null, 1, MonthFlowerPendingPhase.None), new(0, null, 1, MonthFlowerPendingPhase.Pending), new(0, null, null, MonthFlowerPendingPhase.InFlight), new(0, null, 0, MonthFlowerPendingPhase.Unknown), new(0, 1, 1, (MonthFlowerPendingPhase)99) })
+        foreach (var bad in new MonthFlowerAttemptState?[] { null, new(-1, null, null, MonthFlowerPendingPhase.None), new(2, null, null, MonthFlowerPendingPhase.None), new(0, 31, null, MonthFlowerPendingPhase.None), new(0, 0, null, MonthFlowerPendingPhase.None), new(0, null, 1, MonthFlowerPendingPhase.None), new(0, null, 1, MonthFlowerPendingPhase.Pending), new(0, null, null, MonthFlowerPendingPhase.InFlight), new(0, null, 0, MonthFlowerPendingPhase.Unknown), new(0, 1, 1, (MonthFlowerPendingPhase)99) })
         {
             Assert.False(MonthFlowerAttemptRules.IsValid(bad)); Assert.False(MonthFlowerAttemptRules.Reserve(bad, 1).Accepted); Assert.Equal("month-flower-attempt-state-invalid", MonthFlowerAttemptRules.RollToNextCycle(bad).Reason);
         }

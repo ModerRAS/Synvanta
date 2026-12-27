@@ -22,7 +22,7 @@ public sealed class MonthFlowerGuardedReservationTests
             Assert.Equal(MonthFlowerReservationStatus.Reserved, reserved.Status); Assert.Equal("month-flower-attempt-reserved-in-memory", reserved.Reason); Assert.True(reserved.Eligibility!.Eligible); Assert.Equal(MonthFlowerLedgerStatus.Clean, reserved.ProjectedLedgerStatus); Assert.Equal(1, reserved.State!.AttemptsThisCycle); Assert.Equal(401, reserved.State.PendingFlowerId); Assert.Equal(MonthFlowerPendingPhase.Pending, reserved.State.PendingPhase);
             Assert.Equal(reserved.State, store.Read().State); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
             var again = MonthFlowerGuardedReservation.Reserve(new(true, 168, 401), Ready(), store);
-            Assert.Equal(MonthFlowerReservationStatus.Ineligible, again.Status); Assert.Equal("month-flower-ledger-not-clean-or-confirmed-other", again.Reason); Assert.Equal(MonthFlowerLedgerStatus.Pending, again.ProjectedLedgerStatus); Assert.Equal(reserved.State, again.State); Assert.Equal(reserved.State, store.Read().State);
+            Assert.Equal(MonthFlowerReservationStatus.Ineligible, again.Status); Assert.Equal("month-flower-cycle-attempt-limit-or-invalid", again.Reason); Assert.Equal(MonthFlowerLedgerStatus.Pending, again.ProjectedLedgerStatus); Assert.Equal(reserved.State, again.State); Assert.Equal(reserved.State, store.Read().State);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

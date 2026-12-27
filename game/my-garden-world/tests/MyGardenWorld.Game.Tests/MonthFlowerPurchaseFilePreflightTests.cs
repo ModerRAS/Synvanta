@@ -33,9 +33,9 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         {
             var store = new MonthFlowerAttemptFileStore(path); store.Write(new MonthFlowerAttemptState(1, 201, null, MonthFlowerPendingPhase.None));
             var same = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready(201) with { LedgerStatus = MonthFlowerLedgerStatus.Clean }, store);
-            Assert.True(same.Evaluated); Assert.Equal(MonthFlowerLedgerStatus.ConfirmedCurrentFlower, same.LedgerStatus); Assert.Equal("month-flower-already-confirmed-current", same.Eligibility!.Reason);
+            Assert.True(same.Evaluated); Assert.Equal(MonthFlowerLedgerStatus.ConfirmedCurrentFlower, same.LedgerStatus); Assert.Equal("month-flower-cycle-attempt-limit-or-invalid", same.Eligibility!.Reason);
             var other = MonthFlowerPurchaseFilePreflight.Evaluate(new(true, 168, 202), Ready(202) with { LedgerStatus = MonthFlowerLedgerStatus.Corrupt }, store);
-            Assert.True(other.Evaluated); Assert.Equal(MonthFlowerLedgerStatus.ConfirmedOtherFlower, other.LedgerStatus); Assert.True(other.Eligibility!.Eligible); Assert.Equal("month-flower-purchase-further-checks-candidate", other.Eligibility.Reason);
+            Assert.True(other.Evaluated); Assert.Equal(MonthFlowerLedgerStatus.ConfirmedOtherFlower, other.LedgerStatus); Assert.False(other.Eligibility!.Eligible); Assert.Equal("month-flower-cycle-attempt-limit-or-invalid", other.Eligibility.Reason);
             var mismatch = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready(202) with { FlowerId = 201 }, store); Assert.Equal(MonthFlowerLedgerStatus.ConfirmedCurrentFlower, mismatch.LedgerStatus); Assert.False(mismatch.Eligibility!.Eligible);
             Assert.Equal(201, store.Read().State!.ConfirmedFlowerId); Assert.Equal(1, store.Read().State!.AttemptsThisCycle);
         }
@@ -54,7 +54,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
             Assert.False(broken.Evaluated); Assert.Equal("month-flower-attempt-schema-invalid", broken.Error); Assert.Equal(MonthFlowerLedgerStatus.Unknown, broken.LedgerStatus); Assert.Null(broken.Eligibility); Assert.False(new MonthFlowerPurchasePreflightResult(false, "x", MonthFlowerLedgerStatus.Clean, new(true, "x")).Evaluated);
             File.Delete(path);
             var reserved = MonthFlowerAttemptRules.Reserve(MonthFlowerAttemptRules.Empty, 301).State; store.Write(reserved);
-            var pending = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready(301) with { LedgerStatus = MonthFlowerLedgerStatus.Clean }, store); Assert.Equal(MonthFlowerLedgerStatus.Pending, pending.LedgerStatus); Assert.Equal("month-flower-ledger-not-clean-or-confirmed-other", pending.Eligibility!.Reason);
+            var pending = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready(301) with { LedgerStatus = MonthFlowerLedgerStatus.Clean }, store); Assert.Equal(MonthFlowerLedgerStatus.Pending, pending.LedgerStatus); Assert.Equal("month-flower-cycle-attempt-limit-or-invalid", pending.Eligibility!.Reason);
             var flight = MonthFlowerAttemptRules.MarkInFlight(reserved).State; store.Write(flight);
             var inflight = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready(301), store); Assert.Equal(MonthFlowerLedgerStatus.InFlight, inflight.LedgerStatus); Assert.False(inflight.Eligibility!.Eligible);
             var unknown = MonthFlowerAttemptRules.Settle(flight, MonthFlowerAttemptOutcome.Unknown).State; store.Write(unknown);
