@@ -107,7 +107,7 @@
 - round47 新增 `WaterAuthorityState` 不可变信任标签：只服务端已知快照为 ServerAuthoritative；客户端基线推算为 ClientComputedFromServerBaseline 且不可授权/确认回执；水源变化后失效、非法/溢出归 Invalidated。`PlanWithAuthority` 仅接受 ServerAuthoritative 数量。
 - round48 新增 `FreeWaterReceiptVerifier` 无状态纯回执：仅 ready 基线计划 idx，后续可信服务端余额严格增加或当日有效 recvIdx 含 idx 才 Confirmed；客户端推算/同额/其他idx/旧日/坏账本不确认，ok 文本不作输入。
 - round49 新增独立 `Game/FreeWater` 与 `Host` 工厂：完整快照严格投影权威水量和原始账本；策略/前置用注入时钟、显式时区和明确启用策略重算；动作参数只有 idx、期望效应只有基线与方案；验证器只认可关联本动作完整快照的权威余额严格增加或当日 recvIdx 含 idx。4适配器+3真实引擎SQLite临时库测试通过（确认一次重启不重发/禁用零派发/Accepted无证据跨重启不重发）；仍独立宿主不能与既有切片同 DI 共用。
-- round50 新增 `FreeWaterConfigReader.Load/Create` 严格只读 `c_gameCfg`：唯一 id=-1 元数据，显式且不重叠的整数时段 `[start,end)` 0..24，奖励严格道具7正数量；坏值无默认回退。历史17份旧只读快照实际读取17/17 Available，均为窗口11-14/17-21、奖励7×30；此为该批历史解码数据证据，非实机到账。17项配置测试；Rules完整274项通过。配置尚未自动接到Game/Host策略，仍接受显式传入。
+- round50 新增 `FreeWaterConfigReader.Load/Create` 严格只读 `c_gameCfg`：唯一 id=-1 元数据，显式且不重叠的整数时段 `[start,end)` 0..24，奖励严格道具7正数量；坏值无默认回退。历史17份旧只读快照实际读取17/17 Available，均为窗口11-14/17-21、奖励7×30；此为该批历史解码数据证据，非实机到账。17项配置测试；Rules完整274项通过。round51 已把严格配置接到独立 Host 工厂：仅配置 Available 且调用方显式 enabled 才启用并使用配置窗口；无效配置强制禁用且使用不可接受空窗口，不回退默认值。真实引擎 SQLite 临时库确认配置窗口 [10,12) 在默认窗口之外可自动启用一次且重启不重发，配置无效时即使 enabled=true 也零派发；Game 完整63项、Rules274项共337项通过。RewardCount 仍只作诊断，不验证到账。
 - 未实现：快照新鲜度时效/来源验证、动作后自动失效接线、刷新节流/补领、c_gameCfg 自动接线、免费奖励额度校验、真实参数发送/请求传输/线上关联、统一耐久意图与到账确认、水车配置/生成/领取、skip/recv 顺序、视频桶凭证、状态重载、真实结果分类、统一宿主或实机。
 
 ## 9. 未验证与待确认

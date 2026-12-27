@@ -12,6 +12,7 @@ using MyGardenWorld.Rules.Achievements;
 using MyGardenWorld.Rules.BenefitBox;
 using MyGardenWorld.Rules.Collection;
 using MyGardenWorld.Rules.DailyTasks;
+using MyGardenWorld.Rules.GardenWater;
 using MyGardenWorld.Rules.Pearl;
 using MyGardenWorld.Rules.SignIn;
 using Synvanta.Automation.Contracts;
@@ -56,7 +57,7 @@ public sealed record PearlDailyFreeHostConfiguration(
     IClock Clock);
 
 /// <summary>Free-water only: explicit disabled-by-default policy, injected timezone and clock.</summary>
-public sealed record FreeWaterHostConfiguration(FreeWaterGamePolicy Policy, TimeZoneInfo TimeZone, IClock Clock);
+public sealed record FreeWaterHostConfiguration(FreeWaterGamePolicy Policy, TimeZoneInfo TimeZone, IClock Clock, FreeWaterStaticConfig? StaticConfig = null);
 
 /// <summary>Benefit box config/policy plus injected clock. Only the box draw slice is registered, not giftbags.</summary>
 public sealed record BenefitBoxHostConfiguration(
@@ -132,6 +133,24 @@ public static class MyGardenWorldHostComposition
         ArgumentNullException.ThrowIfNull(timeZone);
         ArgumentNullException.ThrowIfNull(clock);
         return new FreeWaterHostConfiguration(policy ?? new FreeWaterGamePolicy(false), timeZone, clock);
+    }
+
+    /// <summary>Loads c_gameCfg and enables only an explicitly requested, available strict configuration.</summary>
+    public static FreeWaterHostConfiguration CreateFreeWaterConfiguration(JsonNode? rawStaticConfig, bool enabled,
+        TimeZoneInfo timeZone, IClock clock, int threshold = FreeWaterEligibilityPlanner.DefaultThreshold) =>
+        CreateFreeWaterConfiguration(FreeWaterConfigReader.Load(rawStaticConfig), enabled, timeZone, clock, threshold);
+
+    /// <summary>Uses only the validated schedule; invalid config stays disabled with a non-accepting window set.</summary>
+    public static FreeWaterHostConfiguration CreateFreeWaterConfiguration(FreeWaterStaticConfig staticConfig, bool enabled,
+        TimeZoneInfo timeZone, IClock clock, int threshold = FreeWaterEligibilityPlanner.DefaultThreshold)
+    {
+        ArgumentNullException.ThrowIfNull(staticConfig);
+        ArgumentNullException.ThrowIfNull(timeZone);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentOutOfRangeException.ThrowIfNegative(threshold);
+        IReadOnlyList<FreeWaterWindow> windows = staticConfig.Available ? staticConfig.Windows : Array.Empty<FreeWaterWindow>();
+        var policy = new FreeWaterGamePolicy(enabled && staticConfig.Available, threshold, windows);
+        return new FreeWaterHostConfiguration(policy, timeZone, clock, staticConfig);
     }
 
     public static BenefitBoxHostConfiguration CreateBenefitBoxConfiguration(

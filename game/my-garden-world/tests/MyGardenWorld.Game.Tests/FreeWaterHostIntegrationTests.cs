@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MyGardenWorld.Game.FreeWater;
 using MyGardenWorld.Host;
+using MyGardenWorld.Rules.GardenWater;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Actions;
 using Synvanta.Automation.Contracts.Adapters;
@@ -28,7 +30,10 @@ public sealed class FreeWaterHostIntegrationTests
     public async Task Real_engine_host_confirms_one_free_water_receipt_and_never_resends_after_restart()
     {
         var world = new TestWorld();
-        var configuration = new FreeWaterHostConfiguration(new FreeWaterGamePolicy(true, 16, [new Rules.GardenWater.FreeWaterWindow(11, 14)]), Utc8, new FixedClock(Now));
+        var staticConfig = FreeWaterConfigReader.Create([JsonNode.Parse("""{"id":-1,"$freeWaterNum":[7,30],"$freeWaterTime":[[10,12]]}""")!.AsObject()]);
+        var configuration = MyGardenWorldHostComposition.CreateFreeWaterConfiguration(staticConfig, enabled: true, Utc8, new FixedClock(new UtcInstant(Now.Value.AddHours(-1))));
+        Assert.True(configuration.Policy.Enabled);
+        Assert.Equal([new FreeWaterWindow(10, 12)], configuration.Policy.Windows);
         var databasePath = Path.Combine(Path.GetTempPath(), $"mygarden-freewater-host-{Guid.NewGuid():N}.db");
         try
         {
@@ -95,6 +100,37 @@ public sealed class FreeWaterHostIntegrationTests
                 Assert.Equal(1, world.DispatchCalls);
                 await restarted.StopAsync(TestContext.Current.CancellationToken);
             }
+        }
+        finally { Cleanup(databasePath); }
+    }
+
+    [Fact]
+    public void Host_factory_uses_only_strict_config_windows_and_invalid_config_never_becomes_enabled()
+    {
+        var valid = FreeWaterConfigReader.Create([JsonNode.Parse("""{"id":-1,"$freeWaterNum":[7,30],"$freeWaterTime":[[10,12]]}""")!.AsObject()]);
+        var configured = MyGardenWorldHostComposition.CreateFreeWaterConfiguration(valid, enabled: true, Utc8, new FixedClock(Now), threshold: 20);
+        Assert.True(configured.Policy.Enabled); Assert.Equal([new FreeWaterWindow(10, 12)], configured.Policy.Windows);
+        Assert.Equal(20, configured.Policy.Threshold); Assert.Same(valid, configured.StaticConfig);
+        var invalid = FreeWaterStaticConfig.Invalid("free-water-config-windows-invalid");
+        var refused = MyGardenWorldHostComposition.CreateFreeWaterConfiguration(invalid, enabled: true, Utc8, new FixedClock(Now));
+        Assert.False(refused.Policy.Enabled); Assert.Empty(refused.Policy.Windows!); Assert.Same(invalid, refused.StaticConfig);
+        var missing = MyGardenWorldHostComposition.CreateFreeWaterConfiguration((JsonNode?)null, enabled: true, Utc8, new FixedClock(Now));
+        Assert.False(missing.Policy.Enabled); Assert.Empty(missing.Policy.Windows!); Assert.Equal("free-water-config-table-missing", missing.StaticConfig?.Error);
+    }
+
+    [Fact]
+    public async Task Real_engine_host_dispatches_nothing_when_requested_enable_has_invalid_config()
+    {
+        var world = new TestWorld();
+        var configuration = MyGardenWorldHostComposition.CreateFreeWaterConfiguration(FreeWaterStaticConfig.Invalid("free-water-config-windows-invalid"), enabled: true, Utc8, new FixedClock(Now));
+        var databasePath = Path.Combine(Path.GetTempPath(), $"mygarden-freewater-badconfig-{Guid.NewGuid():N}.db");
+        try
+        {
+            using var host = Build(databasePath, world, configuration);
+            await host.StartAsync(TestContext.Current.CancellationToken);
+            await Task.Delay(600, TestContext.Current.CancellationToken);
+            Assert.Equal(0, world.DispatchCalls);
+            await host.StopAsync(TestContext.Current.CancellationToken);
         }
         finally { Cleanup(databasePath); }
     }

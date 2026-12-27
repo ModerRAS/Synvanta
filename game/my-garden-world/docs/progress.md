@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：`c_gameCfg` 免费水滴严格只读配置——唯一 id=-1 元数据行，显式非空、边界正确、不重叠的 `$freeWaterTime`，且 `$freeWaterNum` 必须是道具7正数量；缺表/缺字段/坏值无默认回退。对旧仓库17份历史解码配置实读17/17一致得到窗口 [11,14)、[17,21) 与奖励道具7×30；**配置读取尚未自动接线到 Game/Host 策略，仍无奖励额度验证、真实发送或实机**。
+> 2026-12-27 本轮新增：免费水滴严格配置接线独立 Host——工厂可从原始 `c_gameCfg` 或已验证配置创建；只有配置 Available 且调用方显式 enabled 才启用，使用配置的时段而非默认回退；无效配置强制关闭并传空窗口（即使之后误改 Enabled 也不落入默认窗口）。真实引擎 SQLite 临时库证明配置窗口 [10,12) 在默认窗口之外仍可自动启用一次/重启不重发，无效配置即使用显式 enabled=true 仍零派发。**奖励额度仍未验证、无真实发送/传输/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -389,6 +389,13 @@
 - 新增17项纯配置测试（合法/双精度整值、行ID与缺表、缺坏/小数/越界/重叠窗口、缺/错道具/非正/非整/额外奖励元素）；Rules 完整274项通过。未重新运行Game（本轮无Game改动，上一轮Game61）。
 - 另用临时系统外探针（不入库、不执行旧 JS/Node）对旧仓库只读17份 `work/g-data.*.text` 实际调用新 Reader：17/17 Available，全部窗口 `[11-14],[17-21]`、奖励 `7:30`；其余字段不进入本切片。该数字是历史解码快照读取结果，不代表线上现行配置或真实奖励到账。
 - 未实现：将配置自动接入策略（目前仍需显式传 Windows/阈值/Enable）、奖励到账额度校验、refresh节流、水桶完整状态机、发送/传输/持久确认、实机。
+
+## 本轮新增（goal round 51）
+
+- `FreeWaterHostConfiguration` 增加可选 `StaticConfig` 诊断引用；保留原有显式 `FreeWaterGamePolicy` 工厂。新增两个 Host 工厂重载：从原始 `JsonNode` 经严格 Reader 读取，或直接接收已验证 `FreeWaterStaticConfig`；额外 `enabled` 必须由调用方显式给出，`threshold` 负数参数拒绝。
+- 仅当 `StaticConfig.Available && enabled` 启用策略并用严格配置的 `Windows` 覆盖显式策略窗口；枚举仍由 FreeWaterEligibilityPlanner 执行 `[start,end)`、阈值、本地日、recvIdx 与权威规则。配置无效/缺失时 policy.Enabled=false 且 windows 为非接受空集合（不回退默认窗口）；仅读取 schedule 自动接线，RewardCount 仅保存在诊断配置中，不用于回执或到账校验。
+- 扩展测试：首条真实 SQLite 宿主测试改用 `FreeWaterConfigReader.Create` 得到的 `[10,12)` 配置与本地时钟10:30（在默认窗口外）自动启用、确认一次且重启不重发；新工厂单测合法/无效/缺表；新增真实 SQLite 宿主测试：显式 enabled=true 但配置 invalid 时状态仍禁用且零派发。
+- 实际验证：Rules 完整274项、Game 完整63项（新增2项），共337项通过。无真实网络/配置热更新/奖励额度校验；仍独立单玩法宿主。
 
 ## 已知边界
 
