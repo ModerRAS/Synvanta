@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级已满足前置的只读首候选选择——从完整守卫前置报告按当前等级升序再花ID升序，至多选第一个 Passed 并列出全部通过/拒绝花ID；无通过或报告不可用不选，异常/伪造不一致报告 fail-closed。仅选择，不调用派发、不写耐久意图/冷却/计数，不授权发送。
+> 2026-12-27 本轮新增：花升级前后数值证据纯判定——只有等级严格上升才确认；等级不变即使金币或精华扣减达到/超过费用也只算旁证不确认；等级回退、未知/负余额、不足扣除不确认，坏等级/费用输入不可用。无权威标签/请求关联/持久尝试/回执确认/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -537,6 +537,14 @@
 - 排序按当前等级升序再花ID升序（旧候选 lvl asc→flowerId asc）；全部满足的候选按这个确定顺序列出，至多 Selected=true 取第一个。若多个都满足只返回首候选并保留余下全部通过ID；若没有满足返回 Selected=false/NoCandidateReason、Candidate=null、保留已拒绝花ID。未通过候选不会因排序先而被选中；报告生成仍已评估全部候选，无早停副作用。
 - 明确边界：只是从已满足前置的候选做确定性只读选择，不构造 `gs.cultivate.upgrade` 参数/协议、不创建pending/dispatched任务、不写日/轮计数或冷却、不预留预算、不防并发/重入或在途、不发送或确认回执；无 Game/Host/实机。通过 Selected=true 仍不是写许可。
 - 新增3项测试：多通过候选等级优先/同级花ID优先且只选一个；全拒/空报告/未评估不选；重复ID、Planting或Payback假Passed、SpendingStatus非通过、非正候选ID等不一致或坏报告全不选。Rules完整419项、Game完整63项（仅兼容重跑）共482项通过。
+
+## 本轮新增（goal round 70）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeEvidence.cs`：`FlowerUpgradeEvidenceEvaluator.Evaluate(beforeLevel,afterLevel,beforeGold?,afterGold?,beforeEssence?,afterEssence?,cost?)` 返回 `FlowerUpgradeEvidence(Confirmed,Kind,Reason,LevelDelta,GoldDelta?,EssenceDelta?,GoldDeductionMeetsCost,EssenceDeductionMeetsCost)`。纯数值比较，无时钟/账号/权威标签/请求/action关联或持久化。
+- 输入防护：前后等级必须>0，cost非null且FlowerId>0/CurrentLevel>=1/GoldCost>0/EliteItemId>0/EliteCost>0，否则 Unavailable/evidence-input-invalid，不确认。金币差/精华差仅在前后余额都显式非负已知时计算 before-after；任一未知/null/负值则该差为null且不算扣减达标，不按0修补。
+- 等级优先确认：LevelDelta>0 才 Confirmed/ConfirmedLevelIncrease/reason level-increased；即使余额未知也成立，仅证明数值等级上升，不验证权威/来源。LevelDelta<0 为 LevelRegressed 永不确认，大额扣减只是诊断。LevelDelta==0：金币差>=GoldCost 或精华差>=EliteCost（相等也算）则 DeductionsWithoutLevelIncrease，明确不确认（无法排除其它消耗，即便扣减超费用）；否则 NotObserved。
+- 明确限制：没有多快照/等级/余额的服务器权威性验证、经验证Action关联、在途/per-action比较、重复观察处理或耐久账；扣除旁证不会转成确认或更新冷却/计数；无发送/回执接线/GameHost/实机。
+- 新增4项测试：等级+1/+2确认含余额未知；仅金币/仅精华/更大无关扣减均 collateral；不足/未知/负余额不确认；等级回退与坏输入不确认。Rules完整423项、Game完整63项（仅兼容重跑）共486项通过。
 
 ## 已知边界
 
