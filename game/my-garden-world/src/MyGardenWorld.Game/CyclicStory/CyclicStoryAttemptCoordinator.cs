@@ -134,6 +134,51 @@ public sealed class CyclicStoryAttemptCoordinator
     }
 
     /// <summary>
+    /// Fresh-gated variant of the inert reward argument view for an actual local InFlight entry. Reuses candidate
+    /// selection and admission over the actual ledger with this entry projected out, requiring the same target,
+    /// model batch and opaque period. It never writes, signs, sends, settles or treats eligibility as authority.
+    /// </summary>
+    public CyclicStoryRewardClaimArgumentResult PrepareRewardClaimArgument(
+        long attemptId,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable,
+            leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
+        var current = read.Ledger;
+        if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
+        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
+        if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
+        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-inflight", null, current);
+        var gate = InFlightContinuationGate(current, entry, policy, model, periodKey);
+        if (!gate.Eligible) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, gate.Reason, null, current);
+        return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-ready",
+            new CyclicStoryRewardClaimArgument(entry.Key.BatchId, entry.Key.OrderIdx), current);
+    }
+
+    private static (bool Eligible, string Reason) InFlightContinuationGate(
+        CyclicStoryAttemptLedger current,
+        CyclicStoryAttemptEntry entry,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        var selection = CyclicStoryOrderCandidateRules.Evaluate(policy, model);
+        if (selection.Candidates.IsEmpty) return (false, selection.Reason);
+        if (!selection.Candidates.Any(c => c.OrderIdx == entry.Key.OrderIdx))
+            return (false, "cyclic-story-attempt-target-not-current-candidate");
+        if (model is null || model.BatchId != entry.Key.BatchId || !string.Equals(periodKey, entry.Key.PeriodKey, StringComparison.Ordinal))
+            return (false, "cyclic-story-attempt-key-not-current");
+        var projected = current with { Entries = current.Entries.Remove(entry) };
+        var admission = CyclicStoryOrderAdmissionRules.Evaluate(policy, model, projected, periodKey);
+        return admission.Eligible ? (true, "cyclic-story-attempt-inflight-fresh") : (false, admission.Reason);
+    }
+
+    /// <summary>
     /// Read-only cooperative-lease projection of the documented gs.actCyclicStory.recvOrderRwd argument fields
     /// {batchId,orderIdx} for one actual local InFlight entry. It never signs, enqueues, sends, enters, settles,
     /// changes the ledger or asserts that the activity is currently in period or that resources/reward exist.

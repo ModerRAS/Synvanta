@@ -325,3 +325,8 @@
 
 - 轮回故事新增惰性`PrepareRewardClaimArgument(attemptId)`与结果`CyclicStoryRewardClaimArgumentStatus`/`CyclicStoryRewardClaimArgument(BatchId,OrderIdx)`；只读协作账本锁内仅对实际InFlight条目返回Ready和文档recvOrderRwd两字段及实际账本快照。Pending/终态/不存在/非法id均Rejected，锁忙或坏账Unavailable且无参数；不改文件、不签名不发送。
 - 2项Game真实临时目录测试覆盖Ready字段/零写、各拒绝原因、租约忙/释放及终态后拒绝；最终完整Rules669+Game261=930，零警告错误。仍仅本地惰性视图，无当前活动真实性/库存/额度验证，无Host/RPC/到账/授权。
+
+## 当前实现进度（round216）
+
+- 奖励参数新增4参数新鲜资格重载`PrepareRewardClaimArgument(attemptId,policy,model,periodKey)`：只读协作租约内仅实际InFlight，复用当前候选/准入（投影移出本条）与原Batch/Period精确匹配才Ready返回文档BatchId/OrderIdx和实际账本；默认关、非候选、错key、非InFlight均Rejected附实际账本/null参数，锁忙或坏账Unavailable/null。仍零写不签名不发送不结算，原单参数惰性视图不变。
+- 新1项Game真实目录测试覆盖Ready零写、Pending/禁用/剔除/错Period/Batch/id/锁忙拒绝且bytes不变；最终完整Rules669+Game262=931零警告错误。仍本地调用方模型视图，非权威/库存/授权或到账。

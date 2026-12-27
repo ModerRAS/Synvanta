@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round215）轮回故事惰性奖励参数视图：新增CyclicStoryRewardClaimArgumentResult/Status及CyclicStoryRewardClaimArgument(BatchId,OrderIdx)，协调器PrepareRewardClaimArgument(attemptId)在协作账本锁内只对实际本地InFlight条目返回文档recvOrderRwd参数BatchId/OrderIdx与账本快照；Pending/终态/缺失/非法id为Rejected、锁忙或坏账本Unavailable，绝不写文件/签名/发送。新增2项Game真实目录测试；最终完整Rules669+Game261=930零警告。仍本地惰性视图，不证明活动在期/库存或授权。
+> 2026-12-28（round216）故事奖励参数新增新鲜资格重载：PrepareRewardClaimArgument(attemptId,policy,model,periodKey)在同一账本协作锁内仅实际InFlight且复用候选/准入投影（移除本条）及原Batch/Period精确匹配才Ready返回相同两字段，禁用/模型失效/目标不在当前候选/错key/非InFlight均Rejected，锁忙或坏账Unavailable，全程零写。原单参数惰性视图不变。1新Game真实目录测试；最终完整Rules669+Game262=931零警告。仍调用方模型本地视图，无Host/RPC/签名/发送/授权或到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1929,3 +1929,12 @@
 - `CyclicStoryGuardedInFlightTests`新增2项Game真实临时目录Fact（Game259→261）：①Admit→MarkInFlight后Prepare→Ready、BatchId99/OrderIdx0、Ledger等于实际InFlight、原账本bytes不变、只一个attempts文件且无lock/tmp；②Pending→not-inflight附Pending；不存在99→not-found；0→id-invalid；持真实store租约→Unavailable/lock-busy/null Ledger；释放后MarkInFlight→Ready；显式Settle Confirmed终态后再Prepare→not-inflight/null Argument/同终态账本/bytes不变。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game261=930通过，无失败跳过。
 - 限制：只本地惰性字段视图，不是实际RPC参数已发送/被服务器接受或授权；不证明key真实/活动仍权威/资源足够；可选协作锁不阻止直接写者。无Host/RPC/回执/到账确认。
+
+## 本轮新增（goal round 216）
+
+- `CyclicStoryAttemptCoordinator`为奖励参数增加4参数新鲜资格重载`PrepareRewardClaimArgument(long attemptId,CyclicStoryOrderPolicy? policy,CyclicStoryOrderReadModel? model,string? periodKey)`，原无资格单参数惰性视图保持Round215行为。重载同样在可选账本独占协作租约内只读实际账本，锁忙/坏账Unavailable/null参数与账本。
+- 重载按顺序校验：id正、真实条目存在、实际Phase=InFlight（Pending或终态→Rejected/not-inflight）；再以私有`InFlightContinuationGate`复用`CyclicStoryOrderCandidateRules.Evaluate`要求候选非空且含该条目OrderIdx（否则候选纯原因或`cyclic-story-attempt-target-not-current-candidate`），model.BatchId==entry.Key.BatchId且period逐字符Ordinal等于原PeriodKey（否则`cyclic-story-attempt-key-not-current`），最后将实际同一条目从current投影移除后调用`CyclicStoryOrderAdmissionRules.Evaluate`，其他未决/冲突规则仍生效。全部通过才Ready/cyclic-story-reward-claim-argument-ready并返回相同文档BatchId/OrderIdx和实际账本快照。
+- 新重载只读不变量：不加写、不签名不组包不发送不结算；拒绝仍返回实际账本供审查，Argument null；租约忙Unavailable Ledger null。无新Rules文件/未改纯规则。前轮Review仅验证Pending→InFlight门槛，本重载则针对实际InFlight参数的新鲜条件。
+- `CyclicStoryGuardedInFlightTests`新增1项Game真实目录Fact（Game261→262）：Pending用重载→Rejected/not-inflight原bytes不变；真实MarkInFlight后重载→Ready/Batch99/OrderIdx0/同实际账本且bytes不变；原单参数仍Ready；默认关策略→Rejected、目标被新候选剔除→target-not-current-candidate、错Period/错Batch→key-not-current、不存在id/非法id各对应原因；真实持store租约→Unavailable/lock-busy/null参数/Ledger；所有路径后文件bytes保持且只有attempts.json。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game262=931通过，无失败跳过。
+- 限制：只是把调用方给定资格模型用于本地无副作用参数视图，仍非服务端库存/在期/奖励权威或发送授权；可选协作锁不阻止直接写者；无Host/RPC/真实签名或到账。
