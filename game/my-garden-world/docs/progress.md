@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级等级→成本只读连接投影——把严格权威 cultivateMap 的健康等级行与严格 c_flowerLvl 费用行按花ID/当前级精确匹配，输出 UpgradableCostResolved、MaxLevelReached、LevelOutsideConfiguredMaximum、CostMissing 诊断并保留 MapIssues；未知/坏地图或坏费用配置整投影 fail-closed 不给候选成本；不读余额/库存/白名单/增产/回本，仍不是升级许可或发送。
+> 2026-12-27 本轮新增：花升级严格金币/精华库存只读投影——从 `$usrTot.data`→`.usr`→`$usrTot` 选定用户容器，金币优先自有非空 `gld` 非负整数，否则回退背包道具11；精华按指定 ID 读取自有键，背包优先级 data.bag→data.itemMap→usrTot.bag→usrTot.itemMap；选中的坏容器/坏直接金币不回退，缺值/非整数不猜0。仅严格余额读取，未与成本候选/保留线合取，无发送/GameHost。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -466,6 +466,14 @@
 - 对权威等级映射中的健康行（坏行已由LevelReader隔离并保留issues）按 FlowerId/CurrentLevel：level==MaxLevel -> MaxLevelReached（无需成本，不读满级0金币档）；level>MaxLevel -> LevelOutsideConfiguredMaximum（越界不猜）；1<=level<max且 `costs.TryGetUpgradeCost` 精确命中 -> UpgradableCostResolved携带Cost；否则 CostMissing。保留地图 issues 原顺序；不把费用表中未持有的花补进候选。
 - `FlowerUpgradeCostCandidate` 明确仅描述成本查询：UpgradableCostResolved 不代表当前余额够、库存有精华、白名单、可下种、增产正、回本<=3天、金币/精华保留线通过、账本允许或受控发送。未读取金币/精华余额或库存、未实现真实候选筛选/守卫/耐久动作/GameHost。
 - 新增3项测试：健康等级+坏行隔离→按ID排序精确成本/满级/越界/缺费用及issues保留；缺地图/坏费用配置/null输入不产候选；Known空地图与全坏地图不视为连接错误且不产候选。Rules完整344项、Game完整63项（仅兼容重跑）共407项通过。
+
+## 本轮新增（goal round 61）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeInventory.cs`：`FlowerUpgradeInventoryReader.Read(syncValue,IEnumerable<long> eliteItemIds)` 返回不可变 `FlowerUpgradeInventoryReport(GoldKnown,Gold?,GoldSourcePath?,GoldError?,BagKnown,BagSourcePath?,BagError?,ItemCounts,UnresolvedItemIds,RequestError?)`。仅读取显式请求的精英道具及金币回退道具11，重复ID去重排序；无效ID(<=0)整体未知 `flower-upgrade-item-id-invalid`。
+- 用户容器严格优先 `$usrTot.data` 非null对象，其次 `.usr`，否则 `$usrTot` 自身；疑似容器存在但非对象、$usrTot缺失/非对象整体未知，不回退其它。金币优先选定用户容器自有 `gld` 非null：非负整数（兼容double-backed整值）即成功并记来源；显式存在但负数/小数/字符串/布尔等 `flower-upgrade-gold-invalid`，绝不回退背包。
+- 金币 gld 缺失或null才回退背包道具11（已纳入读取）；背包严格按选中用户容器 bag→itemMap，再 usrTot本身 bag→itemMap，第一个非null值须为对象，若坏则 `flower-upgrade-bag-shape-invalid` 或容器不可用，不继续后来的备用源；空对象也是已选权威空背包，不越级。金币无gld且背包无有效11则 GoldKnown=false unresolved，不猜0。
+- 精英道具按选中背包的自有字符串键读取；显式0有效；缺键/null/负/小数/字符串/布尔均未知并列入UnresolvedItemIds，不夹逼、不默认0、不会从未选中的背包回退。结构不可用时 BagKnown=false,空 counts/全请求未解；坏值仍保留其它健康道具。报告仅快照读取，不验证新鲜度/账号绑定/真实服务端来源，不与费用/保留线/库存可用性合取。
+- 新增14项测试（直接金币+显式零/缺项；gld缺失/null回退11与三种用户容器路径+排序去重；坏直接金币不回退；背包装包优先级/空对象/坏容器不跨源；值类型严格；坏ID与缺坏容器全未知）。Rules完整358项、Game完整63项（仅兼容重跑）共421项通过。未读取真实账号库存，测试仅合成同步输入。
 
 ## 已知边界
 

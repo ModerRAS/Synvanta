@@ -86,7 +86,8 @@
 - round43 新增 `FlowerCultivateLevelReader` 严格只读 canonical cultivateTot.cultivateMap：正花ID/对象行/等级同义字段一致正整数；坏行隔离并记原因，空map known，缺/别名map unknown不回退。
 - round59 新增严格 `FlowerUpgradeCostConfigReader`：实际读取解码 `c_flowerLvl`，唯一元数据 `$lvlMax`1..99；逐花逐级精确行须 fLvl 与id后两位一致，扣前为花ID且不重复；未满级须正金币与 [正精华ID,正数量]，满级行必须金币0且无 lvlUpCost；旧3字段基础行只校验并忽略，不用于升级。`TryGetUpgradeCost`仅精确命中返回，缺/坏不回退。26新测试，Rules341+Game63=404通过；旧仓库17/17历史解码快照实读 Available，均max20/5415费用行/285花（历史配置读取证据，非实机）。
 - round60 新增 FlowerUpgradeCostProjector：只把权威cultivateMap健康等级行与严格c_flowerLvl费用按花/级精确连接，状态明确为 UpgradableCostResolved/MaxLevelReached/LevelOutsideConfiguredMaximum/CostMissing 并保留MapIssues；地图或费用配置不可用整投影不给成本，不把未持有花补入。3测试，Rules344+Game63=407通过。UpgradableCostResolved仅表示查到成本，不是余额/库存/白名单/增产/回本/守卫通过，更非发送许可。
-- 未实现：解锁要求/库存与金币精华余额关联、白名单、可下种/增产、回本双口径、守卫真实候选筛选、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
+- round61 新增 FlowerUpgradeInventoryReader：严格按data→usr→$usrTot用户容器，金币优先非空own gld，缺失/null才回退背包11；背包按bag→itemMap优先级选首个非空对象，选中坏包不跨源，精英按指定正ID own键非负整数，缺项/坏值未知不猜0；坏直接金币不回退。14测试，Rules358+Game63=421通过。仅合成输入、只读余额；未证明真实库存/新鲜度/账号，不与成本/保留门合取。
+- 未实现：解锁要求/库存可用性与成本候选/余额保留线的联合筛选、白名单、可下种/增产、回本双口径、守卫真实候选筛选、候选拒绝后切换阻断的真实状态机、日/轮账持久化、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 
