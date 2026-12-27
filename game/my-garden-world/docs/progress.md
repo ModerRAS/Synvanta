@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级种子库存/已种植前置纯守卫——1级必须严格背包该花正库存（即使已种植仍拒绝），更高级正库存或规范 usrLandTot.usrLand.landMap 中已知种着该花任一即可；库存缺键/坏包未知不猜0，活跃土地行缺坏状态或花ID未知均阻断，不用猜测代替未种。仅只读前置，未与回本/SpendingPrecheck联合，无库存扣减/发送。
+> 2026-12-27 本轮新增：花升级已实现守卫前置合取只读报告——白名单/名义与余额/部分SpendingGate/库存与已种植/单步增产与双口径回本全部通过才 Passed=true，任一失败返回对应组件原因；关闭模式或坏成本/余额报告整报告不可用。仍无持久pending/在途锁/候选报名/唯一发送，Passed仅只读前置满足，不是动作或线上许可。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -522,6 +522,13 @@
 - 土地只读规范 `$usrLandTot.usrLand.landMap`；缺失/坏容器/坏行类型=>状态未知。各土地行 state 缺失/null或0视为空；正整 state 活跃，按 `flowerId→flwId→iid` 首个非null别名取正ID；活跃行缺/坏正ID（含0、小数、字符串）、负/非整 state、非对象坏行整体未知，不跳过已坏活跃行。状态>1接受，别名优先级不混合；空 landMap 为已知未种。库存充足时保留诊断即使土地坏也不影响通过。
 - 明确边界：只判种子库存和已种植，不扣库存、不改变种植、不计算增产/回本、不看金币/精华/白名单/冷却/日账；尚未接入 FlowerUpgradeSpendingPrecheck/PaybackGuard，仍非完整守卫或写许可。未读取真实账号土地，所有测试为合成同步。
 - 新增10项测试（1级显式正/0/缺/坏包且已种植仍拒；2/3级库存或已种植择一、库存充足忽略坏土地、已知其他花/空地图拒绝、缺土地未知；7类活跃坏行全未知；空state忽略/alias后备及优先级/负等级ID）。Rules完整413项、Game完整63项（仅兼容重跑）共476项通过。
+
+## 本轮新增（goal round 68）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeGuardPreconditions.cs`：`Evaluate(sync,levels,costConfig,productionConfig,rawMode,settings,whitelist,upgradesThisRun,upgradesToday,goldSpentToday,cooldown?,now)` 组合已实现纯守卫。先投影成本/名义余额/部分SpendingGate；任一总体不可用即 Evaluated=false/Error、空候选；否则返回全部成本候选及最终 Passed/Reason/SpendingStatus/可选Planting/Payback诊断。固定 PreflightOnly=true、WritesSupported=false。
+- 合取：先要求 SpendingPrecheck结果 SpendingPreconditionsPassOnly（已含白名单命中、精确guard模式/有效设置/非负计数、名义可负担、保留下限/轮日额度/日金上限/可选冷却）。未到该状态保留其原Reason/状态，不运行后续组件不通过。到达后对同一花/等级运行 PlantingGuard（1级种子正库存；高级正种子或规范土地明确在种）和 PaybackGuard（逐级生产与基础金配置、next每滴净增、精确双口径<=MaxPaybackDays）。两者皆Passed才 Passed=true Reason=flower-upgrade-preconditions-pass；否则按 planting先于payback 的原失败原因，两个诊断均保留供审计。
+- 明确所有测试的Passed仅意味着：调用方提供的权威快照/配置/设置/账计数通过当前实现的前置。它不验证快照新鲜度/真实服务端来源/账号绑定，不生成候选排序、不选择首个、不消耗计数/冷却，不建立耐久pending/dispatched或防重、不构造/发送 `gs.cultivate.upgrade {flowerId}`，也不确认回执。仍未接 Game/Host/实机；真实验证前保持默认关闭。
+- 新增3项测试：全通过只读报告与诊断；白名单miss/关闭模式/保留不足/余额未知均阻断且不到后续组件；spending通过后缺种子未知、次级无增产、缺坏生产配置分别由对应组件拒绝，组件诊断保留。Rules完整416项、Game完整63项（仅兼容重跑）共479项通过。
 
 ## 已知边界
 
