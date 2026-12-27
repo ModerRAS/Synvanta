@@ -113,7 +113,7 @@ flowchart LR
 | [Simulation](../src/Synvanta.Automation.Simulation) | Fake schema/normalizer/策略/目录/评估器/验证器/纯提案工厂 | 不属于通用游戏规则；真实游戏不得复用其契约 ID |
 | tests | 契约/核心/持久化/集成/架构约束、真实崩溃宿主、压力验收 | CrashTestHost 仅 tests/Tools，不被生产引用 |
 
-架构测试 [ProjectGraphTests.cs](../tests/Synvanta.Automation.Architecture.Tests/ProjectGraphTests.cs) 校验项目清单和依赖边界；目前清单只允许引擎/Fake 项目。将来新增真实游戏项目时必须先在独立引擎 commit 中决定通用项目图扩展，再在游戏 commit 注册，不能直接改通用测试来迎合游戏。
+架构测试 [ProjectGraphTests.cs](../tests/Synvanta.Automation.Architecture.Tests/ProjectGraphTests.cs) 校验引擎项目清单和依赖边界，并通用地允许 `game/<game-id>/src/<project>/<project>.csproj` 与 `game/<game-id>/tests/<project>/<project>.csproj`。游戏项目只可引用 Contracts、Host 和同游戏项目；引擎/Fake/测试项目不能引用游戏项目。每个游戏项目必须列入 `game/<game-id>/` 下的游戏 `.slnx`，不能进入根引擎解决方案。游戏源码项目目前不允许 PackageReference，游戏测试项目只允许 `xunit.v3`。游戏 commit 只需新增符合规则的项目，不改引擎测试来放行。
 
 ## 4. 运行时装配与生命周期
 

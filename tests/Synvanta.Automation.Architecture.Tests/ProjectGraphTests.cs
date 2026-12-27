@@ -98,18 +98,45 @@ public sealed class ProjectGraphTests
             "Synvanta.Automation.Integration.Tests",
             "Synvanta.Automation.Persistence.Tests",
         ];
-        var expected = ProductionProjects.Concat(testProjects)
+        var expectedEngine = ProductionProjects.Concat(testProjects)
             .Select(name => $"{(ProductionProjects.Contains(name) ? "src" : "tests")}/{name}/{name}.csproj")
             .Concat(["tests/Tools/CrashTestHost/CrashTestHost.csproj"])
             .Order(StringComparer.Ordinal)
             .ToArray();
+        var gameProjects = projects.Where(IsGameProject).ToArray();
+        foreach (var gameProject in gameProjects)
+        {
+            Assert.True(IsValidGameProjectPath(gameProject),
+                $"Game project '{gameProject}' must match game/<game-id>/<src|tests>/<project>/<project>.csproj.");
+        }
 
+        var expected = expectedEngine.Concat(gameProjects).Order(StringComparer.Ordinal).ToArray();
         Assert.True(expected.SequenceEqual(projects), $"Unexpected project inventory. Expected [{string.Join(", ", expected)}], actual [{string.Join(", ", projects)}].");
 
         var solution = File.ReadAllText(Path.Combine(root, "Synvanta.Automation.slnx")).Replace('\\', '/');
-        foreach (var project in expected)
+        foreach (var project in expectedEngine)
         {
             Assert.True(solution.Contains(project, StringComparison.Ordinal), $"Solution is missing project '{project}'.");
+        }
+
+        foreach (var project in gameProjects)
+        {
+            Assert.False(solution.Contains(project, StringComparison.Ordinal),
+                $"Game project '{project}' must stay out of the engine solution; use its game-specific solution.");
+        }
+
+        foreach (var gameId in gameProjects.Select(GameIdOf).Distinct(StringComparer.Ordinal))
+        {
+            var gameDirectory = Path.Combine(root, "game", gameId);
+            var gameSolutions = Directory.EnumerateFiles(gameDirectory, "*.slnx", SearchOption.AllDirectories)
+                .Where(file => !IsBuildOutput(file))
+                .ToArray();
+            Assert.NotEmpty(gameSolutions);
+            foreach (var project in gameProjects.Where(project => GameIdOf(project) == gameId))
+            {
+                Assert.Contains(gameSolutions, file =>
+                    File.ReadAllText(file).Replace('\\', '/').Contains(project, StringComparison.Ordinal));
+            }
         }
     }
 
@@ -160,6 +187,78 @@ public sealed class ProjectGraphTests
                 $"{project} has an unexpected PackageReference set. Expected [{string.Join(", ", expectedPackages)}], actual [{string.Join(", ", actualPackages)}].");
         }
     }
+
+    [Fact]
+    public void Game_projects_reference_only_contracts_host_and_same_game_projects()
+    {
+        var root = RepositoryRoot.Find();
+        var projects = EnumerateProjectFiles(root)
+            .Select(file => Normalize(Path.GetRelativePath(root, file)))
+            .ToArray();
+        var gameProjects = projects.Where(IsGameProject).ToArray();
+        var gameProjectNames = gameProjects.Select(path => Path.GetFileNameWithoutExtension(path)!).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var gameProject in gameProjects)
+        {
+            var gameId = GameIdOf(gameProject);
+            var siblingNames = gameProjects
+                .Where(project => GameIdOf(project) == gameId)
+                .Select(path => Path.GetFileNameWithoutExtension(path)!)
+                .ToHashSet(StringComparer.Ordinal);
+            var references = ReadProjectReferences(Path.Combine(root, gameProject));
+            foreach (var reference in references)
+            {
+                var allowed = (reference is "Synvanta.Automation.Contracts" or "Synvanta.Automation.Host")
+                    || siblingNames.Contains(reference);
+                Assert.True(allowed, $"{gameProject} has a disallowed ProjectReference '{reference}'.");
+            }
+        }
+
+        foreach (var project in projects.Except(gameProjects, StringComparer.Ordinal))
+        {
+            var references = ReadProjectReferences(Path.Combine(root, project));
+            foreach (var reference in references)
+            {
+                Assert.False(gameProjectNames.Contains(reference),
+                    $"Engine/Fake/test project '{project}' must not reference game project '{reference}'.");
+            }
+        }
+    }
+
+    [Fact]
+    public void Game_projects_have_an_explicit_limited_package_set()
+    {
+        var root = RepositoryRoot.Find();
+        var gameProjects = EnumerateProjectFiles(root)
+            .Select(file => Normalize(Path.GetRelativePath(root, file)))
+            .Where(IsGameProject)
+            .ToArray();
+        foreach (var gameProject in gameProjects)
+        {
+            Assert.True(IsValidGameProjectPath(gameProject));
+            var parts = gameProject.Split('/');
+            string[] expected = parts[2] == "tests" ? ["xunit.v3"] : [];
+            var actual = ReadPackageReferences(Path.Combine(root, gameProject));
+            Assert.True(expected.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(actual, StringComparer.OrdinalIgnoreCase),
+                $"{gameProject} has an unexpected PackageReference set. Expected [{string.Join(", ", expected)}], actual [{string.Join(", ", actual)}].");
+        }
+    }
+
+    private static bool IsGameProject(string normalizedRelativePath) =>
+        normalizedRelativePath.StartsWith("game/", StringComparison.Ordinal);
+
+    private static bool IsValidGameProjectPath(string normalizedRelativePath)
+    {
+        var parts = normalizedRelativePath.Split('/');
+        return parts.Length == 5
+            && parts[0] == "game"
+            && !string.IsNullOrWhiteSpace(parts[1])
+            && parts[2] is "src" or "tests"
+            && !string.IsNullOrWhiteSpace(parts[3])
+            && string.Equals(parts[3], Path.GetFileNameWithoutExtension(parts[4]), StringComparison.Ordinal);
+    }
+
+    private static string GameIdOf(string normalizedRelativePath) => normalizedRelativePath.Split('/')[1];
 
     private static IEnumerable<string> EnumerateProjectFiles(string root)
     {

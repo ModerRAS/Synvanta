@@ -90,7 +90,7 @@ HostApplication.Build(args, configure) 顺序：Host.CreateApplicationBuilder + 
 接入按以下顺序进行：
 
 1. 游戏分支从 main 取到该引擎提交并确认引擎测试通过。
-2. **项目图仍需后续引擎提交**：当前 ProjectGraphTests 仍只允许引擎/Fake/测试项目并断言仓库所有 csproj 等于清单；ActionBoundaryTests 也以 FakeGameStrategy 为唯一样本。游戏项目真要进入仓库或解决方案前，先由独立引擎提交通用地允许 game/<game-id>/ 项目并维持依赖边界（游戏→Contracts/可选 Host；引擎不得反向引用游戏），不要在游戏 commit 偷改通用测试来迎合游戏。
+2. **项目图规则已提供（引擎提交）**：ProjectGraphTests 通用地接受 `game/<game-id>/src/<project>/<project>.csproj` 与 `game/<game-id>/tests/<project>/<project>.csproj`；游戏项目只能引用 Contracts、Host 和同游戏项目，引擎/Fake/测试项目不得引用游戏项目；游戏项目必须列入 `game/<game-id>/` 下的 `.slnx`，不能进入根引擎解决方案；游戏源码项目目前不允许 PackageReference，游戏测试只允许 `xunit.v3`。ActionBoundaryTests 仍以 FakeGameStrategy 为唯一样本；游戏纯策略的只读边界要在游戏自己测试中验证，不改引擎测试。
 3. **游戏 commit**：在 game/<game-id>/ 新建游戏实现项目（纯规则优先只依赖 Contracts；宿主/适配器若需 Host/DI 则是组合侧依赖），用编译期显式引用的可执行宿主调用 BuildWithGame 并注册自己的实现。真实配置单独绑定、密钥不落库不进 Git/Wiki；运行输出明确是哪一个 game profile，不默默回退 Fake。
 4. **游戏验证与文档 commit**：实现端口/场景测试与最小运行说明；只含该游戏。通用文档只写接入方法/已实现通用能力；游戏专属协议/字段/脚本写游戏自己的 docs。
 
