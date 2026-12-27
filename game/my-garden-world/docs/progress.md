@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round133）周活跃/成长积分宝箱/系统等级/成长节点纯资格新域 `WeeklyGrowthRewardEligibilityRules`：四个独立Policy默认关，显式开且正目标/合法阈值、配置与账本明确有、明确未领、无pending、当前值明确达档才further-checks-candidate。周活跃阈值含、积分宝箱零基GradeIndex且阈值含、系统等级不得超客户端上限且缺当前等级未知拒、成长节点优先显式road progress否则明确账号等级回退、两者未知拒。4新Rules测试；本轮Rules完整531+Game142实跑=673，零警告错误；无配置解析/账本持久/请求发送。
+> 2026-12-27（round134）周/成长奖励结构身份 `WeeklyRewardActionIdentity`：四族枚举+AccountScope+精确族专属字段（周任务须正ID及非空白BusinessWeekKey；积分箱GradeIndex非负且0合法；系统等级Classify/Level正；节点RoadNodeId正）。跨族无关字段非null即非法；未知枚举/null/空白账号拒。记录结构相等区分账号/周/任务/分类，不派生或认证范围、不规范化不透明字符串。3新Rules测试；本轮Rules完整534+Game142实跑=676，零警告错误；仅纯身份无动作/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1091,3 +1091,12 @@
 - 新增4项Rules测试：每周默认/缺值/ID阈值活动边界/配置账本未知/已领/未领未知/pending；宝箱零Index合法/负null拒/阈值分数边界/类型事实/pending；等级等于门槛及max合法、CurrentLevel缺或负拒、低于或高于max拒、目标ID与配置/账本/已领/pending；节点回退账号、优先road低分挡、两源未知拒、任一负拒、边界/已领/pending。
 - 本轮重建后分别实际完整跑Rules531（527+4）与Game142，共673，0警告0错误。
 - 限制：仅到达型领取的纯事实门；无真实配置表/同步字段结构解析、无响应账本、被领记录/数组语义验证/周重置边界/等级可见来源校验/奖励内容或经验排除的真实检查。无持久pending/回执到账验证、无冷却/顺序队列/跨族共享账本，无Game/Host策略、命令/发送器。Candidates不构造`gs.taskWeek.recv`/`gs.roadGrow.recvBox`/等级请求，四族默认关非实机授权；未修改其它通用文档。
+
+## 本轮新增（goal round 134）
+
+- 新增 `WeeklyRewards/WeeklyRewardActionIdentityRules.cs`（文件内类型WeeklyRewardActionIdentity/Kind）：`WeeklyRewardActionKind WeeklyActivity/ScoreBox/SysLevel/RoadNode`；身份字段`Kind,AccountScope,WeeklyTaskId?,BusinessWeekKey?,GradeIndex?,Classify?,Level?,RoadNodeId?`；唯一静态IsValid。结构记录相等供未来账本作键，不产生请求字段或发送。
+- IsValid：identity非null且AccountScope非null/非空白（不trim、不推断规范化）；Kind合法且严格仅对应族字段非null，其余全部null。WeeklyActivity：WeeklyTaskId>0与BusinessWeekKey非空白；ScoreBox：GradeIndex>=0（0合法零基）；SysLevel：Classify>0且Level>0（两字段正，绝不拿index/门槛混用）；RoadNode：RoadNodeId>0。无效null/空/空白/未知枚举/缺字段/跨族多余字段都false。
+- AccountScope与BusinessWeekKey是调用方不透明命名空间：IsValid不认证账号、不生成/解析本地周、不校验长宽上限或Unicode规范化；仅按原值区分字符串（ANo deny:前导/尾随空白账户只要非全部空白也接受并作为不同key）。分类Classify正整型；Level为文档意义等级数。此身份本身不证明配置/进度/未领或授权，仍须与前面纯资格组合由未来调用方保证。
+- 新增3项Rules测试：四族合法形状与0索引/字段值/相等性/不互等；null与空白账号、未知/负Kind、各正字段缺失零负、空白周键、跨族注入字段（周任务ID/周键/Classify/Level/RoadNodeId等）全拒；同账号不同周/任务/分类等级/节点ID、不同账号、opaque范围空白差别形成不同身份，重复构造记录相等。
+- 本轮重建后分别实际完整跑Rules534（531+3）与Game142，共676，0警告错误。
+- 限制：仅纯结构身份校验/值相等，不是防碰撞序列化编码、CRC/哈希、严格字段解析器或持久store codec；未实现data-driven account scope来源/认证、本地周一零点周算法/跨周失效审计、scoreBox轮后重读顺序、四族耐久账本/尝试防重/原子翻转、真实已领recvMap/gradeRecord/lvlRwds配置/账本证据核验、奖励内容经验门、GameHost策略或任何gs请求构造/发送。默认关闭状态未变，身份通过绝非授权。

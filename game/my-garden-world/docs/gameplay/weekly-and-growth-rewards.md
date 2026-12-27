@@ -128,3 +128,7 @@
 
 - 已落地仅纯Rules `WeeklyGrowthRewardEligibilityRules`：周活跃、成长积分宝箱、系统等级、成长之路节点四族独立默认关Policy/Evidence/Decision；需配置账本明确已知、明确未领、无pending、当前值达正阈值且目标正/索引合法；等级CurrentLevel明确且不得超过客户端MaxLevel，节点优先显式road进度否则账号等级回退，未知拒。
 - 4新Rules测试，本轮重建完整实跑Rules531+Game142=673通过，0警告错误。仅纯事实候选非实机授权；无同步/配置解析、真实已领数组/周重置、耐久意图/回执到账证据、冷却/跨族协调/Game/Host策略或请求发送。
+
+### round134 增补
+
+- 新增纯 `WeeklyRewardActionIdentity`：四族结构身份含不透明AccountScope与族专属精确字段；周活动需正TaskId+非空白BusinessWeekKey，积分箱GradeIndex非负0合法，SysLevel分类与等级正，节点ID正；跨族字段/未知枚举/空账号拒。不派生周、不认证范围，仅结构相等可作未来账本键。3新Rules测试；本轮重建完整实跑Rules534+Game142=676，0警告错误。仅身份非防碰撞序列化/耐久防重/证据/请求或授权。
