@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round138）周/成长轮预算显式文件存储 `WeeklyRewardRoundBudgetFileStore`：显式路径，Read Missing/Valid/Invalid（具体codec/读取错误不覆坏），Write先严格验证再建目录、同目录唯一tmp CreateNew/WriteThrough/无BOM/Flush(true)后Move覆盖，finally清tmp；可选合作OS独占.lock租约互斥/释放，Write不自动获锁/无目录fsync。2新Game真实临时目录测试（待处理/未知/结算/满额往返、非法写零目录不覆坏、租约）；本轮Game完整144实跑（Rules543未改未重跑），总687，零警告错误；仅存储无协调/证据/发送。
+> 2026-12-28（round139）周/成长轮预算租约协调 `WeeklyRewardRoundBudgetCoordinator`：Reserve/MarkInFlight/Settle/RollToNextRound各自在可选OS独占.lock内读取→校验→纯转移→必要时Write→回读Equals才Applied；Missing=Empty、Invalid不覆盖，忙/坏文件Unavailable；纯拒Rejected原态不改文件；无变化（空Roll）不写，IO失败/回读不符不宣称成功且不重试。3新Game真实临时目录测试；本轮Game完整147实跑（Rules543未改未重跑），总690，零警告错误；仅本地预算状态非证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1137,3 +1137,12 @@
 - 新增2项Game真实临时目录测试：Missing→Ready Empty写读；Reserve(A任务周身份)经新实例读回→MarkInFlight→Unknown保存/回读保留1次active原身份且Reserve别的积分箱与Roll拒绝；经仍在途状态结算BusinessRejected读回保留1次/active null→写入5次Ready上限读回并Reserve拒；无.tmp/.lock残留。空白路径/非法次数6/Pending无active/Ready带action分别被拒且不建目录改坏内容；有坏JSON后缀extra读回json-invalid则不覆；持有lease同/新实例busy且合作Write仍可替换并读回，释放后可获取且无.lock/.tmp。
 - 本轮构建并实际完整跑Game144通过（新2+原142）；Rules543未改动未重跑（上轮实跑），当前集合687；0警告0错误。
 - 限制：只显式路径单文件预算存储，未实现协调器/租约自动获取/写后回读/跨轮锁恢复/原子账号注册；无真实轮开始/周一零点账号校验、无实际轮结束自动Roll、无持久多动作/冷却账本、无真实回执或到账证据、无自动决策/资格/预算接线、无GameHost策略/请求发送。BudgetCodec shape/身份值合法不代表真实账号/轮/权限，默认关。
+
+## 本轮新增（goal round 139）
+
+- 新增 `Game/WeeklyRewards/WeeklyRewardRoundBudgetCoordinator.cs`：状态`WeeklyRewardBudgetCoordinatorStatus Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`、`WeeklyRewardBudgetCoordinatorResult(Status,Reason,State?)`；构造需具体FileStore。公开Reserve(action?)、MarkInFlight()、Settle(outcome)、RollToNextRound()，只显式调用纯状态规则，不读时钟/证据/发请求。
+- 每操作TryAcquireExclusiveLease（忙/unavailable→Unavailable原因/null state）；租约内Read Invalid→Unavailable具体codec错误/null不覆盖；Missing→Empty；Valid需IsValid。纯转移拒绝→Rejected纯原因、State加载/Empty原值不改文件。接受且next State Equals current→Applied原因/原state不写，不创建预算文件（Missing Empty的RollToNextRound幂等成功）。只有有变化才Write→Read并须Valid且Equals next才Applied返回next。
+- IO/Unauthorized→PersistenceFailed `weekly-round-persist-failed`/null；回读Invalid或不等→PersistenceUnverified `weekly-round-persist-unverified`/null，不重试不宣称成功。退出释放租约。无fsync目录/掉电恢复保证，失败分支未注入真实故障。Reserve非法action/Mark非Pending/Settle非InFlight仍会先获取合作租约（可能在父目录留下空目录），但只Rejected原态不写预算；测试以无ledger/lock残留约束，不误称零目录。
+- 新增3项Game真实临时目录测试：跨新实例Reserve周任务→Pending阻Reserve其它箱与Roll→MarkInFlight→Confirmed预算次数保留1/active null/Ready回读→显式Roll清空并读回→新轮Reserve零基积分箱，无.lock/.tmp；业务拒消耗1且Ready可Roll、未结算Mark/Settle拒不改字节，第二轮Reserve→Unknown保留2次active阻Reserve/Mark/Settle/Roll保持文件，独立新文件空Roll Applied不建预算；非法action/null与Settle在Ready非法outcome先not-inflight、坏版本Unavailable原字节，busy无预算，释放可Reserve，null store构造抛。清理错误测试helper/断言、修正结果顺序与目录预期。
+- 本轮构建并实际完整跑Game147通过（新3+原144）；Rules543未改动未重跑（上轮实跑），当前集合690，0警告0错误。
+- 限制：只本地单文件预算协调，不含账号/轮身份额外校验（codec仅结构）、无轮时钟自动滚动/真实周一零点审计、无多文件或冷却原子事务；没有每动作冷却自动查询/应用、四族资格候选自动编排、W-06重读后算箱顺序、真实回包/到账证据或分类、经验保护核验，无GameHost策略/请求构造/发送。Roll/Confirmed/BusinessRejected均是显式调用声明，不是真实服务端事实或授权。

@@ -148,3 +148,7 @@
 ### round138 增补
 
 - Game `WeeklyRewardRoundBudgetFileStore`显式路径Read三态（坏codec保留错误不覆写）；Write严格BudgetCodec验证后CreateNew临时文件WriteThrough/Flush(true)+Move，可选合作.lock租约互斥（Write不自动取锁/不强规范）。2新Game真实临时FS测试；本轮Game完整144实跑通过，Rules543未改未重跑（上轮实跑）总687，0警告错误。无协调器/自动回读/真实轮账号证据/自动资格冷却/Host发送，非授权。
+
+### round139 增补
+
+- Game `WeeklyRewardRoundBudgetCoordinator`五?四显式操作Reserve/MarkInFlight/Settle/Roll在可选合作.lock内Read→纯转移→必要时Write→回读校验；Missing Empty、Invalid不覆、layout busy unavailable、无效转移Rejected原态，无变化不建文件，IO/回读失败不宣称成功不重试。3新Game真实临时FS测试；本轮Game完整147实跑通过，Rules543未改未重跑（上轮通过）总690，0警告错误。无真实轮/账号证据/自动冷却资格联动/Host发送，非授权。
