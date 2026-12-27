@@ -111,3 +111,7 @@
 ### round122 增补
 
 - 新增纯 `CultivationFailureCooldownRules`：按链独立 `CultivationFailureCooldown` 值；仅显式RecordBusinessRejection把30分钟饱和until取较晚，Unknown不能调用；过期IsBlocked不再阻但不自动清，仅RecordAuthoritativeSuccess清。错误值/非正钟fail-closed。3新Rules测试；本轮重建完整实跑Rules518+Game123=641。无耐久存储/真实结果分类/自动接线或发送，Start/Recv资格仍由调用方显式给冷却事实。
+
+### round123 增补
+
+- 纯 `CultivationCooldownCodec`/`CultivationCooldownLedger(Start,Recv)`：v1严格三字段JSON，两条独立链冷却；empty/语法/形状/版本/语义分类拒，仅有效值可Serialize。3新Rules测试；本轮重建完整实跑Rules521+Game123=644。仅编解码，无Store/持久锁/恢复/证据分类/自动资格接线/发送。

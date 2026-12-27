@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round122）培育失败冷却纯值 `CultivationFailureCooldownRules`：按账号/链独立显式值，仅RecordBusinessRejection写30分钟（饱和加法，保留更长旧值不缩短），RecordAuthoritativeSuccess才清；过期IsBlocked不再阻但不自动清、坏值/非正钟fail-closed；不处理Unknown为业务失败。3新Rules测试；本轮Rules完整518+Game123实际通过=641，零警告错误；无账本持久/请求/发送。
+> 2026-12-27（round123）培育双链冷却v1严格JSON `CultivationCooldownCodec`：`CultivationCooldownLedger(Start,Recv)`仅两条独立冷却值，3字段version=1/startBlockedUntilUnixMs/recvBlockedUntilUnixMs；严格拒空白/语法/形状/重复未知缺字段/错类型/超范围整数/非1版本/零负截止，Serialize只接受有效双值并确定性输出。3新Rules测试；本轮Rules完整521+Game123实际通过=644，零警告错误；仅编解码，无存储/锁/实际结果或发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -989,3 +989,11 @@
 - 新增3项Rules测试：常量30分钟、null/零负/极小负非法、空态valid、无可靠时钟/非法状态阻、until前中后边界；首次/重复延长/更早now不回退/最大值饱和/坏钟不写/非法状态拒；过期保留、陈旧值不缩短、坏值成功拒绝、权威成功清空、Start/Recv独立。修正测试对无效值兜底State的期望。
 - 本轮重建并分别实际完整跑Rules518（515+3）与Game123，共641，0警告0错误。
 - 限制：仅纯值+显式调用规则；未实现Start/Recv耐久账本、两链分离存储/活动归属/账号身份校验、实际业务错误码分类器、回执证据确认；不会因Unknown自动进入冷却也不自动清理/重发，无持久原子写/恢复/Game/Host策略/发送。CultivationStart/Recv资格中调用方仍显式给FailureBlockedUntil；尚未自动接入此冷却值或账本，默认关，候选非授权。
+
+## 本轮新增（goal round 123）
+
+- 新增 `Cultivation/CultivationCooldownCodec.cs`：`CultivationCooldownLedger(CultivationFailureCooldown Start,CultivationFailureCooldown Recv)`、`IsValid`、`Serialize(ledger?)`、`TryDeserialize(json?,out ledger,out error)`。两条链独立值，所有验证仅格式/值不变量，不证业务拒绝/成功或实际时钟。
+- v1 JSON严格3字段：version=1整数、startBlockedUntilUnixMs与recvBlockedUntilUnixMs各null或正long。Serialize先IsValid两链；null/任一零负→ArgumentException不输出。TryDeserialize空白→json-empty；JsonDocument语法错→json-invalid；根非对象、缺多未知重复字段、version非整数可表示、两个截止非null/整数范围→schema-invalid（超long整数字面量是可解析JSON数但TryGetInt64失败，因此归schema而不归语法）；version整数非1→version-unsupported；形态通过但零负截止→state-invalid；失败ledger null不抛。有效max long可往返。
+- 新增3项Rules测试：空两链精确v1文本及非空往返/三字段；null/空/坏JSON/根类型/缺多未知重复字段/错类型/浮点/布尔/version1.0或字符串→形状报错；version0/2/-1拒、version溢出与截断值溢出形状拒、start/recv零负state-invalid、max long边界、无效Serialize拒。修正溢出期望归schema。
+- 本轮重建并分别完整实际跑Rules521（518+3）与Game123，共644，0警告0错误。
+- 限制：只纯编解码/两链值对象；无文件Store/显式路径/tmp+Move/独占锁/fsync/恢复、无账本状态转移或活动归属/账号验证、无实际冷却读取或自动接入Start/Recv资格、无真实业务失败/权威成功分类证据、无Game/Host策略/请求发送。默认关，不当作授权。
