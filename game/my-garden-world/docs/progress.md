@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round89）分享尝试账本新增 Game 显式路径文件存储 `ShareRewardAttemptFileStore`：Read Missing/Valid/Invalid（经严格codec，损坏不改）、Write先校验同目录唯一临时文件+Move覆盖、finally清tmp，并可选独占.lock租约但Write不自动持有。3项真实临时目录测试跨新store重载Pending/业务拒绝/显式滚动保留Consumed、损坏/坏状态不建改文件、租约单持有/释放。Game完整94本轮通过（91+3）；Rules未改沿用上轮458，合计552已有证据。仍无协调器/自动恢复/时钟/策略/发送/平台凭证。
+> 2026-12-27（round90）分享尝试文件账本新增持租约协调器 `ShareRewardAttemptCoordinator`：显式路径文件上Read；Reserve缺文件按kind/day建空账后经纯规则预留并先落盘；MarkInFlight/Settle/RollToDay在独占.lock租约内读→纯转移→Write，拿不到租约/损坏不改文件。业务拒绝持久消耗目标但清pending，Unknown持久阻塞并拒跨日，非法kind/day不碰文件。真实临时文件3组测试跨新协调器读回，Game完整97本轮通过（94+3）；Rules未改沿用上轮458，共555已有证据。仍无结果校验/自动转移/调度/Host/凭证/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -696,6 +696,15 @@
 - 新增3项真实临时目录测试：缺文件与Valid区分、写后新store实例重载Pending→InFlight→BusinessRejected→显式RollToDay后仍保留Consumed且计数0、同目标不可再预留、无tmp/.lock残留；预置坏文件Read Invalid保留原字节、无效state写异常不建新目录不改旧文件、有效显式覆盖可恢复、空白路径拒绝；首store持租约时同/另一store再取busy，释放后可取。
 - 完整Game94项本轮通过（91+3）；Rules未改，沿用上轮完整458项通过记录，合计552项已有通过证据。测试仅本机同进程真实临时文件。
 - 限制：没有文件账本的名称/路径由策略决定、业务拒绝分类、结果恢复、自动调用状态转移、自动预留/派发、共享存储协调器或防重发接线；与纯资格/观察规则未连接，无Game策略/Host/分享SDK合法凭证或任何发送动作。文件存在/租约成功/编码成功都不是授权，仍禁止直接分享、模拟广告或绕过平台流程。
+
+## 本轮新增（goal round 90）
+
+- 新增 Game `ShareRewardAttemptCoordinator`（显式构造ShareRewardAttemptFileStore）：`Read()`缺失 accepted=true reason=missing State null、Valid返回state、Invalid false/error/null；不创建文件。Reserve kind/day非法在租约前拒绝；否则在独占.lock租约内读（缺失按CreateEmpty初始，Valid用原状态）→ShareRewardAttemptRules.Reserve→仅Accepted才Write，未接受返回原状态/原因不写。
+- MarkInFlight/Settle/RollToDay 均全程持租约：缺文件返回Accepted=false unavailable；损坏返回codec错误；纯规则拒绝不写；接受才把新状态写盘并返回。IO写失败返回共享 `share-attempt-ledger-write-failed`/State=null，不假成功；租约busy/unavailable返回false/null。故读→转换→替换写在同一文件租约范围内，但无fsync/断电耐久或跨文件事务。
+- 新协调器/新store从磁盘重载验证：Reserve后Pending持久，另一实例Reserve被pending-blocks且原计数1；推进InFlight，再Settle BusinessRejected只清pending且保留Consumed与AttemptsToday；同目标再次预留target-used，第二目标可预留。第二个Unknown场景：持久保留PendingTargetPhaseUnknown，新协调器RollToDay拒pending-blocks-rollover，Reserve拒outcome-unknown，Settle/MarkInFlight拒绝且文件字节不变。
+- 损坏文件上Reserve/MarkInFlight失败不覆盖；缺文件MarkInFlight unavail不建文件；非法kind/日期/零目标不写盘；持有store租约时coordinator真实预留lock-busy/State=null且无目标文件，释放后可正常初始化/持久。终态规范化由Rules/文件已有保证。
+- 完整Game97项本轮通过（94+3）；Rules未改沿用上轮完整458项，合计555项已有证据。测试真实临时目录同进程，无多进程/网络FS实测。
+- 限制：协调器信任调用方给的phase结果，不是回包验证器/业务拒绝分类器/成功证据检查；无自动派发/自动状态变化/定时器/恢复服务/时钟日切、无平台凭证或分享请求、无Game/Host策略及防重发端到端接入。文件租约与协调器成功落盘仅为内部状态记账，不是分享授权，仍禁止直接分享或广告绕过。
 
 ## 已知边界
 
