@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round218）轮回故事在途延续复核边界回归：不改生产规则，为ReviewInFlightContinuation补真实临时目录测试覆盖错Batch、当前候选不含目标、null模型（均false附同InFlight且原bytes不变）、实际Confirmed终态→not-inflight附终态bytes、损坏JSON→false/null Ledger/原bytes无lock。完整Rules669+Game264=933通过零警告。仍只读本地资格，无发送/授权/到账。
+> 2026-12-28（round219）故事奖励参数规范化惰性JSON：CyclicStoryRewardClaimArgument新增ToDocumentedArgumentJson()，只用System.Text.Json输出文档recvOrderRwd两字段batchId/orderIdx的紧凑规范形式；不传入网络/签名/命令队列，不改变Ready门槛/账本。2个既有只读参数测试补精确JSON断言；完整Rules669+Game264=933零警告。仍本地惰性投影，无真实发送/回执/授权或到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1954,3 +1954,11 @@
 - 随后用真实显式SettleInFlight(Confirmed)进入终态，再Review→false/`cyclic-story-attempt-not-inflight`/附真实终态Ledger/终态bytes不变。最后将真实账本文件写为{broken损坏JSON，再Review→false、Ledger null、非空错误原因，损坏文件bytes不变且无遗留lock。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game264=933通过，无失败跳过；docs与测试同步，无新增生产接口或规则。
 - 限制沿前一Round：Review只读资格非授权；损坏账本只报告Unavailable式合格=false/无Ledger，不修复不覆盖不猜测旧账本。
+
+## 本轮新增（goal round 219）
+
+- `CyclicStoryRewardClaimArgumentResult.cs`的`CyclicStoryRewardClaimArgument(long BatchId,long OrderIdx)`新增实例方法`ToDocumentedArgumentJson()`：使用System.Text.Json仅投影匿名对象`{ batchId = BatchId, orderIdx = OrderIdx }`，紧凑输出如`{"batchId":99,"orderIdx":0}`。它只格式化已经构造的惰性视图两字段，不添加活动类型/签名/时间/会话/序列号等，不改变BatchId/OrderIdx。
+- 方法不获取任何文件或网络句柄，不读写账本、不写文件、不发送、不签名、不入命令队列、不调用任何游戏接口；字符串仅是文档字段的本地规范表示，不是服务器接受或授权凭证。既有Prepare重载的校验/Ready/错误/账本快照契约不变。
+- 测试未新增Fact（Game仍264）：①单参数惰性Ready的argument精确等于`{"batchId":99,"orderIdx":0}`；②真实InFlight四参数新鲜Ready的Argument同样精确序列化，继续验证无文件改动。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game264=933通过，无失败跳过。
+- 限制：仅序列化文本，不证明协议编码可被真实服务端接受、不提供发送/传输/回执/授权或到账；System.Text.Json输出为本地测试断言格式，未来若接入真实传输需单独协议核对。

@@ -340,3 +340,8 @@
 
 - 无生产逻辑变更；为故事在途延续只读复核补边界回归：实际InFlight错Batch、目标被候选剔除、null模型均Eligible=false并附真实账本；实际Confirmed终态记not-inflight；真实损坏JSON账本false/null Ledger/原因，各路径bytes保持、无lock/tmp。
 - 本轮Release重建零警告错误；完整Rules669+Game264=933通过。仍仅本地只读资格，无Host/RPC/发送/授权/到账。
+
+## 当前实现进度（round219）
+
+- 惰性奖励参数`CyclicStoryRewardClaimArgument`新增`ToDocumentedArgumentJson()`，用System.Text.Json仅输出文档recvOrderRwd两字段紧凑JSON（如`{"batchId":99,"orderIdx":0}`）；不加签名或协议额外字段，不读写文件/不签名/不入队/不发送，不改变任何Ready门槛。既有两参数测试补精确JSON断言。
+- 本轮Release重建Game零警告；完整Rules669+Game264=933通过。仍本地规范表示，不证明真实服务端接受，无Host/RPC/回执/授权或到账。
