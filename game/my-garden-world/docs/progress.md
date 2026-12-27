@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级纯日账严格JSON编解码——固定version1与精确字段集，日键/计数/费用/五种pending相位全量roundtrip，坏JSON/缺重复字段/错version/非整/负或零关键值/未知相位拒绝；编解码不读写文件数据库，仍无原子落盘/恢复接线或发送。
+> 2026-12-27 本轮新增：花升级日账显式路径文件存储（Game层）——缺失/有效/损坏三态读取，严格codec校验；写入先生成同目录临时文件再File.Move覆盖，坏状态不触碰文件、失败清理临时文件。真实临时目录测试跨新store实例重载Pending/InFlight；仅同实例lock、无fsync/跨进程锁/自动恢复接线，也无发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -570,6 +570,13 @@
 - 反序列化严格：root精确5字段且version1整数；dayKey合法日期；attempts整数gold整数；pending null或对象精确6字段，正数值且phase已知，未知/额外字段/缺字段/错误类型/负计数/小数/坏日期全部统一json-invalid；空字符串empty，版本不符version-invalid，输出null/error不产部分状态。JSON往返相等且可继续 InFlight/Confirmed 纯转换。
 - 边界：只是可持久化编码基础，仍未接文件/数据库/引擎存储，未实现原子替换/fsync/锁/损坏恢复策略、不自动写前派发、不实际发送或证明重启不重发；无Game/Host/实机。
 - 新增14项测试：空pending/五种pending相位roundtrip与编码稳定、反序列化后继续转换；空/坏版本/非法可序列化state拒绝；12种坏JSON（非JSON、null、额外/缺根字段、坏日期、负计数、小数、未知相位、0费用、0等级、额外pending、缺pending字段）全拒绝。Rules完整445项、Game完整63项（仅兼容重跑）共508项通过。
+
+## 本轮新增（goal round 74）
+
+- 新增 `Game/FlowerUpgrade/FlowerUpgradeGuardLedgerFileStore.cs`：必须显式非空文件路径（Path.GetFullPath，无隐式默认路径）；`Read()` 返回 `FlowerUpgradeLedgerFileStatus Missing/Valid/Invalid` 与 State/Error。不存在为Missing/null/null；存在读UTF8文本后只用strict Codec，坏JSON/读取IO错误为Invalid/State null，不删除/修复原文件。
+- `Write(state)` 在锁外先codec.Serialize验证并生成字符串，坏状态直接ArgumentException且不创建目录/临时文件；随后建父目录、写同目录唯一隐藏临时文件（UTF8无BOM），再 `File.Move(temp,target,overwrite:true)` 覆盖，finally清理遗留临时文件。仅同实例lock串行化方法；不同实例/进程不互斥，未fsync/写穿磁盘，因此是原子替换式文件写法，不保证断电后耐久或跨进程一致。
+- 新增3项Game测试用真实临时目录（finally清理）：Missing与空状态区分、写入嵌套目录往返相等且无临时文件；空/日账Prepare及InFlight通过新store实例读回保持、阻断与Confirmed更新可覆盖；预置坏文件Read为Invalid且不修改，坏state写入抛ArgumentException不触碰原文件/不建目录，有效state可显式覆盖恢复。未连接引擎SQLite/持久化动作、不启动后台写入或自动派发。
+- 边界与未实现：只是纯日账的显式JSON文件存储，未接Game/Host策略或选择器，重启未自动Read恢复/对账、无跨进程锁/fsync/损坏自动修复、失败/在途对外响应未接、无动作参数/发送/回执来源/实机。游戏测试由63增至66（+3），Rules仍445，共511项通过。
 
 ## 已知边界
 

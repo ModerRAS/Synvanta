@@ -1,0 +1,70 @@
+using System.Text;
+using System.Text.Json;
+using MyGardenWorld.Rules.FlowerUpgrade;
+
+namespace MyGardenWorld.Game.FlowerUpgrade;
+
+public enum FlowerUpgradeLedgerFileStatus { Missing = 0, Valid = 1, Invalid = 2 }
+
+public sealed record FlowerUpgradeLedgerFileRead(
+    FlowerUpgradeLedgerFileStatus Status,
+    FlowerUpgradeGuardLedgerState? State,
+    string? Error);
+
+/// <summary>Explicit-path JSON file storage. No implicit default path, timers, locks, or automatic dispatch.</summary>
+public sealed class FlowerUpgradeGuardLedgerFileStore
+{
+    private readonly string _path;
+    private readonly object _gate = new();
+
+    public FlowerUpgradeGuardLedgerFileStore(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit ledger path is required.", nameof(path));
+        _path = Path.GetFullPath(path);
+    }
+
+    public string FullPath => _path;
+
+    public FlowerUpgradeLedgerFileRead Read()
+    {
+        lock (_gate)
+        {
+            if (!File.Exists(_path)) return new(FlowerUpgradeLedgerFileStatus.Missing, null, null);
+            try
+            {
+                var text = File.ReadAllText(_path, Encoding.UTF8);
+                return FlowerUpgradeGuardLedgerCodec.TryDeserialize(text, out var state, out var error)
+                    ? new(FlowerUpgradeLedgerFileStatus.Valid, state, null)
+                    : new(FlowerUpgradeLedgerFileStatus.Invalid, null, error ?? "flower-upgrade-ledger-file-invalid");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+            {
+                return new(FlowerUpgradeLedgerFileStatus.Invalid, null, "flower-upgrade-ledger-file-read-failed");
+            }
+        }
+    }
+
+    /// <summary>Writes a validated state to a sibling temporary file and replaces the target. Does not fsync.</summary>
+    public void Write(FlowerUpgradeGuardLedgerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var json = FlowerUpgradeGuardLedgerCodec.Serialize(state);
+        lock (_gate)
+        {
+            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Ledger path has no parent directory.");
+            Directory.CreateDirectory(directory);
+            var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.Move(temporary, _path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+}
