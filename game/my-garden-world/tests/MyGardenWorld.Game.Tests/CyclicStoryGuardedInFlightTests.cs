@@ -291,4 +291,13 @@ public sealed class CyclicStoryGuardedInFlightTests
         var updated = parsed! with { OrderIdx = 13 }; Assert.Equal(new CyclicStoryRewardClaimArgument(345, 13), updated); Assert.Equal(new CyclicStoryRewardClaimArgument(345, 12), parsed); Assert.Equal("{\"batchId\":345,\"orderIdx\":13}", updated.ToDocumentedArgumentJson());
         var reparsed = new CyclicStoryRewardClaimArgument(345, 13); Assert.Equal(updated, reparsed); Assert.Equal(updated.GetHashCode(), reparsed.GetHashCode());
     }
+
+    [Fact]
+    public void Documented_argument_normalizer_emits_canonical_json_or_propagates_parser_error_without_side_effects()
+    {
+        Assert.True(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(" { \"orderIdx\" : 12 , \"batchId\" : 345 } ", out var normalized, out var error)); Assert.Null(error); Assert.Equal("{\"batchId\":345,\"orderIdx\":12}", normalized);
+        Assert.True(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(normalized, out var again, out var secondError)); Assert.Null(secondError); Assert.Equal(normalized, again);
+        foreach (var bad in new (string? Json, string Reason)[] { (null, "cyclic-story-argument-json-empty"), ("{broken", "cyclic-story-argument-json-invalid"), ("[1,2]", "cyclic-story-argument-json-object-required"), ("{\"batchId\":1,\"orderIdx\":0,\"extra\":1}", "cyclic-story-argument-json-unexpected-field"), ("{\"batchId\":1,\"orderIdx\":-1}", "cyclic-story-argument-json-order-invalid") }) { Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(bad.Json, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal(bad.Reason, reason); }
+        var tooLong = "{\"batchId\":1,\"orderIdx\":0}" + new string(' ', CyclicStoryRewardClaimArgumentCodec.MaxDocumentedArgumentJsonLength); Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(tooLong, out var longRejected, out var longReason)); Assert.Null(longRejected); Assert.Equal("cyclic-story-argument-json-too-long", longReason);
+    }
 }

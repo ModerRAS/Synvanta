@@ -400,3 +400,8 @@
 
 - 无生产变更；新增1项JSON规范化幂等与有效record with更新回归：重排带空白JSON→规范紧凑JSON→再解析同值/再序列化同串；with OrderIdx=13产生有效新记录、原记录不变，与独立构造同值Equal/GetHashCode相同。
 - 本轮Release重建Game零警告；完整Rules669+Game274=943通过。仅本地惰性结构回归，无Host/RPC/发送/授权或到账。
+
+## 当前实现进度（round231）
+
+- 故事惰性参数Codec新增`TryNormalizeDocumentedArgumentJson(json,out normalized,out error)`：复用受限严格解析与规范序列化；成功返回规范紧凑JSON/error null，失败normalized null并原样传播parser稳定原因（含4096上限）。不改已有解析/序列化/Ready行为，不触文件网络不发送不授权。
+- 1项新Game测试覆盖空白重排规范化、再次规范化幂等及null/坏JSON/数组/额外字段/负order/超长错误传播；最终完整Rules669+Game275=944零警告错误。仍本地惰性codec，无Host/RPC/签名发送/到账。

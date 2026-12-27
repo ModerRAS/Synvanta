@@ -13,6 +13,15 @@ public static class CyclicStoryRewardClaimArgumentCodec
         return JsonSerializer.Serialize(new { batchId = argument.BatchId, orderIdx = argument.OrderIdx });
     }
 
+    /// <summary>Parses a bounded documented argument then emits its canonical inert JSON, or returns the parse error.</summary>
+    public static bool TryNormalizeDocumentedArgumentJson(string? json, out string? normalized, out string? error)
+    {
+        normalized = null;
+        if (!TryParseDocumentedArgumentJson(json, out var argument, out error)) return false;
+        normalized = SerializeDocumentedArgumentJson(argument!);
+        return true;
+    }
+
     public static bool TryParseDocumentedArgumentJson(string? json, out CyclicStoryRewardClaimArgument? argument, out string? error)
     {
         argument = null;

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round230）故事参数JSON规范化幂等与有效with回归：生产不改，新增Fact重排带空白JSON解析出(345,12)→Serialize规范紧凑→再解析同记录→再次序列化同串；有效with OrderIdx=13得到(345,13)且原(345,12)不变；独立new同值Equal/GetHashCode一致。初测nullable流警告已用parsed!修正重建。完整Rules669+Game274=943零警告；仍本地惰性codec，无发送/授权/到账。
+> 2026-12-28（round231）故事参数JSON规范化入口：Codec新增TryNormalizeDocumentedArgumentJson(json,out normalized,out error)，先经受限严格TryParse再经Serialize输出规范紧凑JSON；成功normalized规范/error null，失败normalized null/error为parser原稳定原因（空白、语法、对象、额外字段、范围、超4096均同）。纯本地字符串函数无写/发/授权。1新Game Fact覆盖重排空白规范化、规范化幂等及5类错误+超长；完整Rules669+Game275=944零警告。仍本地惰性codec，无Host/RPC/发送/回执/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2044,3 +2044,11 @@
 - `parsed with { OrderIdx = 13 }`→有效(345,13)，原(345,12)不改变；独立`new(345,13)`与with结果相等且GetHashCode相同（显式构造+init校验record的值相等保持）；序列化更新后JSON为`{"batchId":345,"orderIdx":13}`。初次编译在parsed可空流分析处报CS8602，补`parsed! with`后零警告重建并通过。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game274=943通过，无失败跳过。
 - 限制：仅本地惰性数据结构/序列化幂等与相等性回归，无文件/网络/游戏写入，不证明服务端协议或授权，无Host/RPC/发送/到账。
+
+## 本轮新增（goal round 231）
+
+- `CyclicStoryRewardClaimArgumentCodec`新增公开静态`TryNormalizeDocumentedArgumentJson(string? json,out string? normalized,out string? error)`：先置normalized=null，调用既有TryParseDocumentedArgumentJson（保持4096上限及所有严格规则）；失败直接返回false并由out error传播原稳定parser原因；成功用SerializeDocumentedArgumentJson(argument!)输出规范紧凑JSON并true。不改变现有TryParse/Serialize/ToDocumentedArgumentJson或协调器Ready/Review门槛。
+- 仅本地字符串处理，不触文件/账本/网络/签名/命令队列/游戏接口，未引入授权或发送。校验顺序/原因与parser一致。
+- `CyclicStoryGuardedInFlightTests`新增1 Fact（Game274→275）：带空白重排JSON→true/normalized=`{"batchId":345,"orderIdx":12}`/error null；规范化结果再次normalize→true且同串；null/坏JSON/数组/额外字段/order=-1/超4096分别false、normalized null、对应empty/invalid/object-required/unexpected-field/order-invalid/too-long原因。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game275=944通过，无失败跳过。
+- 限制：只输出本地规范惰性字段字符串，非真实协议签名/编码接受/发送授权；无Host/RPC/回执/到账。
