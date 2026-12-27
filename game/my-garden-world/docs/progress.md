@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round108）新开 VIP 时点纯规则域 `MyGardenWorld.Rules.VipTiming`：`VipTimingWindowRules.Evaluate(policy?, localMinuteOfDay)`，Policy默认Enabled=false/本地窗口20:00含至23:00不含；先验null/范围/start<end策略无效，再验日分钟0..1439，关闭一律disabled；显式开才判断左闭右开窗口，窗内仅InConfiguredWindow/EnabledForFurtherChecks内部线索。3新Rules测试，本轮Rules完整491+Game完整112实际通过=603。仅纯时机，不读取环境/时钟/背包/VIP状态/账本，不检查冷却/机会成本/经验/回执或发任何VIP请求。
+> 2026-12-27（round109）VIP用卡纯资格 `VipUseCardEligibilityRules`：输入调用方facts(本地分钟、背包1008数量、权威是否已生效VIP、本轮请求次数、pending或冷却bool、跨功能机会成本是否明确清关)，先过窗口/默认关，再要求本轮0、数量明确>0、权威明确无生效VIP、无pending冷却、跨功能机会明确清关，全满足仅给内部候选。任何未知/坏状态/active/数量0/pending/opportunity未清均拒；无读取/推断/写账/发送。3新Rules测试，本轮Rules完整494+Game完整112实际通过=606。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -854,6 +854,14 @@
 - 新增3项Rules测试：默认Disabled与常量、null/负/超1440/空或反向窗口invalid（含disabled坏配置优先）、负/1440/极值分钟invalid；显式Enabled默认窗口1200/1379为真、1199/1380/0为假，窗内仍只是进一步检查线索；自定义0..1440仅配置边界有效、单分钟[10,11)左闭右开、disabled即便合法窗口仍false。
 - 本轮完整Rules491项通过（488+3），重建并实际运行Game112项通过，共603项本轮实际通过。
 - 限制：仅VIP用卡的纯本地窗口时机，不能单独证明可用卡；未实现开关/窗口原始设置读取与验证标记、背包1008数量明确>0、服务端cardMap明确无生效VIP、其他线机会成本/实时时钟、未知/冷却/pending/持久账本/恢复、赠礼规则/单轮1次/失败30分钟、月花扫描购买或任何Game/Host/请求/发送/实机。Enabled字段不是生产开关，窗内true不授权用卡或任何VIP动作；默认关闭。
+
+## 本轮新增（goal round 109）
+
+- 新增 `VipTiming/VipUseCardEligibilityRules.cs`：`VipFactState Unknown0/No1/Yes2`、`VipUseCardEvidence(LocalMinuteOfDay, Bag1008Quantity?, ServerHasActiveVip, RequestsThisRun, PendingOrCooldownBlocks, CrossFeatureOpportunityCleared)`默认全部未知/零；`VipUseCardCandidateDecision(Eligible,Reason)`。纯合取，无读取、推断、证据验证或状态转换。
+- Evaluate evidence null→evidence-missing；先复用VipTimingWindowRules窗口评估，策略坏/默认关闭/窗外按原因拒；RequestsThisRun<0或>=1→run-limit；Bag1008Quantity null→inventory-unknown、<=0→no-card；ServerHasActiveVip=Yes→already-active、非No（Unknown/未知枚举）→active-state-unknown；PendingOrCooldownBlocks true→pending-or-cooldown；CrossFeatureOpportunityCleared不精确Yes（Unknown/No/未知枚举）→cross-feature-opportunity-uncleared；全明确通过才Eligible true/further-checks-candidate。没有从本地时间推断到期、不把本地24小时当服务端事实。
+- 新增3项Rules测试：默认策略disabled、窗外、坏窗口、evidence null、请求次数1/-1拒；库存null/0、已生效/未知或非法VipFact、pending-block拒；机会成本Unknown/No/未知枚举即使其它全过也拒。仅明确事实组合才候选。本轮规则约定机会成本布尔由调用方负责真实判断，不在本模块或跨功能账本内验证。
+- 本轮完整Rules494项通过（491+3），重新构建并实际运行Game112项通过，共606项本轮实际通过。
+- 限制：仅纯facts资格；未实现背包/服务端cardMap真实解析、其他VIP/花奖励在途检查、跨功能机会成本计算、持久pending/冷却/回执分类/恢复/每日礼包/月花购买、Game/Host/体征验/传输。Eligible与窗内不是想到、已用卡或可领礼包的证据，仍默认关闭且不构造请求/不发送。
 
 ## 已知边界
 
