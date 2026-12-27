@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round100）顾客订单纯规则增按账号快照的NPC自动拒单调用失败冷却 `CustomerOrderRejectCooldownRules`：不可变条目NpcId/BlockedUntilUnixMs，空显式Empty；RecordRejectCallFailure仅显式失败且状态有效/参数正时对单NPC取max(existing,now+10分钟饱和)并按NpcId排序返回新快照；未知/缺失快照不猜空、不知结果不应调用；IsBlocked对无效快照/坏参数fail-closed，同NPC截止>now才阻断，其它NPC独立。2新Rules测试，本轮Rules完整472+Game完整109实际通过=581。无持久文件/自动分类/自动拒单/发送。
+> 2026-12-27（round101）新开花园土地规则域 `MyGardenWorld.Rules.GardenLand`：`GardenLandStateRules.Summarize(rows?, nowUnixMs)` 仅对调用方已解码的 landId/state/nextTimeUnixMs 数值行做L-01/L-02分类，state3或state2且时间<=now成熟；null/0 state空；其余及state2未知/未来时间生长中；按landId数值升序输出互换冻结集合。无效行/重复ID/未知集合/非正时钟整报告失败无部分结果。3新Rules测试，本轮Rules完整475+Game完整109实际通过=584。仅分类，不读同步/解析时间文本/收获浇水播种/经验/发请求。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -787,6 +787,14 @@
 - `RecordRejectCallFailure(snapshot?,npcId,now)`：参数非正false arguments-invalid返回原快照；snapshot null false snapshot-missing/返回null，不把未知当Empty；invalid false snapshot-invalid不修复；有效则新until=饱和now+10min，同npc取max(existing,new)不缩短，替换该条/保留其它npc并排序NpcId返回Accepted=true recorded。只有调用方明确分类自动拒单调用失败后才应调用；未知、待处理、成功或未尝试不能混用此方法。
 - 新增2项Rules测试（含第二轮补充）：显式空快照记录、按NPC隔离/边界/延长不缩短/排序/其它条保留、null不猜空、重复/零或负项无效、坏参数不变、饱和、无效快照IsBlocked全部true。本轮完整Rules472项通过（470+2），重建并实际跑Game109项通过，共581项本轮通过。构建测试曾遇MSBuild节点复用超时，确认无测试进程后以独立节点重新编译/运行并通过，未写成跳过或失败结论。
 - 限制：纯内存快照，无文件/SQLite持久化/编解码/锁/fsync/恢复、无实际自动拒单实现（此前的放行政策明确未实现拒绝）、无错误分类器/回执/手动结果识别/自动调用、无消费者把冷却接入订单资格、无策略/Host/发送或实机。冷却纯原语存在不表示任何订单会被自动拒绝或可执行，不授权真实动作。
+
+## 本轮新增（goal round 101）
+
+- 新开 `Rules/GardenLand/GardenLandStateRules.cs`：`GardenLandInputRow(LandId, State?, NextTimeUnixMs?)`、`GardenLandStateRow(LandId,State,NextTimeUnixMs,Mature,Empty)`、`GardenLandSummary(Evaluated,Error,Rows,MatureLandIds,EmptyLandIds,GrowingLandIds,Total)`。State null表示缺失/null字段，NextTimeUnixMs null表示缺失或调用方无法解析；均为已解码数值，不经JSON/时间文本解析。
+- Summarize(rows?,nowUnixMs)：rows null整结果unknown；now<=0整结果clock-invalid；任何null行、LandId非正、重复LandId、State负/未知负数、state2的NextTimeUnixMs为负数均row-invalid整失败，不返回部分集合。按LandId数值升序规范输出：state3成熟；state2仅NextTimeUnixMs有值且<=now成熟（等于边界成熟）；null/0为Empty；其余（包括state1、state2未来/时间缺失、其它正state）为Growing。Mature优先，输出Rows与三个互斥ID列表原始顺序稳定。
+- 新增3项Rules测试：多行乱序输入排序及成熟/空/生长分类（state2恰等于now成熟、晚1ms不成熟、null time生长、null/0 state空、state3成熟、未知正state生长）；null rows/零负时钟/非正ID/负state/负时间/重复ID/null行 invalid且无部分输出、空rows有效空；state2到期前不熟、恰到期熟、long.Max未来不熟。常量 GrowingState1/TimedState2/MatureState3。
+- 本轮完整Rules475项通过（472+3），重建并实际运行Game109项通过，共584项本轮实际通过。
+- 限制：仅是已解码数值行的纯状态分类；未读真实同步/`$usrLandTot.usrLand.landMap`、未解析ISO nextTime文本/时区、未验证字段freshness/服务器时钟，调用方负责把缺失与坏值明确映射。无权威推荐列表、收获上限/经验守卫/浇水/播种/补空/冷却/重试/账本/意图/回执/策略/Host/发送器或实机；分类不是土地动作授权。
 
 ## 已知边界
 
