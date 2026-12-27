@@ -137,3 +137,8 @@
 
 - 新增 `SpecialOrderVideoFailureCooldownCodec` 严格v1 JSON编解码：仅version与entries，每条四种数值字段；确定性排序、空账本、long边界往返；拒绝重复/未知/整数越界、坏键、until不足300000或重复规范键，不返回部分状态。
 - 3新Rules测试；本轮分别重建并实际完整跑Rules594+Game160=754，零警告错误。仍无文件存储/锁/原子替换/回读/迁移/真实证据采集/自动淘汰，也未接任何视频流程；编解码成功不是失败或成功证明，不是视频奖励授权，不改变默认关闭与不实现视频分享路径。
+
+## 当前实现进度（round162）
+
+- 新增 `SpecialOrderVideoFailureCooldownFileStore` 显式路径存储：Missing/Valid/Invalid区分，已验证账本确定性JSON经同目录临时文件写出、flushToDisk与原子覆盖；不自动清过期、不改写损坏文件。可选合作`.lock`租约，不等待、不自动用于Write，Dispose释放。
+- 3新Game真实临时目录测试；本轮分别完整实跑Rules594+Game163=757，零警告错误。仍无协调器/回读确认、真实证据或时钟、自动清理/迁移/掉电恢复实测；纯阻断账本存储未接入任何视频或分享/SDK动作，非执行授权。

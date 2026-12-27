@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round161）特殊订单视频失败冷却严格v1 JSON编解码：仅version+entries，每项shareId/scope1或2/scopeId/untilUnixMs，空数组、确定性排序、long边界往返；重复/缺失/未知/错类型/越界/版本拒绝，非法键/until<300000/重复规范键状态无效。纯数据结构非失败证明；3新Rules测试；本轮分别完整实跑Rules594+Game160=754，零警告错误。
+> 2026-12-28（round162）特殊订单视频失败冷却显式路径FileStore：缺失/有效/无效读出；Write经Codec验证、同目录临时文件flushToDisk/无BOM UTF8/原子Move覆盖并清临时；可选合作独占.lock（不自动参与读写）；不自动清过期或改损坏文件。Game新增3真实临时目录测试；本轮分别完整实跑Rules594+Game163=757零警告错误。仍纯存储无真实证据/协调器/视频动作。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1362,3 +1362,13 @@
 - 新增3项Rules Facts：空/精确JSON、5项混合scope与long.Max往返及排序、原账本结构保留；null/空白/坏JSON归empty/invalid，root/缺重未知/错类型/小数/嵌套额外字段/重复内部字段分类；版本0/2/-1/越int、until0/299999/负、坏share0/scope0或99/kindid9/scopeId0、重复canonical、超出long数值、非法Serialize输入均拒。
 - 本轮分别重建并实际完整跑Rules594（591+3）与Game160，总计754，0警告0错误。一次复合build-test工具进程卡住已取消，分开build/test完整实跑成功。
 - 限制：仅编解码，无FileStore/路径语义/锁/原子替换/回读/掉电迁移/版本升级，无真实失败或确认成功来源、自动清理过期项、时钟/账号范围或实际冷却接线；更无视频奖励/广告/分享/SDK/凭证/发送，不是授权。
+
+## 本轮新增（goal round 162）
+
+- 新 `Game/SpecialOrders/SpecialOrderVideoFailureCooldownFileStore.cs`：`SpecialOrderVideoFailureCooldownFileStatus Missing=0/Valid=1/Invalid=2`；`SpecialOrderVideoFailureCooldownFileRead(Status,Failures?,Error)`，Failures为Rules不可变字典。仅显式路径存储/读出冷却阻断线索，不新增视频动作。
+- 构造拒绝null/空白/whitespace路径ArgumentOutOfRange? 实际ArgumentException，Path.GetFullPath；FullPath暴露规范路径；非文件缺失Read→Missing/null/error null且不创文件。存在文件用UTF8读→Codec TryDeserialize：成功Valid+字典+error null，编解码失败Invalid+null+codec error（fallback）；IOException/UnauthorizedAccessException→Invalid/null/`special-video-cooldown-file-read-failed`。只读不改文件，不自动清过期，不认为Valid=真实发生失败。
+- Write先ArgumentNullException null，再Codec.Serialize验证完整字典（坏键/until<300000抛ArgumentException且尚未建目录）；lock内建父目录，同目录唯一隐藏 `.tmp` FileMode.CreateNew/Share.None/WriteThrough，无BOM UTF8写完整JSON，Flush(flushToDisk:true)，Move(temp,path,overwrite:true)替换；只finally清自己的临时文件；IO/权限写异常不吞不外宣已持久化。Write不自动拿租约，不清理过期条目不隐式修改坏文件。
+- `TryAcquireExclusiveLease(out error)`只在选定`.lock`同路径创建OpenOrCreate/ReadWrite/FileShare.None/DeleteOnClose文件流；合作者持有→null/`special-video-cooldown-file-lock-busy`，权限失败→unavailable；返回IDisposable租约，重复Dispose安全释放；不等待/不抢锁/不提供公平性。试验证明持有租约时写仍可发生，租约纯可选合作协调。
+- 新增3项Game真实系统临时目录测试：缺失→写空精确JSON→新实例Valid+空，写两类规范键/过期保留/清除单键保留另一键/回写空、无残tmp或lock；构造空白/null Write/坏值/坏键Argument且不建目录，损坏文件Read Invalid分类且非法Write不覆盖，之后有效Write恢复；可选租约两实例互斥/错误码/同实例重入拒绝/持有中Write不被自动锁阻/Dispose释放可再取。
+- 本轮分别实际完整跑Rules594（上轮后无规则改动、本轮重跑）与Game163（160+3真实临时目录），总计757，0警告0错误。
+- 限制：只单文件显式路径与进程内锁保护，原子Move fsync为尽力，不做目录fsync/掉电恢复实测/跨进程公平锁/事务协调器/回读确认/迁移/temp遗留自动恢复；无真实失败/成功采集、自动过期清理、时钟/账号范围；未接入任何视频流程或分享/广告/SDK/发送，存储通过不等于奖励可领或动作授权。
