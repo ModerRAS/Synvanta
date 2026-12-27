@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round132）培育统一只读预检 `CultivationComposedReadOnlyPreflight`：EvaluateStart/Recv先读命名链冷却值并覆盖证据冷却，再读命名链尝试态并覆盖次数/pending，最后调默认关纯资格；两文件缺失各按空/坏任一不评估且不覆写，冷却更新失败不继续读尝试。3新Game真实临时目录测试（双侧伪造无效、Start冷却只挡Start、Confirmed/ roll后今日边界、坏冷却/尝试与Kind不匹配）。本轮Game完整142实跑通过（Rules527未改未重跑）总669，零警告错误；顺序读非原子非授权/发送。
+> 2026-12-27（round133）周活跃/成长积分宝箱/系统等级/成长节点纯资格新域 `WeeklyGrowthRewardEligibilityRules`：四个独立Policy默认关，显式开且正目标/合法阈值、配置与账本明确有、明确未领、无pending、当前值明确达档才further-checks-candidate。周活跃阈值含、积分宝箱零基GradeIndex且阈值含、系统等级不得超客户端上限且缺当前等级未知拒、成长节点优先显式road progress否则明确账号等级回退、两者未知拒。4新Rules测试；本轮Rules完整531+Game142实跑=673，零警告错误；无配置解析/账本持久/请求发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1082,3 +1082,12 @@
 - 新增3项Game真实临时目录测试：双缺失+调用方伪造次数/未决/冷却、默认关与显式开候选、Recv候选，零目录文件；持久Start冷却2_799_000仅Start阻，Recv忽略其伪造未来可候；持久Start Confirmed且到期时round-limit，RollRound后候选且今日1；坏冷却state-invalid最先停不读attempt，坏attempt schema-invalid保留冷却但无决策且不覆写，Kind不匹配、attemptStore null、cooldownStore null各自Error。修正冷却最终截止算术期望。
 - 本轮构建并实际完整跑Game142通过（新3+原139）；Rules527未改动未重跑（上轮实跑），当前集合669；0警告0错误。
 - 限制：两文件/两文件间无共同租约或原子快照，另一调用者可在读取间隙更新；仅合作者锁、无自动预留/写回/签发。冷却与尝试仅本地显式保存值，不证明真实业务拒绝/权威成功/同步Ready或到账；无自动证据分类、自动周期/冷却变更、高并发压力/IO故障/掉电恢复、账号活动作用域、GameHost策略/请求或发送。默认关，候选非授权。
+
+## 本轮新增（goal round 133）
+
+- 开始新域 `Rules/WeeklyRewards/WeeklyGrowthRewardEligibilityRules.cs`：`WeeklyRewardFact Unknown/No/Yes`、四个独立默认关Policy（WeeklyActivityRewardPolicy/ScoreBoxRewardPolicy/SysLevelRewardPolicy/RoadNodeRewardPolicy Enabled=false）、各独立Evidence与`WeeklyRewardDecision(Eligible,Reason)`。只纯调用方事实检查，不读同步/配置/时钟/账本，不发送。
+- 四族顺序均policy null→policy-invalid/missing（各族policy-missing）、未启用→disabled、evidence null→missing；显式开启后目标ID或GradeIndex正/非负、阈值正；ConfigKnown与LedgerKnown必须精确Yes（未知/No/非法枚举拒）；AlreadyClaimed必须精确No（Yes/Unknown/非法拒）；PendingBlocks=true阻；未达阈值/等级阻。
+- 周活跃：正TaskId、正Threshold、Activity非null非负；Activity>=Threshold含边界才候。积分宝箱：GradeIndex是零基下标，0合法，负/null拒；正Threshold、Score非负且>=Threshold才候；未用其它族值替代。系统等级：ClassId/LevelThreshold/MaxLevel正、CurrentLevel明确非负，先验threshold<=MaxLevel，再CurrentLevel>=threshold且MaxLevel为正，未知CurrentLevel拒；不推断等级或客户端外档。成长节点：NodeId/NodeLevel正；显式RoadProgress与AccountLevel任一出现负值即invalid；优先RoadProgress，只有为null才回退非null AccountLevel，两者皆null→progress-unknown；current>=NodeLevel含边界才候。
+- 新增4项Rules测试：每周默认/缺值/ID阈值活动边界/配置账本未知/已领/未领未知/pending；宝箱零Index合法/负null拒/阈值分数边界/类型事实/pending；等级等于门槛及max合法、CurrentLevel缺或负拒、低于或高于max拒、目标ID与配置/账本/已领/pending；节点回退账号、优先road低分挡、两源未知拒、任一负拒、边界/已领/pending。
+- 本轮重建后分别实际完整跑Rules531（527+4）与Game142，共673，0警告0错误。
+- 限制：仅到达型领取的纯事实门；无真实配置表/同步字段结构解析、无响应账本、被领记录/数组语义验证/周重置边界/等级可见来源校验/奖励内容或经验排除的真实检查。无持久pending/回执到账验证、无冷却/顺序队列/跨族共享账本，无Game/Host策略、命令/发送器。Candidates不构造`gs.taskWeek.recv`/`gs.roadGrow.recvBox`/等级请求，四族默认关非实机授权；未修改其它通用文档。
