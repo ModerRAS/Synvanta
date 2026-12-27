@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round114）月花尝试纯规则 v1 编解码 `MonthFlowerAttemptCodec`：格式有效数、5个必需精确字段、重复/少/多/未知/错类型均拒；version仅1；按整数解析枚举并调用IsValid，语义非法/零负ID拒；Serialize只接受有效态并确定性输出。3新Rules测试，本轮Rules完整509+Game112实际通过=621。只证JSON形状/内存不变量，无文件/锁/来源证据/发送。
+> 2026-12-27（round115）月花尝试显式文件存储 `MonthFlowerAttemptFileStore`：构造只接受非空显式路径；Read Missing/Valid/Invalid（读失败invalid），Write先严格验证再创建目录、写唯一临时文件并Move覆盖；可选OS独占兄弟.lock租约并拒绝并发合作者。2新Game真实临时文件测试（往返/残留/撤销/清理、坏文件与坏写拒绝、租赁互斥与释放）；本轮Game完整114实际通过（上轮Rules509未改动），0错误。无自动协调/fsync/恢复/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -914,3 +914,12 @@
 - Serialize先调用MonthFlowerAttemptRules.IsValid；null/非法态抛ArgumentException，不输出看似有效JSON。TryDeserialize空白→json-empty；JsonDocument.Parse语法失败或数字超出可表示范围→json-invalid；根非对象、缺/多/未知/重复字段、整数字段错类型（字符串/小数）→schema-invalid；version可解析但非1→version-unsupported；pendingPhase范围必须0..3；然后调用IsValid，负次数、零确认/待处理ID、pending与次数/phase不一致→state-invalid。失败时state null、不抛。
 - 新增3项Rules测试：五字段序列化精确文本与Empty/Pending/InFlight/Confirmed/BusinessRejected/Unknown往返；空/null/坏JSON/根类型/缺多重复未知字段/错类型；版本0/2/-1及超范围、语义非法次数/ID/pending形状和phase超范围；无效Serialize拒绝。修正fixture按语法/形状/语义错误分组。本轮重建并实际完整通过Rules509（506+3）+Game112=621，0警告0错误。
 - 限制：仅纯编解码；未实现文件Store/显式路径/temp+Move/独占租约/版式升级或并发、不一致JSON的分类隔离/备份恢复；不读取也不印证真实到账/尝试/确认，无Game/Host接线或发送；消费和确认仍只存在调用方内存。
+
+## 本轮新增（goal round 115）
+
+- 新增 `Game/VipTiming/MonthFlowerAttemptFileStore.cs`：`MonthFlowerAttemptFileStatus Missing/Valid/Invalid`、`MonthFlowerAttemptFileRead(Status,State?,Error?)`、`MonthFlowerAttemptFileStore(string path)`与`TryAcquireExclusiveLease(out error)`、`MonthFlowerAttemptFileLease : IDisposable`。仅月花尝试内存JSON显式路径存储，不发送或分类真实回执。
+- 构造拒绝空白路径并Path.GetFullPath保存；实例内lock保护Read/Write/租约。Read：File.Exists缺→Missing/null/null；成功严格codec→Valid/state/null；codec错→Invalid/null/真实错误码（如schema-invalid）；IO/权限异常→Invalid/null/read-failed。不把invalid当Missing/Empty，不自动覆盖坏数据。
+- Write先ArgumentNull/严格Serialize验证（非法状态在创建目录/文件前抛ArgumentException），通过后创建父目录，以唯一同目录临时文件UTF8无BOM写、Move overwrite:true；finally尝试清临时文件；无fsync、同卷保证或崩溃自动恢复。Write本身不取得独占租约；可选`TryAcquireExclusiveLease`打开同路径+“.lock”的FileShare.None/DeleteOnClose并在dispose释放；合作者忙→null/lock-busy，权限→lock-unavailable。无等待/stale接管/跨主机锁；Read/Write不受租约强制拒绝。
+- 新增2项Game真实临时目录测试：Missing/null、Reserve写入→新实例Valid reload、InFlight→Confirmed经文件重建阻止同周期再买、显式Roll→Empty→下周期Unknown残留阻止；第二：破坏JSON仍invalid且拒绝写不改原坏文本；非法状态在目录不存在时前抛；持有lease时同/另一实例再取均busy，释放后可取且无.lock/.tmp残留。
+- 本轮构建并实际完整跑Game114项通过（新2项+原112）；仅Game变化，Rules509未改动也未重跑（上轮实跑通过），合并上轮后的当前测试集合为623。0警告0错误。
+- 限制：缺Read→Decide→Write的独占租约协调器/对写后读验证/CAS重试；无fsync/断电后保证、跨进程真实竞态/锁失效恢复；无真实月花结果证据授权、自动证据分类或重试策略；无Game/Host组合、真实传输或发送。存储确认/未知不证明服务端到账，仍默认关闭。

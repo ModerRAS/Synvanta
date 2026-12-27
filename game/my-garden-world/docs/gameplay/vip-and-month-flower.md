@@ -113,3 +113,4 @@
 - round112 增补：纯 `VipActivationTimingRules` 默认独立关闭，仅实验激活时点的必要候选检查。需显式开、明确无VIP、正未结束时间窗；距结束含30分钟至含4小时，假定24小时覆盖换档后30分钟且不溢出才候选。任何未知/窗内外/过期/溢出拒。3新Rules测试；本轮完整Rules503+Game112实际通过=615。仅纯时间门，无真实时钟/档期/权益证明/桥/Host/请求/发送；不代表允许激活或月花自动开启。
 - round113 增补：纯内存 `MonthFlowerAttemptRules`：Reserve一周期一次并置pending；仅可InFlight化后结算；显式Confirmed记当前、BusinessRejected保留消费可滚周期、Unknown残留阻再Reserve/推进/滚动。非法状态/outcome不改变原状态，仅无pending才显式Roll清空。3新Rules测试，本轮完整Rules506+Game112实跑=618。无持久化/证据/结果自动分类/恢复/发送，非授权。
 - round114 增补：纯 `MonthFlowerAttemptCodec` v1严格JSON（仅5字段version/attemptsThisCycle/confirmedFlowerId/pendingFlowerId/pendingPhase），区分空白/语法/形状/版本/语义错误，往返精确；Serialize只输出IsValid状态，无效抛ArgumentException。3新Rules测试，本轮Rules完整509+Game112实跑=621，零警告错误。仅编解码，无文件锁/持久/升级/恢复/来源证据/发送。
+- round115 增补：Game纯显式路径 `MonthFlowerAttemptFileStore`：Read Missing/Valid/Invalid且坏文件不自动覆盖；Write先codec验证、临时文件同目录Move覆盖、可选OS独占.lock且释放；不自动持租约/协调/fsync。2新Game真实临时目录测试。本轮完整Game114实际通过，Rules509未改未重跑，共623测试；无真实回执/自动分类/恢复/Host/发送。
