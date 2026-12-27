@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级权威等级严格只读投影——仅 canonical cultivateTot.cultivateMap，验证正花ID/对象行/等级同义字段一致正整数，坏行隔离并记原因；空 canonical map 是已知空，缺别名不回退。**仍无 c_flowerLevel 费用、材料库存、完整资格/发送/GameHost/实机**。
+> 2026-12-27 本轮新增：第十一个领域「花园水滴/水车」开始纯规则——水桶普通领取失败退避的不可变内存记录：同显式本地日+同一桶失败次数累计，第1次60秒/第2次120秒/第3次耗尽，跨日或换桶重置；无发放/收取动作、持久化、视频桶/免费水滴/GameHost。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -336,6 +336,14 @@
 - map 键必须正十进制花ID且规范数字不重复（01 与1等判重复）；行必须对象；若 flowerId 字段存在必须正且等于键。lvl/level/lv 可取同义等级，存在值必须正整数（double-backed整值兼容）；缺失/非法或同义字段互相矛盾该行拒绝并记 `...-level-invalid:<id>`，其他健康行保留；按 FlowerId 升序输出 `FlowerCultivateLevel(FlowerId,Level)`。不读费用、库存或命令。
 - 新增 `FlowerCultivateLevelReaderTests` 3项（等级同义/排序/双精度整数；坏花ID/矛盾或非法等级/坏行/重复/坏键隔离；缺非canonical unknown及空map known）。Rules 完整 241 项通过；Game 重新构建 54 项通过，共 295 项。
 - 未实现：c_flowerLevel 费用/精华ID/最大等级/解锁要求、库存与金币精华关联、白名单/可下种/增产/回本、候选/动作/Game/Host；无效行不会 silently 从候选列表消失而影响资格（尚无候选链）。
+
+## 本轮新增（goal round 44）
+
+- 新增 `Rules/GardenWater/WaterwheelBucketFailureRules.cs`，第十一个领域。常量 BASE60,000ms / MAX30分钟 / MaxAttempts3。`TryDayKey(now>0,tz)` 用显式 TimeZoneInfo 生成本地 yyyy-MM-dd（不依赖机器或UTC日）。
+- `Record(previous?,bucketNo>0,now,tz)`：非法桶/时钟返回 recorded=false 原状态不变；previous 非法结构/范围 fail-closed invalid-state 不变；同一本地日且同桶从 previous.FailureCount 累加，否则从0；count=min(3,prev+1)，1→now+60s，2→now+120s，3→RetryAfter=null exhausted；now+delay 溢出 saturate long.Max。
+- `IsPending(state,bucketNo,now,tz)` 仅合法 state 同日同桶且 count==3 或 now<RetryAfter 为真；非法状态/跨日/换桶 false。第三桶耗尽当日持续 pending，次日/换桶可重新从1计数。记录不可变，无写入/重载/跨进程持久化。
+- 新增 `WaterwheelBucketFailureRulesTests` 3项（60/120/耗尽与到期边界；显式UTC+8日界/换桶重置；坏状态/桶/时钟不变）；Rules完整244项；Game重新构建54项，共298项通过。
+- 未实现：水车状态/配置/桶生成与领取、skip/recv顺序或视频桶、普通与失败结果分类、免费水滴余额/时段/阈值、任何耐久状态文件、动作/回执/Game/Host/实机；本状态不是发送许可。
 
 ## 已知边界
 
