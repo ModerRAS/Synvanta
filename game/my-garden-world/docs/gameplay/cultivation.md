@@ -1,6 +1,6 @@
 # 新花培育：玩法要求与限制
 
-> 状态：Draft（重写需求，未实现）。依据：旧仓库（只读）`work/cultivation-start-line.mjs`、`work/cultivation-start-state.mjs`、`work/cultivation-start-reward.mjs`、`work/cultivation-recv-line.mjs`、`work/cultivation-recv-state.mjs`、`work/cultivation-recv-reward.mjs`、`work/cultivation-share-state.mjs`、`work/cultivation-share-reward.mjs` 及对应 `*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`；分享奖励机制总述见分享文档。
+> 状态：Draft（需求基线；round121起有默认关闭纯规则，尚未接入引擎执行）。依据：旧仓库（只读）`work/cultivation-start-line.mjs`、`work/cultivation-start-state.mjs`、`work/cultivation-start-reward.mjs`、`work/cultivation-recv-line.mjs`、`work/cultivation-recv-state.mjs`、`work/cultivation-recv-reward.mjs`、`work/cultivation-share-state.mjs`、`work/cultivation-share-reward.mjs` 及对应 `*.test.mjs`。旧文档/测试的实机结论属二手证据。通用底线见 `cross-cutting-rules.md`；分享奖励机制总述见分享文档。
 
 ## 1. 玩法是什么
 
@@ -107,3 +107,7 @@
 
 - 已落地仅纯Rules：`CultivationStartEligibilityRules`与`CultivationRecvEligibilityRules`，各自Policy默认关闭；显式开仅返回内部further-checks-candidate，不发请求。开种显式订单需缺新花、材料足够、新鲜快照/受信钟、本轮<1/今日<3、无未决与失败冷却边界；接取需快照/受信钟/服务观察明确Ready、本轮<1、无未决/失败冷却边界。
 - 3新Rules测试，本轮重建后完整实跑Rules515+Game123=638通过。无订单/材料/同步真实读取、无耐久账本/跨轮协调/配置、无Game/Host策略、无发送或到账验证；培育分享仍只另有通用ShareRewards纯边界，未接入本域。
+
+### round122 增补
+
+- 新增纯 `CultivationFailureCooldownRules`：按链独立 `CultivationFailureCooldown` 值；仅显式RecordBusinessRejection把30分钟饱和until取较晚，Unknown不能调用；过期IsBlocked不再阻但不自动清，仅RecordAuthoritativeSuccess清。错误值/非正钟fail-closed。3新Rules测试；本轮重建完整实跑Rules518+Game123=641。无耐久存储/真实结果分类/自动接线或发送，Start/Recv资格仍由调用方显式给冷却事实。

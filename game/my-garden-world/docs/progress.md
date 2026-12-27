@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round121）新花培育纯入门规则：新增Rules `CultivationStartEligibilityRules`与`CultivationRecvEligibilityRules`，独立Policy默认关。显式开且正花ID、快照新鲜/受信时钟、开种需订单明确缺少新花且材料明确足够（接取需服务同步明确可领取）、无未决、正且未超本轮上限/开种日上限、有效失败冷却未阻才内部候选。3新Rules Facts；本轮Rules515+Game123重建完整实跑=638。仅纯事实门，无配置/耐久/请求/发送。
+> 2026-12-27（round122）培育失败冷却纯值 `CultivationFailureCooldownRules`：按账号/链独立显式值，仅RecordBusinessRejection写30分钟（饱和加法，保留更长旧值不缩短），RecordAuthoritativeSuccess才清；过期IsBlocked不再阻但不自动清、坏值/非正钟fail-closed；不处理Unknown为业务失败。3新Rules测试；本轮Rules完整518+Game123实际通过=641，零警告错误；无账本持久/请求/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -979,3 +979,13 @@
 - 新增3项Rules测试：开种默认/缺值/坏ID/旧快照/未信钟/订单·材料No或Unknown；每轮/每日上下界、负次数、pending、0负冷却、冷却前阻/等于或已过可候、合法候选；接取默认/缺值/坏ID/三事实No或Unknown、未决/负次数/本轮上限/钟/冷却边界与候选。
 - 本轮重建并分别完整实跑Rules515（512+3）与Game123，共638，0警告0错误。
 - 限制：仅two条纯事实资格，不读取订单/同步/材料/时钟/账本；无配置/策略/持久尝试/跨轮预算/冷却落盘/业务结果分类/重试/待处理恢复。开种候选不证明订单缺少/材料足够，接取候选不证明成熟或到账；尚未实现培育Game/Host策略、命令执行器、真实`gs.cultivate.cultivate`/`gs.cultivate.recv`、或培育分享奖励写路径。游戏默认关，不能视为实机授权。
+
+## 本轮新增（goal round 122）
+
+- 新增 `Cultivation/CultivationFailureCooldownRules.cs`：`CultivationChainKind Start/Recv`仅用于说明两条链各自保存独立值（类型化值，无共享静态状态）；`CultivationFailureCooldown(long? BlockedUntilUnixMs)`、`CultivationCooldownTransition(Accepted,Reason,State)`。不包含真实时钟/配置/持久/网络。
+- `Empty=null`有效；`IsValid`非null且until为null或正（0负非法）；`IsBlocked(cooldown?,now)`对null/非法值或now<=0一律true；有效时仅until>now阻，等于now视为到期不阻。纯查询不自动把旧until改null，留作诊断/证据。
+- `RecordBusinessRejection(cooldown,now)`：仅有效状态且now>0接受；错误状态/时钟分别拒且State为原有效值或Empty兜底（非法值不以非法值冒充合法）。接受则now+30分钟与now加法溢出饱和long.MaxValue，并与已有until取更晚（重复拒延长，不允许缩短）。调用语义只限明确业务拒绝，不能用于Unknown/超时/成功。
+- `RecordAuthoritativeSuccess(cooldown)`：有效值→Accepted/cleared/Empty；非法值→false/state-invalid/Empty。仅明确权威成功才清；过期本身不清，迟到成功可由调用方显式传成功。Start/Recv为各自独立实例，一方拒不影响另一方。
+- 新增3项Rules测试：常量30分钟、null/零负/极小负非法、空态valid、无可靠时钟/非法状态阻、until前中后边界；首次/重复延长/更早now不回退/最大值饱和/坏钟不写/非法状态拒；过期保留、陈旧值不缩短、坏值成功拒绝、权威成功清空、Start/Recv独立。修正测试对无效值兜底State的期望。
+- 本轮重建并分别实际完整跑Rules518（515+3）与Game123，共641，0警告0错误。
+- 限制：仅纯值+显式调用规则；未实现Start/Recv耐久账本、两链分离存储/活动归属/账号身份校验、实际业务错误码分类器、回执证据确认；不会因Unknown自动进入冷却也不自动清理/重发，无持久原子写/恢复/Game/Host策略/发送。CultivationStart/Recv资格中调用方仍显式给FailureBlockedUntil；尚未自动接入此冷却值或账本，默认关，候选非授权。
