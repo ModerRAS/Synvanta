@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：邮件默认禁用的纯快照预检——按已知过期时间升序（未知最后）排序、逐封应用无状态 ExperienceGuard、临期绝不覆盖保护、最多 8 封仅产生 ProposedRequests 线索。**无持久意图/尝试账本、冷却、回执确认、Game/Host、发送或实机；ProposedRequests 不是派发许可**。
+> 2026-12-27 本轮新增：第七个文档领域「珍珠」开始纯规则实现——仅每日免费默认禁用预检，显式时区把服务端 recvDailyDate 与当前本地日比较，只有历史有效日期才生成至多一个 `gs.pearl.recvDailyFree {}` 建议。**无持久账/冷却/发送/回执确认、Game/Host 或实机；其他珍珠写线未开始**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -205,6 +205,14 @@
 - 新增 `MailClaimPreflightTests` 3 项：默认禁用/配置/时钟/清单阻断；排序（服务端 eTime、模板 hours、未知）、guard 允许/阻断、临期阻断不被放行、预算剪裁与 allId 归一；缺经验上下文让包括临期在内全部 defer 且 phase idle。Rules 完整 197 项、Game 重新构建 40 项，共 237 项通过。Game 无新适配。
 - 仍缺：每封/全局失败冷却与持久尝试、写前耐久意图、发送/回执/终态确认、经验保护动态重查/剩余容量结算、临期自动确认（明确非目标）、Game/Host。预检的输入经验与 now 由调用方提供，本次没有真实游戏状态或网络请求。
 
+## 本轮新增（goal round 26）
+
+- 新增 `MyGardenWorld.Rules/Pearl/PearlDailyFree.cs`，开启第七个玩法领域。`PearlDailyFreePolicy(bool Enabled)` 默认关闭；`PearlDailyFreePlanner.Plan(sync, policy, nowUnixMs, TimeZoneInfo)` 禁用或时钟非法零动作；只认 `pearlTot.pearl.recvDailyDate` 的规范账本，缺失/坏结构 ledger-missing；日期缺/空/纯数字字符串/无显式时区 ISO/日期不含时刻/坏数字/<=0/小数均 ledger-date-unknown。
+- 有效日期支持带 Z/显式偏移 ISO 或正安全整数级 Unix 毫秒；由显式 TimeZoneInfo 把账本时间与 now 都换算为本地日（不依赖机器时区）。同本地日返回 `pearl-daily-free-already-received-today`；非今日返回 ready 且只含一个 `PearlDailyFreePlannedRequest("gs.pearl.recvDailyFree", {})`，固定 WritesSupported=false/DurableIntentSupported=false，只属预检建议而非可派发动作。
+- 语义说明：旧同步 `pearlTot.pearl` 没有原始 canRecvDailyFree 字段，旧 summarize 用账本存在且日期不在本地今日派生该值。新实现直接实现该派生语义并额外要求日期可显式解析、返回 ReceivedLocalDay/NowLocalDay，不声称读到独立布尔。
+- 新增 `PearlDailyFreeTests` 3 项（默认禁用/坏时钟、跨 UTC 与 UTC+8 本地日边界/偏移 ISO/数值毫秒、缺失/坏日期/坏账本零动作）。Rules 完整 200 项；Game 重新构建 40 项，共 240 项通过。未新增 Game/Host；未处理珍珠地块收取、雇佣、视频、预算冷却、持久尝试/意图、回执/lazySync 验证、库存到账或实机。
+- 同步刷新 `docs/gameplay/README.md` 中邮件与珍珠的落地状态；珍珠文档新增 8.1 当前进度，明确仅每日免费纯预检，未开始其余三写线。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
@@ -214,3 +222,4 @@
 - 活动奖励仅有为紫打call 的只读扫描/默认禁用纯预检，没有任何持久尝试、发送、回包/到账、Game/Host 或实机；显式 trustedPeriod/attempt state 由调用方给出，纯函数无法保证它们真实可信。
 - 经验保护仅有 decimal 阈值/无状态动作前判定、follow 安全阀纯分类与 follow 不可变状态转移/锁存/显式重布防纯记录；未接入任何业务线，也没有持久存储/重载、受信观察服务、protect/follow 完整联合状态机或估算/结算。默认 protect 0.5%、SafeToFollow、Followed 或未 breached 均不是运行时动作放行或全局保护已上线。
 - 邮件目前有本地字段结构清单、只读排除、c_mail/c_rwd 模板投影、过期/估算线索与默认禁用纯快照预检（排序、无状态经验保护、预算剪裁）；仍不默认开启且不是派发许可：没有每封/全局失败冷却、持久尝试、写入前意图、发送/回执/到账确认、动态经验重查、Game/Host 或实机。
+- 珍珠目前只有每日免费的默认禁用纯规则预检（显式时区/日期、至多一个空参数建议）；无持久尝试/防重发、发送/回执/配对同步确认、冷却、Game/Host 或实机，地块收取/雇佣/视频三条写线均未实现。
