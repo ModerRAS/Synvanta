@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级严格金币/精华库存只读投影——从 `$usrTot.data`→`.usr`→`$usrTot` 选定用户容器，金币优先自有非空 `gld` 非负整数，否则回退背包道具11；精华按指定 ID 读取自有键，背包优先级 data.bag→data.itemMap→usrTot.bag→usrTot.itemMap；选中的坏容器/坏直接金币不回退，缺值/非整数不猜0。仅严格余额读取，未与成本候选/保留线合取，无发送/GameHost。
+> 2026-12-27 本轮新增：花升级名义费用可负担只读投影——连接成本投影与严格金币/精华库存，按候选标出 AffordableOnly、InsufficientGold/Elite/Both、BalanceUnknown、NotPriced；余额恰好等于费用也算 AffordableOnly，不等于保留线/守卫/写许可。缺/坏库存不猜0，非成本候选不升级；未接耐久账/冷却/发送/GameHost。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -474,6 +474,13 @@
 - 金币 gld 缺失或null才回退背包道具11（已纳入读取）；背包严格按选中用户容器 bag→itemMap，再 usrTot本身 bag→itemMap，第一个非null值须为对象，若坏则 `flower-upgrade-bag-shape-invalid` 或容器不可用，不继续后来的备用源；空对象也是已选权威空背包，不越级。金币无gld且背包无有效11则 GoldKnown=false unresolved，不猜0。
 - 精英道具按选中背包的自有字符串键读取；显式0有效；缺键/null/负/小数/字符串/布尔均未知并列入UnresolvedItemIds，不夹逼、不默认0、不会从未选中的背包回退。结构不可用时 BagKnown=false,空 counts/全请求未解；坏值仍保留其它健康道具。报告仅快照读取，不验证新鲜度/账号绑定/真实服务端来源，不与费用/保留线/库存可用性合取。
 - 新增14项测试（直接金币+显式零/缺项；gld缺失/null回退11与三种用户容器路径+排序去重；坏直接金币不回退；背包装包优先级/空对象/坏容器不跨源；值类型严格；坏ID与缺坏容器全未知）。Rules完整358项、Game完整63项（仅兼容重跑）共421项通过。未读取真实账号库存，测试仅合成同步输入。
+
+## 本轮新增（goal round 62）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeAffordability.cs`：`FlowerUpgradeAffordabilityProjector.Project(sync,costs)` 自动从费用候选收集去重正精华ID读库存；另有 `Project(costs,inventory)` 纯粹连接。`FlowerUpgradeAffordabilityReport(Evaluated,Error,Candidates,MapIssues)` 保留成本投影的MapIssues；不可用成本投影/空inventory/无效item-id请求整体 Evaluated=false、无候选。
+- 对每个成本候选保留 FlowerId/CurrentLevel/CostStatus，并输出状态：非 UpgradableCostResolved 一律 NotPriced（沿用成本原因 CostMissing/MaxLevelReached/越界等，即使库存未知也不混作余额不足）；已定价者金币未知或该精华ID未在所选背包解析为 BalanceUnknown（细因 gold-and-elite/gold/elite-balance-unknown），不猜0。两者已知才比较名义余额与费用：金币不足、精华不足、双不足或 AffordableOnly。数值诊断仅余额/不足原因，不计算扣款后的Projected或回本。
+- 明确不是 SpendingGate：不检查模式Guard、保留下限MinGold/MinEssence、每轮/每日次数、日金币上限、冷却/持久账、白名单、可下种、增产/回本；余额/fee恰好相等可为 AffordableOnly，即使默认保留10000/10也足够，仍可能被真正守卫拒绝。未调用真实写入，只消费已有声明权威库存；不验证账号/新鲜度/来源，不把合成输入当线上数据。
+- 新增4项测试：覆盖金不足/双不足/可负担/精华不足/缺成本/满级与issues传播；精华单独不足及余额==费用边界仍仅名义；无金币/坏直接金币/无背包/指定精华缺项均BalanceUnknown且非定价候选仍NotPriced；坏成本投影/null库存/无效请求无候选。Rules完整362项、Game完整63项（仅兼容重跑）共425项通过。
 
 ## 已知边界
 
