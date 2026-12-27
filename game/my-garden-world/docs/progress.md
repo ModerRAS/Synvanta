@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round129）培育尝试显式文件存储 `CultivationAttemptFileStore`：显式路径，Read Missing/Valid/Invalid（具体codec/IO错误，不覆坏文件），Write先AttemptRules/Codec验证，同目录CreateNew临时文件WriteThrough+Flush(true)后Move覆盖，finally清tmp；可选合作.lock租约互斥与释放，Write不自动取锁/无目录fsync。2新Game真实临时路径测试（Start/Recv各相位往返、非法写零目录/不改坏内容、租约）。本轮Game完整133实跑通过（Rules527未改未重跑），总660，零警告错误。无协调/证据/发送。
+> 2026-12-27（round130）培育尝试租约协调 `CultivationAttemptCoordinator`：Reserve/MarkInFlight/Settle/RollRound/RollDay(kind)均在可选OS独占.lock内读取、校验Kind匹配、调用纯转移、必要时Write并回读；Missing按该kind Empty，Invalid不覆盖，非法kind/忙/坏文件或Kind不匹配Unavailable，纯拒绝Rejected保留原态，无变化不写，回读Equals才Applied。3新Game真实临时目录测试；本轮Game完整136实跑（Rules527未改未重跑），总663，零警告错误；仅本地状态协调非自动证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1054,3 +1054,12 @@
 - 新增2项Game真实临时目录测试：Missing、Start Reserve→File读回→InFlight→Confirmed读回保留占额阻再Reserve→RollRound→另轮Reserve/Unknown读回保留目标与今日2并阻Roll；非法空白/非法起始态在不存在目录时前抛，缺字段坏JSON Invalid schema-invalid/null不覆盖；带pending非法写不改坏字节；持有lease时同/新实例busy且Write仍可被调用并读回（不强制互斥），释放后新实例可获lease且无.lock/.tmp；Recv写读回计数1/1（不设日上限）。修正lease err断言。
 - 本轮构建并实际完整跑Game133通过（新2+原131）；Rules527未改动未重跑（上轮实跑），当前集合660，0警告0错误。
 - 限制：无尝试协调器/租约自动获取/写后回读/掉电恢复/故障注入；无真实账号/活动命名空间或时间源；无自动结算/回滚/证据分类，无把attempt接入资格或冷却、无GameHost策略或请求发送。文件记录仅是本地调用方保存态，不应拿它证明到账/权限；默认关闭。
+
+## 本轮新增（goal round 130）
+
+- 新增 `Game/Cultivation/CultivationAttemptCoordinator.cs`：状态Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified，结果Status/Reason/State?；构造需具体FileStore。公开Reserve(kind,flowerId)、MarkInFlight(kind)、Settle(kind,outcome)、RollRound(kind)、RollDay(kind)，复用AttemptRules不重写。仅每文件一链状态且Kind绑定，不自动发请求或分类回包。
+- 非法Kind先Rejected kind-invalid/State null无目录无锁；其它用store可选OS独占租约。租约内Read：Invalid→Unavailable具体codec错误/null不覆盖；Missing按所请求kind的Empty；Valid要IsValid且state.Kind==kind，否则Unavailable kind-mismatch/State null（不能拿Recv操作Start文件）。
+- 调用纯转移：拒绝→Rejected原因为纯原因、State为加载/Empty原值，不写（如缺文件MarkInFlight、未结算RollRound、非法目标/outcome）。接受且next.State Equals原state→Applied纯原因/原state，不写不建文件（缺失Empty的RollRound/RollDay幂等成功不创建）。改变才store.Write→Read并须Valid且Equals next.State才Applied返回next；IO异常→PersistenceFailed(persist-failed,null)，写后回读无效/不等→PersistenceUnverified(persist-unverified,null)，不重试不宣称成功。退出释放租约。
+- 新增3项Game真实临时目录测试：Start Missing Reserve→新实例再次Reserve/Pending阻、Recv kind mismatch不可用且原文件不变→Mark/Confirmed→RollRound（今日保留1、本轮0）→第二轮Reserve/Confirmed→RollRound→RollDay今日0→新Store回读一致；Unknown五项操作全拒原state与文件内容不变；Recv Reserve→Confirmed?业务拒绝终态保占额、RollDay拒、RollRound→下轮Reserve今日2；非法kind零目录、空文件Mark拒不创建、Empty RollRound Applied不建文件、坏版本Unavailable原字节、busy不写释放后可Reserve且无.lock/.tmp。修正第二周期fixture需先MarkInFlight再Settle。
+- 本轮构建并实际完整跑Game136通过（新3+原133）。Rules527未改动未重跑（上轮实跑），当前集合663；0警告0错误。
+- 限制：无真实账号作用域/多链共文件/跨文件原子事务；RollRound/RollDay仍是调用方声明非时钟自动流转，不证真实服务端周期。无fsync目录/掉电持久化保证、真实IO故障/回读失败注入；仅合作者锁。没有真实回执证据→结果分类器、不自动接资格/冷却、无冲突恢复、GameHost策略/请求构造/发送器。本地确认/业务拒绝状态不代表真实到账或官方拒绝，默认关，不可当作发请求授权。

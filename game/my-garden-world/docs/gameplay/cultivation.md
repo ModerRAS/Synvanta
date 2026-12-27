@@ -139,3 +139,7 @@
 ### round129 增补
 
 - Game `CultivationAttemptFileStore`显式路径Read三态（坏JSON保留具体错误不覆写），Write先AttemptRules/Codec验证再CreateNew临时文件WriteThrough/Flush(true)后Move，可选合作.lock租约互斥。2新Game真实临时FS测试；本轮Game完整133实跑通过，Rules527未改未重跑（上轮实跑）总660，0警告错误。无自动协调/回读/试验证据/资格接线/Host发送，非授权。
+
+### round130 增补
+
+- Game `CultivationAttemptCoordinator`：五个显式操作按Kind绑定，在可选合作.lock内Read→AttemptRules→Write→回读；Invalid不覆、Kind不匹配Unavailable、纯拒不写，无变化幂等不建文件，写失败/回读不相等不宣称成功。3新Game真实临时FS测试；本轮Game完整136实跑通过，Rules527未改未重跑（上轮通过）总663，0警告错误。无真实时间翻转/账号/证据分类/自动资格冷却接线/Host发送，roll仍显式声明非授权。
