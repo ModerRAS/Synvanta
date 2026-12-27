@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级日额度与在途预留不可变纯账本规则——显式时区日切清零计数及阻断；Prepare先尝试次数+1、累计金币+费用并写Pending，任一非Confirmed pending阻塞后续预留，InFlight才可结算Confirmed/Failed/Unknown；仅Confirmed解除阻塞。纯内存转换，无文件数据库持久化、无原子写或自动发送保证。
+> 2026-12-27 本轮新增：花升级纯日账严格JSON编解码——固定version1与精确字段集，日键/计数/费用/五种pending相位全量roundtrip，坏JSON/缺重复字段/错version/非整/负或零关键值/未知相位拒绝；编解码不读写文件数据库，仍无原子落盘/恢复接线或发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -562,6 +562,14 @@
 - `MarkInFlight` 仅Pending→InFlight；`Settle(outcome)` 仅InFlight可→Confirmed/Failed/Unknown；不能Pending直接结算、不能终态再结算。`IsBlocked` 仅当同显式时区本地日且Pending相位非Confirmed。Confirmed保留当日计数/费用并允许后续Prepare累计（新Pending替换）；Failed/Unknown继续阻断至跨日。未执行成功证据验证或冷却落账。
 - 明确未实现：任何 JSON/SQLite/文件或引擎动作账本序列化、原子写前派发、崩溃恢复/重启读回、跨进程互斥、真实计时自动触发；没有动作/协议发送/回执来源，不能声称已自动防重发或已接Game/Host。
 - 新增4项测试：先预留一次与原状态不变/只能一次InFlight；Pending与Failed/Unknown阻断且不改计数；Confirmed解除并可二次累计；UTC+8跨日清零/UTC同日仍阻断、坏状态/时钟/费用/溢出拒绝。Rules完整431项、Game完整63项（仅兼容重跑）共494项通过。
+
+## 本轮新增（goal round 73）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeGuardLedgerCodec.cs`：`Serialize(state)` 输出version1固定JSON（dayKey、attemptsToday、goldSpentToday、pending null或含flowerId/level/goldCost/eliteItemId/eliteCost/phase的精确6字段）；`TryDeserialize(json,out state,out error)` 严格读取。仅纯内存字符串，不创建文件/数据库/路径，不写盘或重启加载。
+- 复用并公开 `FlowerUpgradeGuardLedgerRules.IsValidState`：日期yyyy-MM-dd合法、非负计数、pending可空或正花ID/等级/金币费用/精华ID/精华费用与枚举5相位；序列化坏状态抛ArgumentException不输出。相位文本精确pending/inFlight/confirmed/failed/unknown。
+- 反序列化严格：root精确5字段且version1整数；dayKey合法日期；attempts整数gold整数；pending null或对象精确6字段，正数值且phase已知，未知/额外字段/缺字段/错误类型/负计数/小数/坏日期全部统一json-invalid；空字符串empty，版本不符version-invalid，输出null/error不产部分状态。JSON往返相等且可继续 InFlight/Confirmed 纯转换。
+- 边界：只是可持久化编码基础，仍未接文件/数据库/引擎存储，未实现原子替换/fsync/锁/损坏恢复策略、不自动写前派发、不实际发送或证明重启不重发；无Game/Host/实机。
+- 新增14项测试：空pending/五种pending相位roundtrip与编码稳定、反序列化后继续转换；空/坏版本/非法可序列化state拒绝；12种坏JSON（非JSON、null、额外/缺根字段、坏日期、负计数、小数、未知相位、0费用、0等级、额外pending、缺pending字段）全拒绝。Rules完整445项、Game完整63项（仅兼容重跑）共508项通过。
 
 ## 已知边界
 

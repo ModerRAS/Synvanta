@@ -18,7 +18,7 @@ public static class FlowerUpgradeGuardLedgerRules
         ArgumentNullException.ThrowIfNull(timeZone);
         if (!TryDayKey(nowUnixMs, timeZone, out var today)) return Reject("flower-upgrade-ledger-clock-invalid", state);
         if (state is null) return new(true, "flower-upgrade-ledger-empty-day", new(today, 0, 0, null));
-        if (!ValidCounters(state)) return Reject("flower-upgrade-ledger-state-invalid", state);
+        if (!IsValidState(state)) return Reject("flower-upgrade-ledger-state-invalid", state);
         if (state.DayKey != today) return new(true, "flower-upgrade-ledger-day-rolled", new(today, 0, 0, null));
         return new(true, "flower-upgrade-ledger-same-day", state);
     }
@@ -57,8 +57,11 @@ public static class FlowerUpgradeGuardLedgerRules
             && state.Pending is { Phase: not FlowerUpgradeLedgerPhase.Confirmed };
     }
 
-    private static bool ValidCounters(FlowerUpgradeGuardLedgerState state) =>
-        state.AttemptsToday >= 0 && state.GoldSpentToday >= 0 && DateOnly.TryParseExact(state.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+    public static bool IsValidState(FlowerUpgradeGuardLedgerState? state) =>
+        state is not null && state.AttemptsToday >= 0 && state.GoldSpentToday >= 0
+        && DateOnly.TryParseExact(state.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+        && (state.Pending is null || state.Pending is { FlowerId: > 0, Level: >= 1, GoldCost: > 0, EliteItemId: > 0, EliteCost: > 0 }
+            && state.Pending.Phase is >= FlowerUpgradeLedgerPhase.Pending and <= FlowerUpgradeLedgerPhase.Unknown);
 
     private static bool TryDayKey(long nowUnixMs, TimeZoneInfo timeZone, out string dayKey)
     {
