@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round130）培育尝试租约协调 `CultivationAttemptCoordinator`：Reserve/MarkInFlight/Settle/RollRound/RollDay(kind)均在可选OS独占.lock内读取、校验Kind匹配、调用纯转移、必要时Write并回读；Missing按该kind Empty，Invalid不覆盖，非法kind/忙/坏文件或Kind不匹配Unavailable，纯拒绝Rejected保留原态，无变化不写，回读Equals才Applied。3新Game真实临时目录测试；本轮Game完整136实跑（Rules527未改未重跑），总663，零警告错误；仅本地状态协调非自动证据/发送。
+> 2026-12-27（round131）培育尝试只读资格组合 `CultivationAttemptReadOnlyPreflight`：EvaluateStart/Recv按命名链读显式尝试文件（Missing=该链Empty、Invalid不评估不覆写、Kind不匹配不评估），以持久AttemptsThisRound/今日（开种）及pending存在覆盖调用方声明再调默认关纯资格；未持久无骗阻断，Confirmed清pending却本轮占额、RollRound清本轮保今日、Unknown残留仍阻。3新Game真实临时文件测试；本轮Game完整139实跑（Rules527未改未重跑）总666，零警告错误；只读非原子非授权/发送，冷却仍未自动组合。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1063,3 +1063,13 @@
 - 新增3项Game真实临时目录测试：Start Missing Reserve→新实例再次Reserve/Pending阻、Recv kind mismatch不可用且原文件不变→Mark/Confirmed→RollRound（今日保留1、本轮0）→第二轮Reserve/Confirmed→RollRound→RollDay今日0→新Store回读一致；Unknown五项操作全拒原state与文件内容不变；Recv Reserve→Confirmed?业务拒绝终态保占额、RollDay拒、RollRound→下轮Reserve今日2；非法kind零目录、空文件Mark拒不创建、Empty RollRound Applied不建文件、坏版本Unavailable原字节、busy不写释放后可Reserve且无.lock/.tmp。修正第二周期fixture需先MarkInFlight再Settle。
 - 本轮构建并实际完整跑Game136通过（新3+原133）。Rules527未改动未重跑（上轮实跑），当前集合663；0警告0错误。
 - 限制：无真实账号作用域/多链共文件/跨文件原子事务；RollRound/RollDay仍是调用方声明非时钟自动流转，不证真实服务端周期。无fsync目录/掉电持久化保证、真实IO故障/回读失败注入；仅合作者锁。没有真实回执证据→结果分类器、不自动接资格/冷却、无冲突恢复、GameHost策略/请求构造/发送器。本地确认/业务拒绝状态不代表真实到账或官方拒绝，默认关，不可当作发请求授权。
+
+## 本轮新增（goal round 131）
+
+- 新增 `Game/Cultivation/CultivationAttemptReadOnlyPreflight.cs`：`CultivationAttemptPreflightResult(bool Evaluated,string? Error,CultivationChainKind Chain,CultivationAttemptState? State,CultivationGateDecision? Decision)`，静态EvaluateStart(policy,evidence?,store?)与EvaluateRecv。只读组合显式尝试文件与已有默认关闭纯资格，不写/不预订/不取锁/不发送。
+- store null→Evaluated false/`cultivation-attempt-store-missing`/无State或Decision；Invalid→false具体codec错误不覆写；Missing→对应kind的AttemptRules.Empty；Valid需IsValid且Kind匹配，否则Unavailable式not evaluated/`cultivation-attempt-kind-mismatch`。状态保持原样供诊断。
+- 对nonnull证据覆盖AttemptsThisRound=state.AttemptsThisRound，PendingOrUnknownAttemptBlocks=(state.PendingFlowerId is not null)；Start另覆盖AttemptsToday=state.AttemptsToday（Recv不设每日上限仍保留证据原有无用today字段）。其余如订单/材料/新鲜快照/受信钟/失败冷却仍由调用方证据输入→本模块并未自动组合冷却文件或权威同步。策略默认关闭由纯资格返回disabled；Evidence null时传null（仍可完成文件读取Evaluated但missing）。
+- 文件缺失为空Idle时调用方伪造Attempts=1/Today3/pending=true均被覆盖，因此可进入纯候选（但不发送、不预留）；持久Pending或InFlight的pending ID非null→pending-blocks；持久Confirmed清pending但本轮1→round-limit；RollRound后本轮0、今日保留1→可候选；Unknown持久→pending-blocks且RollRound仍被Attempt Coordinator拒绝。
+- 新增3项Game真实临时目录测试：Missing默认关disabled、启用伪造次数/pending被忽略候选、Recv同理且无目录锁；Start/Recv持久生命周期覆盖调用方伪0→pending阻→Confirmed轮限→RollRound后候选（今日1）及Unknown阻；坏JSON Evaluated false/不覆盖、Kind mismatch不评估、store null、证据null仍读态并missing。修正fixture目标ID期望。
+- 本轮构建并实际完整跑Game139通过（新3+原136）；Rules527未改动未重跑（上轮实跑），当前集合666；0警告0错误。
+- 限制：读取不持租约，可能与协调器写并发形成旧快照；读取→资格→未来预留/冷却更新不原子、不自动预留/不签发请求。只读本地持久尝试不能证明真实账号/时钟/回执；RollDay/RollRound仍调用方声明不自动触发。失败冷却仍由调用方显式给，不自动合并冷却文件预检；无真实证据分类/到账、每日滚动24h自动计算、账号命名空间、故障注入/掉电恢复、GameHost接线或发送。默认关候选非授权。
