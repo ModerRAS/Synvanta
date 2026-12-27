@@ -1,5 +1,7 @@
 # 等级布防：玩法要求与限制
 
+> 状态：部分实现（仅无状态 decimal 阈值公式、protect/follow 设置归一化与动作前判定纯规则；持久布防状态机/受信跟进/安全阀熔断、估算/结算、Game/Host 接入或实机均未实现；未接入任何领取动作）。
+
 > 只读基线：旧仓库 `xjskp-sync-multi`（只读研究副本），`main`，提交 `7766d68`；核对到旧代码版本 541.0.24。本文不运行旧程序、不访问游戏、不实现 C#。旧文档与旧测试只作线索，规则优先取自列出的源码。
 
 ## 1 玩法是什么
@@ -99,6 +101,8 @@
 - 幂等：同一结算动作只对账一次；旧经验字段兼容读入不意味着可重复累计；团队奖励与普通经验动作共用保护状态时，不得两条路径各自解除熔断。依据 `work/experience-settlement-common.mjs`、`work/account-command-gateway.mjs`、`work/experience-guard-state-settlement-actions.mjs`。
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+> 实现进度（2026-12-27）：`MyGardenWorld.Rules/ExperienceGuard/ExperienceGuardRules.cs` 已落地 `ExperienceGuardMode`、`ExperienceGuardPolicy` 归一化（非法模式回落 protect、非法阈值回落 0.5、follow 有效阈值为 0）与 `ExperienceGuardRules.TryCalculateThreshold/Evaluate`（全 decimal 的保留量/保护线公式；未知或负收益、未知/负账户经验、缺失/非正所需经验全阻断；仅在 protect/正阈值且正收益预测达到或越过保护线时按阈值阻断）。4 项纯规则测试通过。**仅无状态纯函数，没有持久等级上界、权威观察自动跟进、follow 安全阀/熔断锁定或人工重布防、经验收益估算/实际增量结算、状态读取失败处理、Game/Host 适配或任何领取线接入；不能把纯函数存在表述成全局保护已上线。**
 
 - 纯领域层：`ExperienceGuardMode`（Protect/Follow）、不可变 `ExperienceGuardPolicy`（阈值、跳跃/倍数安全阀）、经验接口分类与估算结果值对象、保护线计算纯函数。金额/经验用整数或明确十进制，不用二进制浮点复刻取整误差。
 - 状态机与持久化端口：布防状态、熔断证据、人工重布防、待结算/恢复记录分别建模；持久化通过接口注入，文件/数据库适配留到宿主层。写前比较预期修订，写入原子化。
