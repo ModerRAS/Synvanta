@@ -290,3 +290,8 @@
 
 - 公开既有证据Codec结构校验供Game复用，新增纯`CyclicNoteRewardEvidenceArchivePolicy.Evaluate`：空位可写；规范值相同则AlreadyExact不写；已有损坏包无论consent永不覆盖；已有不同有效包默认拒绝，仅显式allowOverwriteExistingDifferentEvidence=true才允许替换。
 - `ArchiveConfirmedEvidence`默认套用该策略：不同/损坏旧旁车→ConfirmedArchiveFailed且不写，账本Confirmed和旧包保持；相同即使旁车ReadOnly也Archived no-op；仅空位、相同或明确同意替换可能写。其他归档编排入口未改变。2新Game策略与真实验证测试、更新修复测试显式同意；最终完整Rules669+Game252=921，零警告错误。仍本地非原子副本保护，无历史/防篡改/Host/RPC/授权。
+
+## 当前实现进度（round209）
+
+- 将覆盖策略推广至`ConfirmInFlightFromEvidenceAndArchive`和`ResolveUnknownFromEvidenceAndArchive`，两者增可选`allowOverwriteExistingDifferentEvidence=false`并与`ArchiveConfirmedEvidence`共用私有持久化尾部。默认拒绝不同有效旧包或损坏旧包，保留旧旁车bytes；相同包只读旁车仍Archived no-op；仅显式同意才替换有效不同包。
+- 确认/解决账本先持久，归档被策略拒绝返回ConfirmedArchiveFailed但不回滚Confirmed；重复有序入口被阶段规则拒绝，恢复用已确认修复入口/人工处置。低层store.Write仍无条件写原语。2新Game工作流测试（两入口，覆盖默认保护、同意覆盖、只读同包no-op）及旧回归更新；最终完整Rules669+Game254=923，零警告错误。仍本地非原子保护，无历史/防篡改/Host/RPC/授权。

@@ -1,0 +1,82 @@
+using System.Collections.Immutable;
+using MyGardenWorld.Game.CyclicStory;
+using MyGardenWorld.Rules.CyclicStory;
+
+namespace MyGardenWorld.Game.Tests;
+public sealed class CyclicNoteArchivePolicyWorkflowTests
+{
+    private static readonly CyclicNoteRewardPolicy On = new(true);
+    private static readonly string Period = " note day ";
+    private static CyclicNoteTaskSlot S(long id, CyclicNoteFact claimed = CyclicNoteFact.No, CyclicNoteFact done = CyclicNoteFact.Yes, CyclicNoteFact ready = CyclicNoteFact.Yes) => new(id, done, ready, claimed);
+    private static CyclicNoteRewardReadModel Model(params CyclicNoteTaskSlot[] slots) => new(true, 4002, 2, 99, true, true, true, true, true, slots.ToImmutableArray());
+    private static CyclicNoteRewardReadModel Before() => Model(S(11), S(22, done: CyclicNoteFact.No), S(33));
+    private static CyclicNoteRewardReadModel After() => Model(S(11, claimed: CyclicNoteFact.Yes), S(22, done: CyclicNoteFact.No), S(33));
+    private static CyclicNoteAttemptKey K() => new(99, Period, 11);
+    private static CyclicNoteRewardClaimEvidence Evidence() => new(7, K(), Before(), After(), true, true);
+    private static string Json(CyclicNoteRewardClaimEvidence e) => CyclicNoteRewardClaimEvidenceCodec.Serialize(e);
+    private static CyclicNoteAttemptCoordinator Seed(CyclicNoteAttemptFileStore store, bool unknown)
+    {
+        var c = new CyclicNoteAttemptCoordinator(store);
+        Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, c.AdmitAndReserveFirst(7, On, Before(), Period).Status);
+        Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, c.MarkInFlightIfStillEligible(7, On, Before(), Period).Status);
+        if (unknown) Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, c.SettleInFlight(7, CyclicNoteAttemptOutcome.Unknown).Status);
+        return c;
+    }
+
+    [Fact]
+    public void Both_ordered_archive_entry_points_persist_terminal_ledger_but_refuse_default_overwrite_of_different_or_corrupt_existing_bundle()
+    {
+        foreach (var unknown in new[] { false, true })
+        foreach (var corrupt in new[] { false, true })
+        {
+            var root = Path.Combine(Path.GetTempPath(), "mygarden-note-entry-policy-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root); var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json");
+            try
+            {
+                var store = new CyclicNoteAttemptFileStore(ledgerPath); var coordinator = Seed(store, unknown); var evidence = Evidence(); var prior = Evidence() with { EvidenceIndependentOfClaim = false };
+                Assert.NotEqual(Json(evidence), Json(prior)); var archive = new CyclicNoteRewardEvidenceFileStore(archivePath); archive.Write(prior); if (corrupt) File.WriteAllText(archivePath, "{not-json");
+                var priorRaw = File.ReadAllText(archivePath);
+                var result = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive);
+                Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, result.Status);
+                Assert.Equal(corrupt ? "cyclic-note-evidence-archive-invalid-existing-preserved" : "cyclic-note-evidence-archive-different-existing", result.Reason);
+                Assert.Same(evidence, result.Evidence); var terminal = Assert.IsType<CyclicNoteAttemptLedger>(result.Ledger); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, store.Read().Ledger);
+                Assert.Equal(priorRaw, File.ReadAllText(archivePath));
+                if (corrupt) { Assert.Equal(CyclicNoteRewardEvidenceFileStatus.Invalid, archive.Read().Status); } else { Assert.Equal(Json(prior), Json(archive.Read().Evidence!)); }
+                var retry = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive, allowOverwriteExistingDifferentEvidence: true) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive, allowOverwriteExistingDifferentEvidence: true);
+                Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Rejected, retry.Status); Assert.Equal(unknown ? "cyclic-note-evidence-attempt-not-unknown" : "cyclic-note-evidence-attempt-not-awaiting-confirmation", retry.Reason);
+                Assert.Equal(terminal, retry.Ledger); Assert.Same(evidence, retry.Evidence); Assert.Equal(priorRaw, File.ReadAllText(archivePath));
+                Assert.Equal(2, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length); Assert.False(File.Exists(ledgerPath + ".lock")); Assert.False(File.Exists(archivePath + ".lock"));
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void Both_ordered_archive_entry_points_allow_explicit_consent_for_a_different_valid_bundle_and_treat_an_exact_readonly_target_as_noop()
+    {
+        foreach (var unknown in new[] { false, true })
+        {
+            var root = Path.Combine(Path.GetTempPath(), "mygarden-note-entry-consent-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+            var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json");
+            try
+            {
+                var store = new CyclicNoteAttemptFileStore(ledgerPath); var coordinator = Seed(store, unknown); var evidence = Evidence(); var prior = Evidence() with { EvidenceIndependentOfClaim = false }; var archive = new CyclicNoteRewardEvidenceFileStore(archivePath); archive.Write(prior); var priorRaw = File.ReadAllText(archivePath);
+                var consent = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive, allowOverwriteExistingDifferentEvidence: true) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive, allowOverwriteExistingDifferentEvidence: true);
+                Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, consent.Status); Assert.Equal("cyclic-note-evidence-archived", consent.Reason); var terminal = Assert.IsType<CyclicNoteAttemptLedger>(consent.Ledger); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, store.Read().Ledger); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); Assert.NotEqual(priorRaw, File.ReadAllText(archivePath));
+            }
+            finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        }
+        foreach (var unknown in new[] { false, true })
+        {
+            var root = Path.Combine(Path.GetTempPath(), "mygarden-note-entry-exact-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+            var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json");
+            try
+            {
+                var store = new CyclicNoteAttemptFileStore(ledgerPath); var coordinator = Seed(store, unknown); var evidence = Evidence(); var archive = new CyclicNoteRewardEvidenceFileStore(archivePath); archive.Write(evidence); var exactRaw = File.ReadAllText(archivePath); File.SetAttributes(archivePath, FileAttributes.ReadOnly);
+                var exact = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive);
+                Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, exact.Status); Assert.Equal("cyclic-note-evidence-archived", exact.Reason); Assert.Same(evidence, exact.Evidence); var terminal = Assert.IsType<CyclicNoteAttemptLedger>(exact.Ledger); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, store.Read().Ledger); Assert.Equal(exactRaw, File.ReadAllText(archivePath));
+            }
+            finally { if (File.Exists(archivePath)) File.SetAttributes(archivePath, FileAttributes.Normal); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+        }
+    }
+}

@@ -264,14 +264,17 @@ public sealed class CyclicNoteAttemptCoordinator
     }
 
     /// <summary>
-    /// Sequentially confirms an actual InFlight entry from a key-bound evidence bundle, then writes and reads back
-    /// that exact bundle to the caller's explicit evidence sidecar. There is no cross-file transaction: if the
-    /// ledger was persisted but archive verification fails, returns ConfirmedArchiveFailed with the Confirmed
-    /// ledger. It never retries, sends, changes phase due to archive failure or treats evidence as authoritative.
+    /// Sequentially confirms an actual InFlight entry from a key-bound evidence bundle, then archives that exact
+    /// bundle to the caller's explicit evidence sidecar under the shared overwrite policy. There is no cross-file
+    /// transaction: if the ledger was persisted but the sidecar is protected, fails IO, or fails read-back, returns
+    /// ConfirmedArchiveFailed with the Confirmed ledger and the existing sidecar preserved. A later retry is rejected
+    /// because the entry is no longer InFlight; recover a protected archive through ArchiveConfirmedEvidence with
+    /// explicit consent when applicable. It never retries, sends, changes phase due to archive failure or asserts authority.
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ConfirmInFlightFromEvidenceAndArchive(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore)
+        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
         var confirmed = ConfirmInFlightFromEvidence(evidence);
@@ -287,33 +290,20 @@ public sealed class CyclicNoteAttemptCoordinator
             };
             return new(mapped, confirmed.Reason, confirmed.Ledger, evidence);
         }
-
-        try
-        {
-            evidenceStore.Write(evidence!);
-            var archived = evidenceStore.Read();
-            if (archived.Status != CyclicNoteRewardEvidenceFileStatus.Valid || archived.Evidence is null
-                || CyclicNoteRewardClaimEvidenceCodec.Serialize(archived.Evidence) != CyclicNoteRewardClaimEvidenceCodec.Serialize(evidence))
-                return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
-                    "cyclic-note-evidence-archive-unverified", confirmed.Ledger, evidence);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
-                "cyclic-note-evidence-archive-failed", confirmed.Ledger, evidence);
-        }
-        return new(CyclicNoteRewardEvidenceArchiveStatus.Archived,
-            "cyclic-note-evidence-archived", confirmed.Ledger, evidence);
+        return PersistPolicyGuardedArchive(evidence, evidenceStore, confirmed.Ledger!, allowOverwriteExistingDifferentEvidence);
     }
 
     /// <summary>
-    /// Sequentially resolves an actual Unknown entry from a key-bound evidence bundle, then writes and reads back
-    /// that exact bundle to the caller's explicit evidence sidecar. It never confirms InFlight via this Unknown-only
-    /// path, rolls back a persisted resolution on archive failure, retries a claim, sends or asserts authority.
+    /// Sequentially resolves an actual Unknown entry from a key-bound evidence bundle, then archives that exact
+    /// bundle to the caller's explicit evidence sidecar under the shared overwrite policy. It never confirms InFlight
+    /// via this Unknown-only path or rolls back a persisted resolution on archive failure. Protected, failed or
+    /// unverified archive outcomes return ConfirmedArchiveFailed with the preserved sidecar and resolved ledger;
+    /// retries are rejected because the entry is no longer Unknown. It never retries a claim, sends or asserts authority.
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ResolveUnknownFromEvidenceAndArchive(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore)
+        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
         var resolved = ResolveUnknownFromEvidence(evidence);
@@ -329,23 +319,7 @@ public sealed class CyclicNoteAttemptCoordinator
             };
             return new(mapped, resolved.Reason, resolved.Ledger, evidence);
         }
-
-        try
-        {
-            evidenceStore.Write(evidence!);
-            var archived = evidenceStore.Read();
-            if (archived.Status != CyclicNoteRewardEvidenceFileStatus.Valid || archived.Evidence is null
-                || CyclicNoteRewardClaimEvidenceCodec.Serialize(archived.Evidence) != CyclicNoteRewardClaimEvidenceCodec.Serialize(evidence))
-                return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
-                    "cyclic-note-evidence-archive-unverified", resolved.Ledger, evidence);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
-                "cyclic-note-evidence-archive-failed", resolved.Ledger, evidence);
-        }
-        return new(CyclicNoteRewardEvidenceArchiveStatus.Archived,
-            "cyclic-note-evidence-archived", resolved.Ledger, evidence);
+        return PersistPolicyGuardedArchive(evidence, evidenceStore, resolved.Ledger!, allowOverwriteExistingDifferentEvidence);
     }
 
     /// <summary>
@@ -369,11 +343,27 @@ public sealed class CyclicNoteAttemptCoordinator
         var current = read.Ledger;
         var assessment = CyclicNoteRewardClaimEvidenceRules.EvaluateConfirmed(current, evidence);
         if (!assessment.Confirmed) return new(CyclicNoteRewardEvidenceArchiveStatus.Rejected, assessment.Reason, current, evidence);
-        var policy = CyclicNoteRewardEvidenceArchivePolicy.Evaluate(evidence, evidenceStore.Read(), allowOverwriteExistingDifferentEvidence);
+        return PersistPolicyGuardedArchive(evidence, evidenceStore, current, allowOverwriteExistingDifferentEvidence);
+    }
+
+    /// <summary>
+    /// Shared sidecar-only persistence tail after the caller has already durably applied its ledger transition.
+    /// Re-reads the explicit sidecar and applies the pure overwrite policy before any write. A corrupt existing
+    /// bundle is always preserved; a different valid bundle needs explicit consent. Exact content is a no-op success.
+    /// This helper never decides truth, mutates a ledger or rolls one back. Its file checks are not a cross-file lock.
+    /// </summary>
+    private static CyclicNoteRewardEvidenceArchiveResult PersistPolicyGuardedArchive(
+        CyclicNoteRewardClaimEvidence? evidence,
+        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        CyclicNoteAttemptLedger ledger,
+        bool allowOverwriteExistingDifferentEvidence)
+    {
+        var policy = CyclicNoteRewardEvidenceArchivePolicy.Evaluate(
+            evidence, evidenceStore.Read(), allowOverwriteExistingDifferentEvidence);
         if (!policy.Allowed)
-            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, policy.Reason, current, evidence);
+            return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, policy.Reason, ledger, evidence);
         if (!policy.NeedsWrite)
-            return new(CyclicNoteRewardEvidenceArchiveStatus.Archived, "cyclic-note-evidence-archived", current, evidence);
+            return new(CyclicNoteRewardEvidenceArchiveStatus.Archived, "cyclic-note-evidence-archived", ledger, evidence);
         try
         {
             evidenceStore.Write(evidence!);
@@ -381,14 +371,14 @@ public sealed class CyclicNoteAttemptCoordinator
             if (archived.Status != CyclicNoteRewardEvidenceFileStatus.Valid || archived.Evidence is null
                 || CyclicNoteRewardClaimEvidenceCodec.Serialize(archived.Evidence) != CyclicNoteRewardClaimEvidenceCodec.Serialize(evidence))
                 return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
-                    "cyclic-note-evidence-archive-unverified", current, evidence);
+                    "cyclic-note-evidence-archive-unverified", ledger, evidence);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
-                "cyclic-note-evidence-archive-failed", current, evidence);
+                "cyclic-note-evidence-archive-failed", ledger, evidence);
         }
-        return new(CyclicNoteRewardEvidenceArchiveStatus.Archived, "cyclic-note-evidence-archived", current, evidence);
+        return new(CyclicNoteRewardEvidenceArchiveStatus.Archived, "cyclic-note-evidence-archived", ledger, evidence);
     }
 
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
