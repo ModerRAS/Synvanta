@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round214）轮回故事在途资格只读复核：抽取共享纯私有InFlightEligibilityGate，MarkInFlightIfStillEligible继续单锁门控并持久；新增ReviewInFlightEligibility返回CyclicStoryInFlightEligibilityReview(Eligible,Reason,Ledger)，同账本协作锁下只读同门槛、不写文件不改状态。新1项Game真实目录Fact验证合格true/原bytes、禁用false/同Pending、锁忙false/null Ledger、转InFlight后not-pending；最终完整Rules669+Game259=928零警告。仍本地调用方模型/周期，无发送/回执/到账/授权。
+> 2026-12-28（round215）轮回故事惰性奖励参数视图：新增CyclicStoryRewardClaimArgumentResult/Status及CyclicStoryRewardClaimArgument(BatchId,OrderIdx)，协调器PrepareRewardClaimArgument(attemptId)在协作账本锁内只对实际本地InFlight条目返回文档recvOrderRwd参数BatchId/OrderIdx与账本快照；Pending/终态/缺失/非法id为Rejected、锁忙或坏账本Unavailable，绝不写文件/签名/发送。新增2项Game真实目录测试；最终完整Rules669+Game261=930零警告。仍本地惰性视图，不证明活动在期/库存或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1920,3 +1920,12 @@
 - `CyclicStoryGuardedInFlightTests`新增1项Game真实临时目录Fact（Game258→259）：Pending(7)时Review合格→true/`cyclic-story-attempt-inflight`/同实际Pending/账本文件bytes不变；policy默认关→false/同Pending/bytes不变；测试真实持store租约时Review→false/`cyclic-story-attempt-file-lock-busy`/Ledger null，释放后照常Mark Applied→Review再查→false/`cyclic-story-attempt-not-pending`/同InFlight。原Mark两测试与已有story协调回归均通过。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game259=928全部通过，无失败跳过。
 - 限制：Review只是同一纯本地资格门的只读视图，不是授权、可用库存或服务端在期证明；模型/周期仍调用方提供，锁为可选协作，外部直接写者仍能绕过。未新增Host/RPC/发送/回执/奖励确认。
+
+## 本轮新增（goal round 215）
+
+- 新`Game/CyclicStory/CyclicStoryRewardClaimArgumentResult.cs`：`CyclicStoryRewardClaimArgumentStatus`（Ready/Rejected/Unavailable），记录`CyclicStoryRewardClaimArgument(long BatchId,long OrderIdx)`（仅文档已确认的recvOrderRwd参数，无其他字段），以及结果`(Status,Reason,Argument,Ledger)`。
+- `CyclicStoryAttemptCoordinator`新增只读`PrepareRewardClaimArgument(long attemptId)`：取可选账本独占协作租约；忙/不可用→Unavailable+原租约原因、Argument/Ledger null；账本缺失/无效→Unavailable+原错误、null。有效账本时attemptId<=0→Rejected/`cyclic-story-attempt-id-invalid`并附账本；找不到→Rejected/`cyclic-story-attempt-not-found`；不是实际InFlight（Pending、Confirmed、BusinessRejected、Unknown）→Rejected/`cyclic-story-attempt-not-inflight`并附实际账本；实际InFlight→Ready/`cyclic-story-reward-claim-argument-ready`，Argument由该条目真实Key的BatchId与OrderIdx构造，Ledger为原实际快照。
+- 方法仅本地读取并在返回记录中投影两个整型字段，不写账本/旁车，不签名、不组装出站命令、不调用enter/recvOrderRwd、不结算、不验证当前活动期/库存/奖励额度/服务器真实性。Ready只表示有本地InFlight意图及对应文档参数视图，不是发送或到账授权。
+- `CyclicStoryGuardedInFlightTests`新增2项Game真实临时目录Fact（Game259→261）：①Admit→MarkInFlight后Prepare→Ready、BatchId99/OrderIdx0、Ledger等于实际InFlight、原账本bytes不变、只一个attempts文件且无lock/tmp；②Pending→not-inflight附Pending；不存在99→not-found；0→id-invalid；持真实store租约→Unavailable/lock-busy/null Ledger；释放后MarkInFlight→Ready；显式Settle Confirmed终态后再Prepare→not-inflight/null Argument/同终态账本/bytes不变。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game261=930通过，无失败跳过。
+- 限制：只本地惰性字段视图，不是实际RPC参数已发送/被服务器接受或授权；不证明key真实/活动仍权威/资源足够；可选协作锁不阻止直接写者。无Host/RPC/回执/到账确认。

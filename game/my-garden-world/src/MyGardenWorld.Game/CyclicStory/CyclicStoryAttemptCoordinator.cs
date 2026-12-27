@@ -133,6 +133,27 @@ public sealed class CyclicStoryAttemptCoordinator
         return admission.Eligible ? (true, "cyclic-story-attempt-inflight") : (false, admission.Reason);
     }
 
+    /// <summary>
+    /// Read-only cooperative-lease projection of the documented gs.actCyclicStory.recvOrderRwd argument fields
+    /// {batchId,orderIdx} for one actual local InFlight entry. It never signs, enqueues, sends, enters, settles,
+    /// changes the ledger or asserts that the activity is currently in period or that resources/reward exist.
+    /// </summary>
+    public CyclicStoryRewardClaimArgumentResult PrepareRewardClaimArgument(long attemptId)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable,
+            leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
+        var current = read.Ledger;
+        if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
+        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
+        if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
+        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-inflight", null, current);
+        return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-ready",
+            new CyclicStoryRewardClaimArgument(entry.Key.BatchId, entry.Key.OrderIdx), current);
+    }
+
     public CyclicStoryAttemptCoordinatorResult Reserve(long attemptId, CyclicStoryAttemptKey? key) =>
         Execute(state => CyclicStoryAttemptRules.Reserve(state, attemptId, key));
 

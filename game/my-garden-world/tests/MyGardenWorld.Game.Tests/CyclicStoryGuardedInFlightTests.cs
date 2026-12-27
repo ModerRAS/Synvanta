@@ -64,4 +64,34 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void PrepareRewardClaimArgument_returns_only_documented_fields_for_actual_inflight_and_never_writes()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json");
+        try
+        {
+            var coordinator = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var raw = File.ReadAllText(path); var inflight = coordinator.Inspect().Ledger;
+            var prepared = coordinator.PrepareRewardClaimArgument(7); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, prepared.Status); Assert.Equal("cyclic-story-reward-claim-argument-ready", prepared.Reason); var argument = Assert.IsType<CyclicStoryRewardClaimArgument>(prepared.Argument); Assert.Equal(99, argument.BatchId); Assert.Equal(0, argument.OrderIdx); Assert.Equal(inflight, prepared.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void PrepareRewardClaimArgument_rejects_pending_missing_invalid_or_terminal_attempt_and_reports_busy_lease()
+    {
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        try
+        {
+            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); var admitted = coordinator.AdmitAndReserveFirst(7, On, Green(), Period); var pending = Assert.IsType<CyclicStoryAttemptLedger>(admitted.Ledger); var raw = File.ReadAllText(path);
+            var notInflight = coordinator.PrepareRewardClaimArgument(7); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, notInflight.Status); Assert.Equal("cyclic-story-attempt-not-inflight", notInflight.Reason); Assert.Null(notInflight.Argument); Assert.Equal(pending, notInflight.Ledger);
+            var missing = coordinator.PrepareRewardClaimArgument(99); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, missing.Status); Assert.Equal("cyclic-story-attempt-not-found", missing.Reason); Assert.Null(missing.Argument); Assert.Equal(pending, missing.Ledger);
+            var invalid = coordinator.PrepareRewardClaimArgument(0); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, invalid.Status); Assert.Equal("cyclic-story-attempt-id-invalid", invalid.Reason); Assert.Null(invalid.Argument); Assert.Equal(pending, invalid.Ledger); Assert.Equal(raw, File.ReadAllText(path));
+            held = store.TryAcquireExclusiveLease(out var error); Assert.NotNull(held); Assert.Null(error); var busy = coordinator.PrepareRewardClaimArgument(7); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Argument); Assert.Null(busy.Ledger); held.Dispose(); held = null;
+            Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, coordinator.PrepareRewardClaimArgument(7).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.SettleInFlight(7, CyclicStoryAttemptOutcome.Confirmed).Status); var terminalRaw = File.ReadAllText(path); var terminal = coordinator.Inspect().Ledger;
+            var ended = coordinator.PrepareRewardClaimArgument(7); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, ended.Status); Assert.Equal("cyclic-story-attempt-not-inflight", ended.Reason); Assert.Null(ended.Argument); Assert.Equal(terminal, ended.Ledger); Assert.Equal(terminalRaw, File.ReadAllText(path));
+        }
+        finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }

@@ -320,3 +320,8 @@
 
 - 轮回故事抽取共享私有InFlightEligibilityGate，受保护的Pending→InFlight与新增只读`ReviewInFlightEligibility`复用同一候选/准入/key门槛。Review在账本协作租约下返回CyclicStoryInFlightEligibilityReview(Eligible,Reason,Ledger)，不写账本；锁忙或坏账本Ledger null，读到账本则附实际快照（即使不合格）。
 - 新1项Game真实目录测试：Pending时Review合格/原bytes不变、默认关false、持租约Review lock-busy/null Ledger、释放Mark成功再Review not-pending。最终完整Rules669+Game259=928，零警告错误。仍本地资格只读视图，非授权或真实服务端证明；无Host/RPC/到账。
+
+## 当前实现进度（round215）
+
+- 轮回故事新增惰性`PrepareRewardClaimArgument(attemptId)`与结果`CyclicStoryRewardClaimArgumentStatus`/`CyclicStoryRewardClaimArgument(BatchId,OrderIdx)`；只读协作账本锁内仅对实际InFlight条目返回Ready和文档recvOrderRwd两字段及实际账本快照。Pending/终态/不存在/非法id均Rejected，锁忙或坏账Unavailable且无参数；不改文件、不签名不发送。
+- 2项Game真实临时目录测试覆盖Ready字段/零写、各拒绝原因、租约忙/释放及终态后拒绝；最终完整Rules669+Game261=930，零警告错误。仍仅本地惰性视图，无当前活动真实性/库存/额度验证，无Host/RPC/到账/授权。
