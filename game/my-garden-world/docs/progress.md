@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round147）主任务奖励轮预算纯状态 `MainTaskRewardRoundRules`：单账号默认最多10次启动含业务拒占额；Ready/Pending/InFlight/Unknown + AttemptsStarted0..10 + ActiveTaskId?。Reserve正TaskId仅Ready<10置pending；Mark仅Pending；Settle仅InFlight，Confirmed/Business拒绝清active保留次数，Unknown留active全阻；仅Ready显式Roll才清，坏态拒归一Empty。3新Rules测试；本轮Rules完整558+Game155实跑=713，零警告错误；无逐TaskId持久防重/证据/发送。
+> 2026-12-28（round148）主任务逐TaskId轮账本 `MainTaskRewardAttemptRules`：ImmutableArray条目按TaskId升序唯一，默认最多10条，至多1个未决。Reserve仅Ready无未决且<10、同一TaskId本轮任何相位已记录即拒；唯一Pending可Mark，唯一InFlight可Settle为Confirmed/BusinessRejected/Unknown；终态保留阻止同任务重试，Unknown全阻；仅所有条目终态才显式Roll Reset。Public独立于旧单active轮预算，未持久/证据/发送。3新Rules测试；本轮Rules完整561+Game155实跑=716，零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1182,6 +1182,17 @@
 
 - 新增 `PalaceOrders/MainTaskRewardRoundRules.cs`：`MainTaskRewardRoundPhase Ready/Pending/InFlight/Unknown`、`MainTaskRewardRoundOutcome Confirmed/BusinessRejected/Unknown`、`MainTaskRewardRoundState(AttemptsStarted,ActiveTaskId?,Phase)`、Transition与静态Empty。`DefaultMaxClaimsPerRound=10`来自宫殿主线奖励轮有限预算要求；纯内存预算，不请求领奖。
 - IsValid：次数0..10；合法phase；Ready须active null（次数可0..10），其它phase须次数>0且ActiveTaskId正。坏null、越界次数、非法枚举、Ready带active、非Ready空/非正/次数0无效。拒绝辅助对无效state返Empty，不把坏态当结果；有效state拒保持原值。
+
+## 本轮新增（goal round 148）
+
+- 新增 `PalaceOrders/MainTaskRewardAttemptRules.cs`：`MainTaskAttemptPhase Pending/InFlight/Confirmed/BusinessRejected/Unknown`、`MainTaskAttemptEntry(TaskId,Phase)`、`MainTaskRewardAttemptLedgerState(ImmutableArray<MainTaskAttemptEntry> Entries)`静态Empty、Transition与Reserve/MarkInFlight/Settle/RollToNextRound。使用.NET共享框架System.Collections.Immutable，未新增PackageReference。
+- 目的补足前轮单active纯预算未记逐TaskId历史：本轮账本每条最多一次TaskId，同轮Confirmed/BusinessRejected/Unknown任何已记录ID均拒再次Reserve；最多10条总尝试（与文档默认每轮10一致）；等TaskId间升序保证结构比较/未来codec可预测。仍纯内存，不验证真实轮来源。
+- IsValid：非null/非default ImmutableArray/长度<=10；entry非null；TaskId>0且严格递增（故唯一排序）；phase合法枚举；Pending/InFlight/Unknown至多1条。有效空数组合法；不把可变数组引用或恶意重复/乱序当有效。拒绝辅助无效state返Empty，有效原样。
+- Reserve：有效状态→正TaskId→同ID已有任何相位条目→already-recorded-this-round；否则若有Pending/InFlight/Unknown→pending-or-unknown-blocks；否则长度>=10→round-limit；接受插入排序Pending。MarkInFlight仅唯一Pending→InFlight。Settle仅唯一InFlight且outcome合法：Confirmed/BusinessRejected/Unknown改该条phase保留ID与总数；非法outcome→outcome-invalid原态不变。Unknown保持active未决，阻新Reserve、Mark、Settle、Roll，后续人工恢复未实现。Roll仅所有条目为终态Confirmed/BusinessRejected（或无条目）→Empty；任何未决阻，不清也不允许自动过期。
+- 已确认/业务拒绝都保留同轮已记录ID；因此业务拒绝后即使冷却结束也须到下一轮显式Roll才能再次尝试同任务，较保守。新轮Roll清空所有TaskId历史；失败冷却模块和本账本尚未自动联动。Confirmed不代表奖励到账，仍仅调用方声明。
+- 新增3项Rules测试：同任务30确认后拒再次、Active pending时别的20阻、确认30后添加20业务拒、20拒后仍拒同ID，继续至10条（5,20及1..8）占满拒999、显式Roll清空后30可Reserve；排序5,7,10与Unknown保条目/次数、ID7 again专属拒/ID8 pending阻、Unknown四项操作拒原态、已确认10仍拒；空/非法ID0负/min、非法outcome99/-1原态、重复Pending/非InFlight、九类坏结构（default数组/null entry/重复/乱序/坏phase/双未决/超10）拒归一Empty，空Roll/终态后not-inflight、合法Confirmed单条valid。
+- 修正测试类型名/ImmutableArray重载后先因一次合并build-test后台卡住无testhost，取消job并分开跑稳定。最终重建并分别实际完整跑Rules561（558+3）与Game155，共716，0警告0错误。
+- 限制：New ledger纯内存、无可变映射/持久codec文件锁恢复；不自动清除terminal记录、不按真实时间Roll/跨账号；仅10硬上限，无冷却/重启扫描/回执证据分类或到账及经验收益检查；未与MainTaskRewardEligibilityRules/RoundRules合并编排，无Game实际读取真实主线配置/账本/进度或Host发送。默认关，账本记录不是真实请求/奖励凭证。
 - Reserve：有效状态且正TaskId；仅Ready（Pending/InFlight/Unknown→pending-or-unknown-blocks）且次数<10→round-limit；接受次数+1/active task/phase Pending。Mark仅Pending。Settle仅InFlight合法outcome：Confirmed/BusinessRejected清active为Ready保留次数（拒占额）；Unknown保留active与次数改Unknown。非法outcome/重复Mark/非in-flight拒保留有效原态。
 - Pending/InFlight/Unknown均阻后续Reserve/Roll，Unknown还要阻推进/结算直到人工处理；仅Ready显式RollToNextRound→Empty，达到10次后也须显式Roll。无时间自动清/真实账号轮来源，无逐TaskId已试集合：Confirmed清active后同一任务在本内存状态可再Reserve，若须防重领仍需外部已领eligibility/未来耐久账本。这是主任务纯资格+轮预算，不是完整幂等领取账本。
 - 新增3项Rules测试：10轮交替确认/业务拒绝真实消耗十格、每步保留次数/状态，10次后拒绝、显式Roll Empty后可再Reserve；pending阻Reserve/Roll、只Pending可Mark、只InFlight可Settle、Unknown留task501/次数1阻Reserve/Mark/Settle/Roll；非法TaskId0负/长期值、非法outcome99/-1保原态、重复Mark/非InFlightSettle、十类坏结构、满10 Ready可Roll、10 Unknown有效非法拒归一Empty。

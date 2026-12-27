@@ -119,3 +119,7 @@
 ### round147 增补
 
 - 纯 `MainTaskRewardRoundRules`主任务奖励轮预算：默认最多10次已启动含业务拒占额，Ready/Pending/InFlight/Unknown；Reserve置Pending、Mark仅Pending、Settle仅InFlight，Confirmed/拒清active留次数，Unknown保留阻所有推进；仅Ready显式Roll清空，坏态归一Empty。仅计数当前active，不跟踪逐TaskId已确认/已试历史。3新Rules测试；本轮重建完整实跑Rules558+Game155=713，0警告错误。无日预算/持久防重/真实账本证据/自动领奖或发送，非授权。
+
+### round148 增补
+
+- 纯 `MainTaskRewardAttemptRules`逐TaskId轮账本（ImmutableArray有序条目）：最多10条/至多1未决；同ID任何相位已记录不能同轮再Reserve，终态保留防重，仅唯一Pending可Mark/唯一InFlight可Settle，Unknown全阻，所有终态或空才显式Roll到Empty。3新Rules测试；本轮重建完整实跑Rules561+Game155=716，0警告错误。仅纯内存保守防重，无持久/真实时间轮/回执到账证据/自动冷却联动/Host发送，非授权。
