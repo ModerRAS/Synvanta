@@ -444,3 +444,8 @@
 
 - 严格惰性参数JSON Codec增JsonDocumentOptions.MaxDepth=4（原默认64），与4096字符上限/唯一两标量整数字段共同约束输入；合法既有JSON行为保持，超深嵌套如四层数组值→invalid/null参数/error。新增深嵌套拒及浅额外对象字段仍unexpected-field测试，Game仍277。
 - 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仅本地解析防御上界，不代表真实服务端协议、授权或到账，无Host/RPC/发送。
+
+## 当前实现进度（round241）
+
+- 无生产变更；扩展MaxDepth=4边界回归：两层/三层嵌套数组字段在解析深度内，由类型检查拒为batch-invalid；四层嵌套数组由解析深度拒绝invalid。首跑误期三层invalid已按实际行为修正测试，既有合法/拒绝路径保持。
+- 本轮Release重建Game零警告；完整Rules669+Game277=946通过。仅本地惰性codec深度语义测试，不证明协议/授权，无Host/RPC/发送/到账。

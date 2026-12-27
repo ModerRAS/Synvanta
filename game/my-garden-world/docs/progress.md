@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round240）故事惰性参数JSON文档嵌套深度上限：严格Codec的JsonDocumentOptions增MaxDepth=4（原默认64），仍限4096字符/唯一两标量整数字段；超深嵌套如batchId四层数组在解析期JsonException→false/null/invalid；浅额外字段仍unexpected-field。新测试范围/既有一致性保持，完整Rules669+Game277=946零警告。仍本地惰性解析上界，不授权/发送/到账。
+> 2026-12-28（round241）故事参数JSON MaxDepth=4包含边界回归：生产不改，在既有拒绝表增batchId为两层及三层数组值→解析本身接受（深度内）再由类型white-list拒为batch-invalid；此前四层数组→解析期invalid保持。首跑误期三层也invalid，按真实System.Text.Json MaxDepth语义修正断言后全套通过。完整Rules669+Game277=946零警告。仍本地惰性codec上界，无发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2109,3 +2109,10 @@
 - 非生产规则改，TryParse仍只接受唯一对象batchId/orderIdx整数字段范围/严格ASCII空白/无多余字符；TryNormalize复用同样限制。测试未新增Fact（Game仍277），在既有拒绝表增2例：{"batchId":[[[[1]]]],"orderIdx":0}四层嵌套批值→解析期invalid；带未知extra字段值为浅对象数组仍由字段白名单→unexpected-field（根与extra嵌套总深3内允许解析但未知键拒）。既有全部合法/坏输入/协调器复核保持。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
 - 限制：MaxDepth=4只是本地惰性参数解析器防御上界，不是服务器协议或JSON库通用默认；不证明真实服务端接受/授权，无Host/RPC/签名发送/到账。
+
+## 本轮新增（goal round 241）
+
+- 生产代码未改；扩展严格JSON拒绝表（Game仍277）锁定MaxDepth=4包含边界：batchId为两层数组[[1]]及三层数组[[[1]]]时对象在深度上界内成功解析，随后因字段非JsonValueKind.Number由字段类型检查拒为`cyclic-story-argument-json-batch-invalid`；此前四层数组[[[[1]]]]仍由JsonDocument.Parse超深→`cyclic-story-argument-json-invalid`。
+- 首跑误把三层数组也预期invalid，实际为batch-invalid，证明边界是允许解析到该层后类型拒绝；按真实System.Text.Json行为只修正测试期望，无生产代码更改。既有无嵌套拒绝/合法往返保持。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game277=946通过，无失败跳过。
+- 限制：该边界仅是本地惰性codec的MaxDepth行为，不是真实协议或安全认证；无需/不授权/不发送，无Host/RPC或到账。
