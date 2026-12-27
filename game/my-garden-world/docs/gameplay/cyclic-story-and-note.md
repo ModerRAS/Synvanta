@@ -419,3 +419,8 @@
 
 - 重构去重：两套只读ReviewDocumentedArgumentJson共用私有MatchDocumentedArgumentJson核心（id/存在/InFlight/严格解析/精确Key），5参数版仅在核心Ready后追加InFlightContinuationGate。拒绝优先级、原因、参数null/实际账本、零写及4096上限传播保持；20项故事守卫测试全部通过。
 - 本轮Release重建Game零警告；完整Rules669+Game276=945通过。仅本地只读校验重构，不新增发送/授权/到账或真实Host/RPC。
+
+## 当前实现进度（round236）
+
+- 无生产变更；扩展惰性参数JSON解析拒绝回归：重复orderIdx→order-invalid、boolean batchId→batch-invalid、null orderIdx→order-invalid，均false/null参数/稳定原因；既有成功与其他拒绝保持。Game仍276。
+- 本轮Release重建Game零警告；完整Rules669+Game276=945通过。仅本地结构校验覆盖，不证明协议/授权，无Host/RPC/发送/到账。

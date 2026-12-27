@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round235）故事参数JSON两套只读复核抽取共享核心：协调器私有MatchDocumentedArgumentJson(current,attemptId,json)统一id/存在/实际InFlight/严格解析/精确Key匹配与Ready matched；2参数直接返回其结论，5参数仅在核心Ready后复用InFlightContinuationGate并保持原拒绝优先级、原因、实际账本/null参数、零写。删除约40行重复校验，行为不变；完整Rules669+Game276=945零警告。前轮文档总索引dfe505e保留。仍本地只读codec/复核，无Host/RPC/签名发送授权到账。
+> 2026-12-28（round236）故事参数JSON重复/错类型字段边界补测：生产不改，在既有roundtrip/拒绝Fact增3坏输入：orderIdx重复→order-invalid、batchId为boolean→batch-invalid、orderIdx为null→order-invalid，均false/null参数稳定原因，既有成功/错误保持（Game仍276）。完整Rules669+Game276=945零警告。仍本地惰性结构codec，无Host/RPC/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2073,3 +2073,10 @@
 - 2参数版本仍在协作账本锁/坏账Unavailable/null后直接返回共享核心结果；5参数新鲜版本先取同核心，仅Status==Ready才找实际entry并调用既有InFlightContinuationGate，不合格返回原gate.Reason/null Argument/实际current，合格保留同matched结果。保留Round226验证优先级（id/缺失/阶段/parse/mismatch前于模型资格）及Round227-228 4096上限传播，不写账本/不签名/不发送/不授权。规则未改。
 - 既有20项CyclicStoryGuardedInFlightTests（含两套复核重排/错误顺序/超长/终态/租约忙）全部通过，说明重构行为等价。本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game276（计数不变）=945通过，无失败跳过。
 - 限制仍：只读本地结构/Key/调用方模型资格组合校验，不证明真实服务端协议或库存/授权，无Host/RPC/签名发送/对账到账。
+
+## 本轮新增（goal round 236）
+
+- 生产代码未改；扩展CyclicStoryGuardedInFlightTests的TryParse拒绝表（Game计数仍276），增加3种坏形状：重复orderIdx→`cyclic-story-argument-json-order-invalid`；batchId为JSON boolean→`cyclic-story-argument-json-batch-invalid`；orderIdx为JSON null→`cyclic-story-argument-json-order-invalid`。既有方法继续返回false/null参数/精确稳定原因，沿用已有严格Codec逻辑，无新规则。
+- 既有合法属性重排roundtrip、缺字段/额外字段/重复batch等坏输入断言保持并通过。纯内存codec测试不读写游戏/账本/网络。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game276=945通过，无失败跳过。
+- 限制：仅本地惰性JSON形状严格性覆盖，不声明真实服务端协议字段/类型/授权或到账；无Host/RPC/签名发送。

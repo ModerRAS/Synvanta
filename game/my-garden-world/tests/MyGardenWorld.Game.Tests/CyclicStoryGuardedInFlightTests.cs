@@ -175,6 +175,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             (null, "cyclic-story-argument-json-empty"), ("  ", "cyclic-story-argument-json-empty"), ("{broken", "cyclic-story-argument-json-invalid"), ("[]", "cyclic-story-argument-json-object-required"),
             ("{\"batchId\":99}", "cyclic-story-argument-json-field-missing"), ("{\"batchId\":99,\"orderIdx\":0,\"extra\":1}", "cyclic-story-argument-json-unexpected-field"),
             ("{\"batchId\":99,\"batchId\":99,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":99,\"orderIdx\":\"0\"}", "cyclic-story-argument-json-order-invalid"),
+            ("{\"batchId\":99,\"orderIdx\":0,\"orderIdx\":1}", "cyclic-story-argument-json-order-invalid"), ("{\"batchId\":true,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":99,\"orderIdx\":null}", "cyclic-story-argument-json-order-invalid"),
             ("{\"batchId\":0,\"orderIdx\":0}", "cyclic-story-argument-json-batch-invalid"), ("{\"batchId\":99,\"orderIdx\":-1}", "cyclic-story-argument-json-order-invalid"),
         };
         foreach (var c in invalid) { Assert.False(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(c.Json, out var rejected, out var reason)); Assert.Null(rejected); Assert.Equal(c.Reason, reason); }
