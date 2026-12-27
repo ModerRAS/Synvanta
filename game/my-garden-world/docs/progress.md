@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round76）花升级文件日账协调器补齐独占 OS 文件租约：文件存储可选取得同路径 `.lock` 的 `FileShare.None` 租约，协调器的 Reserve/MarkInFlight/Settle 全程持有，读完到替换写之间不允许第二个协作者进入；争用/锁文件无权限分别返回 lock-busy/lock-unavailable 且 State=null、不写账本。真实临时目录 2 项新测试验证租约阻断与释放、24 个新协调器同时预留仅 1 次接受且最终文件一致；Game 完整 71 项通过。仍无 fsync、引擎数据库接线、自动恢复或派发，不等于已自动防重发。
+> 2026-12-27（round77）花升级守卫开始接入 Synvanta 引擎状态面：新增 `FlowerUpgradeGuardGameContracts`（StateSchema `mygarden.flower-upgrade.guard` v1/normalizer v1）、`FlowerUpgradeGuardGameSchema`/`FlowerUpgradeGuardStateMapper` 与 `FlowerUpgradeGuardObservationNormalizer`（实现引擎 IGameStateSchema/IObservationNormalizer）。只将完整 JSON 对象 sync 规范化为紧凑可逆文本投影，拒绝重复属性、非对象、错误来源/协议/内容类型及坏 JSON；只读 schema 拒绝 delta。它是未来宿主观察投影组件，尚未注册 Host、没有策略提案/前置评估/验证器/发送，不证明任何花升级字段或资格。Game 完整74项通过，Rules未改沿用445项；新增3测试。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -591,6 +591,14 @@
 - `FlowerUpgradeGuardLedgerCoordinator` 的 Reserve/MarkInFlight/Settle 在实例门内先取得租约，全程覆盖读取、日切/纯转移和文件替换写，结束释放。拿不到租约返回 `Accepted=false, State=null`，不读/不写目标账本。`Read` 不取得写租约，仍可看到原子替换前或后的完整文件；直接调用 store.Write 不自动持租约，只有通过协调器变更是受锁保护的。
 - 真实临时目录新增 2 项 Game 测试：同 store 第二租约及另一 store 的协调器均 lock-busy、不产生账本，释放后 `.lock` 消失且新协调器预留成功；24 个各自新 store/协调器经共同起跑事件并发预留，恰 1 个 Accepted，其余仅为 lock-busy 或 pending-blocks（前者无 State，后者保留尝试1/未持久新账），磁盘最终严格 Valid、attempts=1/gold=80/Pending。测试为本机同进程多句柄争用，未单独跑多进程。
 - Game 完整 71 项通过（69+2）；本轮未改 Rules（沿用上轮 445 项完整通过记录），合计 516 项已有通过证据。仍仅显式本机文件协调：有可选 OS 文件租约，但未经过多进程/网络文件系统验证，无 fsync、引擎 SQLite 写入/恢复接线、先持久后真实发送、自动清残留临时/锁恢复、未知写结果回查或人工恢复流程，无真实派发/实机；不能宣称完整防重发。
+
+## 本轮新增（goal round 77）
+
+- 新增 `Game/FlowerUpgrade/FlowerUpgradeGuardGameContracts.cs`：仅声明引擎观察状态面 `Source=my-garden-world`、StateSchema `mygarden.flower-upgrade.guard` v1、Normalizer v1、SyncPath 与协议/内容类型；没有声明可执行 ActionType 或生产策略。
+- 新增 `FlowerUpgradeGuardGameState.cs`：`FlowerUpgradeGuardSyncProjection` 仅含一份规范紧凑 JSON 字符串；mapper 将 JSON 根对象编码为单字段 GameState，并严格反向解码；`FlowerUpgradeGuardGameSchema` 实现 IGameStateSchema，只接受单 sync 字段/正确 schema/可重解析且与原字符串完全相等的规范 JSON，拒绝额外字段、非对象、非规范空格、重复/嵌套重复属性、错误值类型；TryValidateValue/TryApplyDelta 全部只读拒绝。此处不判断 sync 中游戏字段是否有效、不补值、不判断花/成本/余额资格。
+- 新增 `FlowerUpgradeGuardObservationNormalizer.cs`：实现 IObservationNormalizer，只接受匹配来源/协议与 application/json；解析根必须是 JSON 对象且任何嵌套对象不得重复属性，随后规范化为紧凑文本并产出整快照观察。错误抛出 NormalizationException，缺省协议版本接受；无账号、凭据、时钟、网络、文件或发送行为。
+- 新增3项Game测试：结构值及非ASCII规范化后可逆/整快照schema有效（非ASCII当前由System.Text.Json转成定长转义），数组/标量根拒绝；手动构造的非规范空格、缺值、额外字段、Integer sync、数组文本、重复键均被schema拒绝且delta/单值更新拒绝；normalizer接受空白JSON并规范化，拒绝错source/version/content-type、根/嵌套/数组内重复键、坏JSON、数组与null根。本轮Game完整74项通过（71+3），Rules未改沿用上轮445项完整通过记录，共518项已有通过证据。
+- 限制：仅引擎 IGameStateSchema/IObservationNormalizer 两个接口的独立适配类与合成单元测试，尚未在 Host DI 注册，无 IStrategy/IPreconditionEvaluator/IActionVerifier、无动作类型/发送器/账本接线/真实验证；规范化仅是完整快照传输投影，不等于权威或可执行资格。
 
 ## 已知边界
 
