@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round170）交花受保护预留：SpecialOrderHandinAttemptCoordinator新增AdmitAndReserve，同一合作账本租约内读→Admission+该账本→成功才Rules.Reserve Pending→持久化与结构读回；拒/无效id不留状态，坏/占用Unavailable，IO失败不Applied。仅存本地待处理意图，不占真实库存、不标记已发、不发送，Pending全局阻断。3新Game真实临时目录测试；本轮完整实跑Rules603+Game178=781零警告错误。
+> 2026-12-28（round171）顾客订单自动拒单失败冷却（账号+NPC，10分钟纯快照）严格v1 JSON编解码：仅version+entries，每项npcId/blockedUntilUnixMs数值；输出按NpcId升序确定，空/长边界往返；重复/未知/缺失/错类型/溢出/版本/非正NPC或until/重复NPC全拒，不返回部分。3新Rules测试；本轮重建完整实跑Rules606+Game178=784零警告错误。仅编码，无持久化/实际拒单或发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1454,3 +1454,13 @@
 - 可用性/IO：已持久Empty账本被外部租约占用时AdmitAndReserve→Unavailable lock-busy/null，释放后仍Empty；覆盖为坏JSON schema→Unavailable schema-invalid/null、文件原文不变；合法Empty文件设只读后green预留真实写失败→PersistenceFailed persist-failed/null且Inspect仍Empty无Pending无tmp/lock，恢复可写后同id11预留成功为Pending。
 - 本轮重建并实际完整跑Rules603（无规则改动、重跑）与Game178（175+3），总计781，0警告0错误。PersistenceUnverified分支沿用既有实现，仍未确定性故障注入实测。
 - 限制：仅本地单文件合作预留状态，无强锁/真正的全局原子、无耐久服务端幂等键/回执证据/真实库存与缺货源、无到期回收/自动推进/自动重试/Unknown对账或掉电恢复实测；未接GameHost/真实传输/CLI/调度。不实现视频奖励/广告/分享/SDK，受保护通过/Applied/Pending均不是实机授权、请求成功或到账。
+
+## 本轮新增（goal round 171）
+
+- 开始顾客订单拒单冷却持久化切片，新 `Rules/CustomerOrders/CustomerOrderRejectCooldownCodec.cs`：为既有`CustomerOrderRejectCooldownSnapshot(IReadOnlyList<CustomerOrderRejectCooldownEntry(NpcId,BlockedUntilUnixMs)>)`提供严格v1规范JSON编解码；仍是账号范围纯快照，不观察失败/不执行自动拒单。
+- Serialize先CustomerOrderRejectCooldownRules.IsValid：null/nonvalid快照抛ArgumentException；输出精确`{"version":1,"entries":[{"npcId":...,"blockedUntilUnixMs":...},...]}`无空白，按NpcId升序，空快照固定`entries:[]`。保留任意正NPC及正until（包括long.MaxValue、过期值不自动删），不会发明只允许10min固定until的额外约束。
+- TryDeserialize：null/空白→`customer-order-cooldown-json-empty`；JsonException/尾随→`customer-order-cooldown-json-invalid`；根/字段精确version+entries、entries数组、每项精确npcId+blockedUntilUnixMs且必须Number并可TryGetInt64/32→否则`customer-order-cooldown-schema-invalid`不部分返回；version非1→`customer-order-cooldown-version-unsupported`（非int/越int为schema）。先检查ValueKind再读数值避免错类型异常。
+- 解析后按NpcId升序规范化成候选快照并验证既有Rules有效（npcId/until均为正且NpcId唯一）；重复NPC（无论同值或不同until）/零负id或until/坏条目→`customer-order-cooldown-state-invalid`、snapshot null。输入顺序可不同但输出规范升序，重复仍拒；仅有结构值，不证明失败发生/拒单已发送/冷却应启用。
+- 新增3项Rules Facts：空精确JSON及合法性；无序4条含long.Max NPC/until往返排序/精确值、Rules.IsBlocked到截止不阻；null/空白/坏语法/根/重未知缺字段/字符串小数null/非数组；版本0/2/-1越int、npc0/-2、until0/-1、重复NPC、超long边界、Serialize null/坏数组/非正/重复条全拒。
+- 本轮重建后分别实际完整跑Rules606（603+3）与Game178（重跑），总计784，0警告0错误。
+- 限制：仅严格编解码；尚无CustomerOrders FileStore/租约/写回读/协调器、账号实际持久路径/时间来源/失败分类、重复记录/到期清理策略，不自动拒单、不调用订单API/不发送；未接Host或真实同步，保留默认关闭与人工授权边界。
