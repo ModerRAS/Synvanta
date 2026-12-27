@@ -414,3 +414,8 @@
 
 - 恢复惰性`CyclicStoryRewardClaimArgument.Deconstruct(out batchId,out orderIdx)`兼容API（Round223显式构造改造时遗漏）；映射自身带校验属性，有效with后解构新值且原值不变。构造/init校验、相等及JSON等不变。
 - 1项新Game内存Fact验证tuple/显式解构与with更新；最终完整Rules669+Game276=945零警告错误。仅本地惰性值语义，不授权/发送/到账，无Host/RPC。
+
+## 当前实现进度（round235）
+
+- 重构去重：两套只读ReviewDocumentedArgumentJson共用私有MatchDocumentedArgumentJson核心（id/存在/InFlight/严格解析/精确Key），5参数版仅在核心Ready后追加InFlightContinuationGate。拒绝优先级、原因、参数null/实际账本、零写及4096上限传播保持；20项故事守卫测试全部通过。
+- 本轮Release重建Game零警告；完整Rules669+Game276=945通过。仅本地只读校验重构，不新增发送/授权/到账或真实Host/RPC。

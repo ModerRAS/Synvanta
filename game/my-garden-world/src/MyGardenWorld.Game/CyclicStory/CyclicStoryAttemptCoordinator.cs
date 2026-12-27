@@ -170,16 +170,7 @@ public sealed class CyclicStoryAttemptCoordinator
             leaseError ?? "cyclic-story-attempt-file-lock-unavailable", null, null);
         var read = ReadState();
         if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
-        var current = read.Ledger;
-        if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
-        var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
-        if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
-        if (entry.Phase != CyclicStoryAttemptPhase.InFlight) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-inflight", null, current);
-        if (!CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(json, out var argument, out var parseError))
-            return new(CyclicStoryRewardClaimArgumentStatus.Rejected, parseError ?? "cyclic-story-argument-json-invalid", null, current);
-        if (argument!.BatchId != entry.Key.BatchId || argument.OrderIdx != entry.Key.OrderIdx)
-            return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-reward-claim-argument-mismatch", null, current);
-        return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-matched", argument, current);
+        return MatchDocumentedArgumentJson(read.Ledger, attemptId, json);
     }
 
     /// <summary>
@@ -196,6 +187,16 @@ public sealed class CyclicStoryAttemptCoordinator
         var read = ReadState();
         if (read.Ledger is null) return new(CyclicStoryRewardClaimArgumentStatus.Unavailable, read.Error!, null, null);
         var current = read.Ledger;
+        var matched = MatchDocumentedArgumentJson(current, attemptId, json);
+        if (matched.Status != CyclicStoryRewardClaimArgumentStatus.Ready) return matched;
+        var entry = current.Entries.Single(e => e.AttemptId == attemptId);
+        var gate = InFlightContinuationGate(current, entry, policy, model, periodKey);
+        return gate.Eligible ? matched : new(CyclicStoryRewardClaimArgumentStatus.Rejected, gate.Reason, null, current);
+    }
+
+    private static CyclicStoryRewardClaimArgumentResult MatchDocumentedArgumentJson(
+        CyclicStoryAttemptLedger current, long attemptId, string? json)
+    {
         if (attemptId <= 0) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-id-invalid", null, current);
         var entry = current.Entries.FirstOrDefault(e => e.AttemptId == attemptId);
         if (entry is null) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-attempt-not-found", null, current);
@@ -204,8 +205,6 @@ public sealed class CyclicStoryAttemptCoordinator
             return new(CyclicStoryRewardClaimArgumentStatus.Rejected, parseError ?? "cyclic-story-argument-json-invalid", null, current);
         if (argument!.BatchId != entry.Key.BatchId || argument.OrderIdx != entry.Key.OrderIdx)
             return new(CyclicStoryRewardClaimArgumentStatus.Rejected, "cyclic-story-reward-claim-argument-mismatch", null, current);
-        var gate = InFlightContinuationGate(current, entry, policy, model, periodKey);
-        if (!gate.Eligible) return new(CyclicStoryRewardClaimArgumentStatus.Rejected, gate.Reason, null, current);
         return new(CyclicStoryRewardClaimArgumentStatus.Ready, "cyclic-story-reward-claim-argument-matched", argument, current);
     }
 

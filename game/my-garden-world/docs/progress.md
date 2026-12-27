@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round233）故事惰性参数record恢复解构API：Round223由位置record改显式构造时遗漏的Deconstruct现补回，批/订单值都取带校验的公开属性，新/有效with结果解构映射正确，原构造与init校验/相等/JSON不变。1新Game Fact验证tuple、显式out及with后解构；完整Rules669+Game276=945零警告。仍纯本地惰性数据不授权发送或到账。
+> 2026-12-28（round235）故事参数JSON两套只读复核抽取共享核心：协调器私有MatchDocumentedArgumentJson(current,attemptId,json)统一id/存在/实际InFlight/严格解析/精确Key匹配与Ready matched；2参数直接返回其结论，5参数仅在核心Ready后复用InFlightContinuationGate并保持原拒绝优先级、原因、实际账本/null参数、零写。删除约40行重复校验，行为不变；完整Rules669+Game276=945零警告。前轮文档总索引dfe505e保留。仍本地只读codec/复核，无Host/RPC/签名发送授权到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2066,3 +2066,10 @@
 - `CyclicStoryGuardedInFlightTests`新增1 Fact（Game275→276）：new(99,7)的tuple解构及显式out为99/7且等于公开属性；有效with OrderIdx=8得到(99,8)解构正确而原argument.OrderIdx仍7。仅本地内存值语义无IO/网络/发送。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game276=945通过，无失败跳过。
 - 限制：解构仅暴露已校验本地惰性参数，不证明服务器协议/库存/授权，无Host/RPC/签名发送/回执到账。
+
+## 本轮新增（goal round 235）
+
+- `CyclicStoryAttemptCoordinator.cs`删除两套ReviewDocumentedArgumentJson重载内重复的id/存在/实际InFlight/严格Codec/精确Key校验，抽取私有纯静态`MatchDocumentedArgumentJson(current,attemptId,json)`：同一顺序校验后成功返回Ready/cyclic-story-reward-claim-argument-matched/解析Argument/实际current；失败返回原Rejected原因/null Argument/current。
+- 2参数版本仍在协作账本锁/坏账Unavailable/null后直接返回共享核心结果；5参数新鲜版本先取同核心，仅Status==Ready才找实际entry并调用既有InFlightContinuationGate，不合格返回原gate.Reason/null Argument/实际current，合格保留同matched结果。保留Round226验证优先级（id/缺失/阶段/parse/mismatch前于模型资格）及Round227-228 4096上限传播，不写账本/不签名/不发送/不授权。规则未改。
+- 既有20项CyclicStoryGuardedInFlightTests（含两套复核重排/错误顺序/超长/终态/租约忙）全部通过，说明重构行为等价。本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game276（计数不变）=945通过，无失败跳过。
+- 限制仍：只读本地结构/Key/调用方模型资格组合校验，不证明真实服务端协议或库存/授权，无Host/RPC/签名发送/对账到账。
