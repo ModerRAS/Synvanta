@@ -40,6 +40,34 @@ public sealed class CyclicNoteAttemptCoordinator
         return read.Ledger is null ? Unavailable(read.Error!) : new(CyclicNoteAttemptCoordinatorStatus.Observed, "cyclic-note-attempt-state-observed", read.Ledger);
     }
 
+    /// <summary>
+    /// Under one cooperative lease, reads the actual ledger and evaluates default-off reward-candidate selection and
+    /// pure admission against that snapshot. Only an eligible plan reserves its first candidate as a local Pending
+    /// intent. A persisted rejection keeps the observed ledger; a write/readback failure never implies an intent was
+    /// recorded. This never calls enter/recvTaskRwd, advances a natural or paid refresh, claims a reward or sends.
+    /// </summary>
+    public CyclicNoteAttemptCoordinatorResult AdmitAndReserveFirst(
+        long attemptId,
+        CyclicNoteRewardPolicy? policy,
+        CyclicNoteRewardReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-note-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var admission = CyclicNoteRewardAdmissionRules.Evaluate(policy, model, current, periodKey);
+        if (!admission.Eligible)
+            return new(CyclicNoteAttemptCoordinatorStatus.Rejected, admission.Reason, current);
+        var chosen = admission.Candidates[0];
+        var key = new CyclicNoteAttemptKey(model!.BatchId!.Value, periodKey!, chosen.TaskId);
+        var change = CyclicNoteAttemptRules.Reserve(current, attemptId, key);
+        if (!change.Accepted)
+            return new(CyclicNoteAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
         Execute(state => CyclicNoteAttemptRules.Reserve(state, attemptId, key));
 
@@ -61,6 +89,11 @@ public sealed class CyclicNoteAttemptCoordinator
         var current = read.Ledger;
         var change = transition(current);
         if (!change.Accepted) return new(CyclicNoteAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        return Persist(current, change);
+    }
+
+    private CyclicNoteAttemptCoordinatorResult Persist(CyclicNoteAttemptLedger current, CyclicNoteAttemptTransition change)
+    {
         var next = change.State;
         if (next.Equals(current)) return new(CyclicNoteAttemptCoordinatorStatus.Applied, change.Reason, current);
         try { _store.Write(next); }

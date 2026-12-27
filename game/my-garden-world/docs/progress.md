@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round190）轮回便签奖励只读准入预检：默认关闭或候选选择失败不访问存储；有候选才通过协调器合作租约读取真实账本并执行纯准入。缺失视为空账本；损坏、业务非法或锁占用返回不可用；真实终态碰撞或未决拒绝并保留观测快照。永不预留、写入或发送。3新Game真实临时目录测试；本轮完整实跑Rules639+Game208=847零警告；仅本地只读检查，不是领取授权。
+> 2026-12-28（round191）轮回便签受保护预留：协调器`AdmitAndReserveFirst`在同一合作租约内读实际账本→默认关候选与纯准入→只把首候选以本地Pending写盘并回读。拒绝保留当前观测账本且不写，读写失败不得伪报Pending；先读实际状态再判策略，禁用遇坏账本仍不可用。新增3项Game真实临时目录测试；本轮完整实跑Rules639+Game211=850零警告。仅本地意图，非奖励或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1670,3 +1670,14 @@
 - 测试三：坏schema读回AttemptStateUnavailable schema-invalid及null/零候选原文不变；外部真实持有有效合作租约时Inspect busy→AttemptStateUnavailable `cyclic-note-attempt-file-lock-busy` null/零候选；释放后写入真实Confirmed task88，把文件设ReadOnly，合法One候选11绿→Candidate单11且Observed=confirmed、原文不变；Green候选11/22/33不因非候选88终态拒而Candidate三条；仅拟领88的合法三槽模型候选→Rejected target-already-recorded并Observed confirmed、零候选原文不变；恢复属性后store.Read.Read等值且无tmp/lock。这验证预检在ReadOnly真实文件上仍可只读通过；预检不尝试写入，故不据此声称可写或发生写入失败。
 - 本轮实际Release重建Game并完整跑Game208（205+3全部通过），未改Rules重跑Rules639，总计847，零警告零错误。测试夹具使用合法三槽、无可领任务槽与候选碰撞组合，经实际运行通过。
 - 限制：只读本地预检不预留/不写，Candidate仅表示可进一步检查，不是领取授权或到账；不改已有账本权限、不阻止外部并发写；Inspect合作租约不是强制锁，TOCTOU下需后续写协调器再验，但Candidate本身不调用写。仍无真实recvMap/奖励回执/权威周期/最高奖励选择/自然完成/付费刷新/资源验证/RPC/Host/实机；无跨文件事务/掉电恢复。
+
+## 本轮新增（goal round 191）
+
+- 扩展`Game/CyclicStory/CyclicNoteAttemptCoordinator.cs`：新增`AdmitAndReserveFirst(long attemptId, CyclicNoteRewardPolicy? policy, CyclicNoteRewardReadModel? model, string? periodKey)`返回既有协调结果。原Reserve/MarkInFlight/SettleInFlight/ResolveUnknown与Inspect行为保持，抽取私有Persist共享原写盘/异常/回读核实流程，新方法也在同一合作租约内完成读→准入→Reserve→Persist，不提前释放或另取锁。未改Rules。
+- 新方法先TryAcquireExclusiveLease与ReadState实际账本；因此它是受保护写路径：租约占用或实际账本坏/结构非法先Unavailable，缺失则Observed Empty。默认关或模型/槽/事实/周期等候选选择失败在其后Rejected原原因+当前已读账本，不写任何状态。通过后调用CyclicNoteRewardAdmissionRules实际账本快照；拒绝（含未决全局阻断、真实终态目标碰撞、空白周期）返回Rejected原因+该快照，不修改任何条目。
+- 只有纯准入Eligible才取Candidates[0]，用model.BatchId.Value、原样periodKey、首候选TaskId构造Key调CyclicNoteAttemptRules.Reserve，仅预占这一个候选为本地Pending；不继续预订其余候选。Reserve拒绝（如attemptId非正、id已记录等）返回Rejected规则原因+实际current、不写；接受则Persist：无用next.Equals current提前成功分支保留，Write异常IO/权限PersistenceFailed persist-failed/null，回读Valid且Equals next才Applied reserved-in-memory/next，否则PersistenceUnverified/null。未有自动MarkInFlight/Settle/Resolve，无自动重试、续选、自然完成、enter/recvTaskRwd、付费刷新、奖励观察或发送。
+- 新`CyclicNoteGuardedReservationTests`共3项真实临时目录Game测试（208→211）。测试一：真实Green三候选[11,22,33]写首个Pending id7、Key(99," note day ",11)，实际只一条且回读预检Observed该Pending却因未决Rejected零候选，原文不变；新store/协调器Inspect同值；并行计划id8 Green→unresolved-blocks原值保持；真实MarkInFlight id7、Settle Confirmed后过期Green仍把11声明为可领→整计划target-already-recorded且终态原样；调用方纠正模型Only33（槽1 AlreadyClaimed=Yes不计候选，槽2未完成，槽3可领）→id8 Applied，实际列表[7 Confirmed key11,8 Pending key33]，证明首候选才预留；id9同Only33受未决id8阻unresolved-blocks；目录只有attempts.json无lock/tmp。
+- 测试二：新建协调器先读实际缺失为空后，默认关Rejected disabled/Ledger Empty；null policy/model、非活动phase、不可读recvMap、无可领任务、空白Tab周期period-invalid、attemptId0 id-invalid皆Rejected相应原因且无数据文件、无lock/tmp。随后磁盘写坏schema，默认关先读Invalid返回Unavailable schema-invalid/null，On也同；坏原文与字节不动，不自动修坏账本。这是写协调器先保本地状态安全再判政策的顺序，区别于round190只读预检可在访问存储前因默认关直接返回Rejected。
+- 测试三：真实外部持有TryAcquireExclusiveLease时调用→Unavailable lock-busy/null且无任何文件；释放后用原协调器正常Reserve/MarkInFlight/Settle Confirmed预置id3(task88)，文件设ReadOnly；合法Only33候选33、终态88非当前候选，准入绿但写失败→PersistenceFailed persist-failed/null；原文件字节不变且store.Read仍仅Confirmed id3，只有attempts.json无tmp/lock，未错误记录id4 Pending。恢复属性重试同id4成功Applied为两条[3 Confirmed task88,4 Pending task33]；id5再调仍unresolved-blocks且原文不变；随后既有API MarkInFlight4→Settle Unknown→ResolveUnknown BusinessRejected最终两终态无Pending。PersistenceUnverified仍为共享流程分支、未确定性故障注入。
+- 本轮实际Release重建Game完整跑Rules639（--no-build未改规则重跑）与Game211（208+3全部通过），总计850，零警告零错误。
+- 限制：仍是以单文件可选合作租约保护的本机显式意图，不强制锁、无多文件事务/掉电恢复实测。`Applied`只表明这一条Pending按结构回读落盘，不代表真实服务器接受、任务完成、奖励到账或可领授权。成功仅预留第一候选，不自动推进后续阶段；调用方声明事实未被本层鉴真，仍无真实recvMap、权威周期、奖励回执、最高奖励选择、自然推进、付费刷新、真实资源校验、Host/RPC或实机。

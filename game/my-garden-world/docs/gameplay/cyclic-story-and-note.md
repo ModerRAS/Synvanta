@@ -200,3 +200,8 @@
 
 - 新增`CyclicNoteRewardAdmissionFilePreflight`只读预检：默认关或候选选择失败不访问存储，保留原拒绝原因和null账本；有候选才由协调器合作租约Inspect真实本地账本，再用回读快照执行纯准入。返回Candidate/Rejected/AttemptStateUnavailable，携带实际ObservedLedger与零或原序候选。
 - 真实临时目录验证缺失不创建、坏/占用不可用、真实Confirmed碰撞整批拒绝、其他批次周期与非候选终态放行、实际Pending/Unknown阻断、显式解决后重新可候选；只读文件允许成功读取但预检从不预留/写文件/发送。3新Game测试；本轮完整实跑Rules639+Game208=847，零警告错误。仍只是本地只读进一步检查，不保证可领取/到账，无真实recvMap/周期/奖励回执/自然完成/最高奖励/付费刷新/RPC/Host。
+
+## 当前实现进度（round191）
+
+- `CyclicNoteAttemptCoordinator`新增`AdmitAndReserveFirst`：同一合作租约内读实际账本→默认关候选与纯准入→仅在通过时把首候选以本地Pending写入并经结构回读核实。准入或规则拒绝保留当前账本且不写；占用/坏账本不可用，策略检查晚于真实状态读取；IO失败不伪报Pending。未改原四操作语义。
+- 3新Game真实临时目录测试验证仅首候选预留并跨新实例读回、原候选计划在终态后拒绝须调用方更新模型、实际状态读取先于策略检查、真实外租约busy、ReadOnly实际写失败保持已存Confirmed且恢复重试成功。本轮完整实跑Rules639+Game211=850，零警告错误。仍仅本地Pending不自动推进或发送，非奖励到账或领取授权；无真实recvMap/自然/最高奖励/付费刷新/RPC/Host。
