@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round141）周/成长逐动作冷却显式文件存储 `WeeklyRewardActionCooldownFileStore`：显式路径Read Missing/Valid/Invalid（具体cooldown codec或读取错误不覆坏），Write严格验证+同目录CreateNew临时文件WriteThrough/Flush(true)后Move、finally清tmp；可选合作.lock互斥/释放，Write不自动取锁，无目录fsync。2新Game真实临时目录测试（空/拒/到期/显式清/另一身份往返、无效写不覆/租约）；本轮Game完整149实跑（Rules546未改未重跑）总695，零警告错误；无协调/真实证据/发送。
+> 2026-12-28（round142）周/成长冷却租约协调 `WeeklyRewardActionCooldownCoordinator`：构造绑定有效期望动作身份，在可选OS独占.lock内Read→校验实际身份匹配→仅显式RecordBusinessRejection(now)或RecordAuthoritativeSuccess→必要时Write→严格回读相等才Applied。Missing=该身份Empty、Invalid不覆、忙/坏/身份不符Unavailable；拒绝/坏钟不写，空成功幂等不建文件，写失败或回读不符不宣称成功；不计时自动清/分类。3新Game真实临时文件测试；本轮Game完整152实跑（Rules546未改未重跑）总698，零警告错误；仅显式调用非证据/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1152,6 +1152,15 @@
 
 - 新增 `Game/WeeklyRewards/WeeklyRewardActionCooldownFileStore.cs`：`WeeklyRewardActionCooldownFileStatus Missing/Valid/Invalid`、`WeeklyRewardActionCooldownFileRead(Status,Cooldown?,Error?)`与显式构造、`TryAcquireExclusiveLease(out error)`、`WeeklyRewardActionCooldownFileLease : IDisposable`。仅单个结构身份绑定的逐动作冷却值持久容器，不追加多动作集合/不调用业务规则、不读取真实时钟。
 - 构造拒绝空白保存FullPath，实例lock保护。Read Missing null/无错；Valid严格Codec解析冷却；Invalid保留具体codec错（本测syntax后缀→json-invalid）不覆写；IO/Unauthorized→Invalid/null/`weekly-cooldown-file-read-failed`，不当Missing/Empty自动清理。
+
+## 本轮新增（goal round 142）
+
+- 新增 `Game/WeeklyRewards/WeeklyRewardActionCooldownCoordinator.cs`：状态`WeeklyRewardCooldownCoordinatorStatus Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified`，`WeeklyRewardCooldownCoordinatorResult(Status,Reason,Cooldown?)`。构造(store, expectedIdentity)：store null抛ArgumentNullException，无效/null身份抛ArgumentException；单文件只协调一个期望身份。
+- 方法RecordBusinessRejection(nowUnixMs)、RecordAuthoritativeSuccess()，均先取得store可选OS独占租约；忙→Unavailable锁原因/null；Read Invalid→Unavailable具体codec错误/null不覆写；Missing→该期望身份Empty，Valid需ActionCooldownRules.IsValid；随后Cooldown.Identity必须结构Equals期望Identity否则Unavailable `weekly-cooldown-identity-mismatch`/null，不能拿别的任务/类型/账号周文件写。
+- 纯转移拒绝（如坏钟clock-invalid）→Rejected原因、有效原Cooldown，不写；接受后next Equals cooldown（例如Missing空上幂等权威成功、空态已清）→Applied原因/原cooldown不写不创建文件；改变才Write→Read并须Valid且Equals next才Applied返回next。IO/Unauthorized→PersistenceFailed `weekly-cooldown-persist-failed`/null；回读失败/不等→PersistenceUnverified `weekly-cooldown-persist-unverified`/null，不重试不宣称成功。退出释放租约。
+- 新增3项Game真实临时目录测试：显式业务拒2000→持久602000→新实例再来3000取晚603000→更早50不缩短→到期查询不阻且原值保留→显式权威成功清空并读回同身份、无.tmp/.lock；坏钟1000前→Rejected保留Empty不建文件→空上成功Applied不建文件→写业务拒后换期望任务A2→Unavailable mismatch原文件值不变、null store/identity抛和非法身份拒；坏JSON version-only空字段→Unavailable schema-invalid原字节不覆，外持租约busy无文件，释放后业务拒Applied持久，成功Applied清。修正null期望身份异常类型。
+- 本轮构建并实际完整跑Game152通过（新3+原149）；Rules546未改动未重跑（上轮实跑），当前集合698，0警告0错误。
+- 限制：仅单文件单身份显式冷却协调，无多动作集合/索引原子账本、无真实任务类型/账号/活动范围验证或跨周自动清除；期望Identity是调用方声明非认证。无过期自动清/时钟来源/自动业务失败或权威成功证据分类，无真实回包/到账或奖励经验校验；未自动接轮预算/四族资格形成授权、无GameHost策略/发送。值持久化与Applied不是业务事实或许可；失败/回读分支未故障注入、无掉电保证。
 - Write先ArgumentNull（null→ArgumentNullException）/Codec.Serialize验证（坏身份/零负until抛ArgumentException，在创建目录之前）再创建父目录，写同目录唯一临时文件CreateNew/WriteThrough/UTF8无BOM/Flush(true)后Move overwrite，finally清tmp。无目录fsync/自动回读/掉电恢复实测。重复有效值可能仍写文件；不优等。
 - 可选合作TryAcquireExclusiveLease在同路径+“.lock”上OpenOrCreate/FileShare.None/DeleteOnClose，合作者忙→weekly-cooldown-file-lock-busy，权限不可用→lock-unavailable，Dispose释放；无等待/stale接管。Read/Write不自动拿锁也不受强制互斥。
 - 新增2项Game真实临时目录测试：Missing；空冷却写读；业务拒算到602000（now2000+600000）经新实例读回；等于截止IsBlocked不阻但值仍保存（不自动清）；纯调用显式权威成功清后写回空；另一任务身份值替换验证身份opaque保留；无tmp/.lock。空白构造、null写入（Assert.Throws精确类型）、until0/坏身份不建目录；坏语法JSON invalid具体codec错不覆，until-1写拒原字节保留；持有lease同/新实例busy但Write仍可合作替换/读回，释放后可取无tmp/lock。修正异常类型与坏JSON预期（不完整version fixture归schema而非version）。

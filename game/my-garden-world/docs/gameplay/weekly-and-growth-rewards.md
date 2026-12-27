@@ -160,3 +160,7 @@
 ### round141 增补
 
 - Game `WeeklyRewardActionCooldownFileStore`显式路径保存单身份绑定冷却值，Read Missing/Valid/Invalid不覆坏；Write严格Codec验证后CreateNew临时文件WriteThrough/Flush(true)+Move，可选合作.lock租约互斥但Write不自动获锁。2新Game真实临时FS测试；本轮Game完整149实跑通过，Rules546未改未重跑（上轮通过）总695，0警告错误。无多动作协调账本/实际失败证据/自动到期或资格联动/Host发送，非授权。
+
+### round142 增补
+
+- `WeeklyRewardActionCooldownCoordinator`构造绑定单文件期望结构身份，可选合作.lock内Read→身份匹配→仅显式业务拒/权威成功→必要Write→回读Equal才Applied；Invalid/忙/身份不符Unavailable不覆，拒/坏钟不写，空成功幂等不建文件，IO/回读失败不宣称成功。3新Game真实临时FS测试；本轮Game完整152实跑通过，Rules546未改未重跑（上轮通过）总698，0警告错误。仅手工声明/记录非真实证据/自动分类/资格预算授权/Host发送，无掉电保证。
