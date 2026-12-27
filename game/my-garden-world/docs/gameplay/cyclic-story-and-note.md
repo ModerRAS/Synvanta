@@ -305,3 +305,8 @@
 
 - 确认后/Unknown后归档在账本转换前只读复核证据；若旁车目录已存在且证据合格，先取得证据可选独占租约，忙/不可用返回Unavailable/lock-busy或lock-unavailable且实际账本保持InFlight/Unknown、无旁车写入；持有后贯穿账本转换与归档尾部复用，释放后可重试。目录缺失或验证失败保持原路径，避免持久化失败创建目录。
 - ArchiveConfirmedEvidence仍先验证Confirmed后尝试证据租约，忙/不可用返回ConfirmedArchiveFailed但账本已Confirmed不回滚。更新租约占用/恢复测试并修复无目录副作用的既有断言；最终完整Rules669+Game255=924零警告错误。仍可选协作锁、目录预检与取得非原子，非跨文件事务/强制锁/授权。
+
+## 当前实现进度（round212）
+
+- 证据旁车store新增显式`QuarantineInvalid(destinationPath)`：持可选证据协作租约，只对解析失败等已确认损坏源执行不覆盖目标（overwrite:false）的File.Move到调用者指定新路径；SourceNotInvalid/DestinationOccupied/Unavailable/Failed原状保留，副本bytes不变、账本不变。人工隔离后可用真实Confirmed的ArchiveConfirmedEvidence归档到空位。
+- 新1项Game真实目录测试覆盖锁忙、目标占用、非法参数、成功隔离与随后修复、有效/缺失源拒绝；最终完整Rules669+Game256=925，零警告错误。仍显式维护非自动恢复，不跨文件系统/跨文件原子/防篡改，无Host/RPC/授权。

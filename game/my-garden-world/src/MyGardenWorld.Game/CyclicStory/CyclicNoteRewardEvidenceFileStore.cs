@@ -73,6 +73,38 @@ public sealed class CyclicNoteRewardEvidenceFileStore
         }
     }
 
+    /// <summary>
+    /// Explicit maintenance operation for a corrupt sidecar whose content failed parsing. It moves the original bytes
+    /// to a distinct explicit destination without overwriting anything, under the optional cooperative sibling lease.
+    /// It never deletes evidence, accepts valid/missing/unreadable sources, or changes any attempt ledger.
+    /// </summary>
+    public CyclicNoteRewardEvidenceQuarantineResult QuarantineInvalid(string destinationPath)
+    {
+        if (string.IsNullOrWhiteSpace(destinationPath)) throw new ArgumentException("A nonblank quarantine destination path is required.", nameof(destinationPath));
+        var destination = Path.GetFullPath(destinationPath);
+        if (string.Equals(destination, _path, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("The quarantine destination must differ from the evidence path.", nameof(destinationPath));
+        using var lease = TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicNoteRewardEvidenceQuarantineStatus.Unavailable, leaseError ?? "cyclic-note-evidence-file-lock-unavailable");
+        lock (_gate)
+        {
+            var existing = Read();
+            if (existing.Status != CyclicNoteRewardEvidenceFileStatus.Invalid || existing.Error == "cyclic-note-evidence-file-read-failed")
+                return new(CyclicNoteRewardEvidenceQuarantineStatus.SourceNotInvalid, "cyclic-note-evidence-quarantine-source-not-invalid");
+            if (File.Exists(destination) || Directory.Exists(destination))
+                return new(CyclicNoteRewardEvidenceQuarantineStatus.DestinationOccupied, "cyclic-note-evidence-quarantine-destination-occupied");
+            try
+            {
+                var parent = Path.GetDirectoryName(destination);
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                File.Move(_path, destination, overwrite: false);
+                return new(CyclicNoteRewardEvidenceQuarantineStatus.Quarantined, "cyclic-note-evidence-quarantined");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            { return new(CyclicNoteRewardEvidenceQuarantineStatus.Failed, "cyclic-note-evidence-quarantine-failed"); }
+        }
+    }
+
     public CyclicNoteRewardEvidenceFileLease? TryAcquireExclusiveLease(out string? error)
     {
         lock (_gate)
@@ -98,3 +130,8 @@ public sealed class CyclicNoteRewardEvidenceFileLease : IDisposable
     internal CyclicNoteRewardEvidenceFileLease(FileStream stream) => _stream = stream;
     public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
 }
+
+
+public enum CyclicNoteRewardEvidenceQuarantineStatus { Quarantined = 0, SourceNotInvalid = 1, DestinationOccupied = 2, Unavailable = 3, Failed = 4 }
+
+public sealed record CyclicNoteRewardEvidenceQuarantineResult(CyclicNoteRewardEvidenceQuarantineStatus Status, string Reason);

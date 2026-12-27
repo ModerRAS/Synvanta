@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round211）轮回便签有序归档前置协作锁：确认后/Unknown解决后归档在账本转换前只读复核证据；若旁车目录已存在且证据合格，先取得证据可选独占租约，忙/不可用即Unavailable/原因lock-busy或lock-unavailable、账本原阶段不变、零归档写入；取得后贯穿账本转换与归档尾部复用，释放后可正常重试。缺目录或验证不通过仍走原路径，避免持久化失败时新建空目录。新Fact改为断言前置拒绝与释放恢复；最终完整Rules669+Game255=924零警告。仍可选协作锁、目录存在性预检存在竞态，非跨文件原子/强制锁/授权。
+> 2026-12-28（round212）轮回便签损坏旁车显式隔离：EvidenceFileStore新增QuarantineInvalid(destinationPath)，仅在证据旁车内容损坏（非有效/缺失/不可读）且可选证据租约可用时，将原损坏文件不覆盖地原子移到不同显式目的地；目标已占/源非损坏/锁忙/失败均保留原状并返回明确结果。人工隔离后可经ArchiveConfirmedEvidence把真实Confirmed条目归档到空位，账本不回退。新Game真实目录测试覆盖各保护与恢复；完整Rules669+Game256=925零警告。仅显式维护原语，非自动恢复/删除/跨文件事务或授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1893,3 +1893,12 @@
 - 更新`CyclicNoteArchivePolicyWorkflowTests`原新增Fact（测试总数不变）名及断言：持旁车租约调用有序入口→Unavailable/lock-busy、Ledger为null、实际账本仍InFlight或Unknown、旁车不存在且无tmp；释放后同一有序入口→Archived写入新包且账本Confirmed。已手动确认后持租约占位调用ArchiveConfirmedEvidence仍未变：ConfirmedArchiveFailed/lock-busy、账本bytes不变、无旁车；释放后Archive成功。为保留无目录副作用还修复了首轮实现误建空目录导致3个既有断言失败：限制前置租约只在目录已存在时取后全部通过。
 - 本轮最终Release重建零警告零错误；完整Rules669+Game255=924全部通过，无失败跳过（Game测试数不变，Rules未改回归重跑）。
 - 限制：仅本机可选协作租约前置，不保证外部直接写者/删目录者合作，目录预检与取得间有TOCTOU；账本与旁车仍是两个文件，后续策略拒绝、IO失败、回读失败发生在账本已持久之后仍不回滚；无真实Host/RPC、重发、授权或到账。
+
+## 本轮新增（goal round 212）
+
+- `CyclicNoteRewardEvidenceFileStore.cs`新增枚举`CyclicNoteRewardEvidenceQuarantineStatus`（Quarantined/SourceNotInvalid/DestinationOccupied/Unavailable/Failed）与结果record`CyclicNoteRewardEvidenceQuarantineResult(Status,Reason)`，以及显式维护方法`QuarantineInvalid(string destinationPath)`：不是自动恢复，不清空证据，不改账本，不接受空白或与源相同的目标路径（ArgumentException）。
+- 方法先取得证据store的可选协作独占租约，再在store锁内Read当前旁车：仅Status=Invalid且不是`cyclic-note-evidence-file-read-failed`（即文件内容解析失败等已确认的损坏）才可移动；Missing/Valid/不可读源均SourceNotInvalid/`cyclic-note-evidence-quarantine-source-not-invalid`且不动文件。目标文件或目录已存在→DestinationOccupied/`...-destination-occupied`，不覆盖不删除目标，损坏源保持原位。租约忙/不可用→Unavailable及原租约错误（`cyclic-note-evidence-file-lock-busy`等）。
+- 仅当源已确认损坏且目标空缺才在锁内创建目标父目录并`File.Move(source,destination,overwrite:false)`原样移动损坏字节（同盘原子重命名；跨卷/权限/IO失败catch为Failed/`cyclic-note-evidence-quarantine-failed`，源仍未修改；异盘不同文件系统由File.Move语义决定可能失败，不保证跨卷）。成功Quarantined/`cyclic-note-evidence-quarantined`，原路径空缺、隔离副本bytes保持，租约释放后原路径可被ArchiveConfirmedEvidence归档新合格包。目的地需由操作者显式选择，仅移动损坏副本不推断来源或真实性。
+- 新增于`CyclicNoteArchivePolicyWorkflowTests`的1项Game真实目录Fact（Game 255→256）：先真实Confirmed账本且旁车写坏→持store租约时QuarantineInvalid→Unavailable/lock-busy源不动；目标已存在哨兵文件→DestinationOccupied双方bytes不变；空路径和同路径抛ArgumentException；释放锁后隔离→Quarantined、损坏源原bytes迁至新路径、原路径缺失、账本bytes不变、无遗留lock；随后默认ArchiveConfirmedEvidence→Archived写入合格证据，隔离副本/账本仍不变；对有效旁车及缺失路径调用→SourceNotInvalid且有效包/空缺保持，无tmp。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game256=925通过，无失败跳过。
+- 限制：这是操作者显式维护原语，不自动在归档失败时调用，不删除损坏文件只是搬到调用者指定目的地；仍仅本地可选协作锁，直接写者可绕过；File.Move不提供跨文件系统保证，Failed结果仍是原状而未验证回滚；不授权/不验证真实性/不触Host或RPC。
