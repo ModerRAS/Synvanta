@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：珍珠每日免费 Game 适配器与 Host 组合工厂开始落地（最小 recvDailyDate 状态投影、单动作目录、注入时钟/时区策略与前置、关联快照回执核验、默认禁用注册）。**尚未新增专属适配/SQLite 测试、未实机；不能将编译成功表述为该切片已验证**。
+> 2026-12-27 本轮新增：珍珠每日免费新增 Game 适配器 4 项与真实引擎 Host SQLite 集成 3 项测试；覆盖显式时区投影、单动作目录、注入时钟前置、仅同 ActionId 账本日期推进确认、开启确认一次重启不重发、默认禁用零派发、Accepted 无证据在途跨重启不重发。**仍无真实传输/发送权限、奖励库存核对或实机验证**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -226,6 +226,13 @@
 - 开始把珍珠每日免费接入引擎：Game 新增 `PearlDailyFreeContracts`、`PearlDailyFreeGameState`、`PearlDailyFreeGameValues`、`PearlDailyFreeObservationNormalizer`、`PearlDailyFreeActionCatalog`、`PearlDailyFreePreconditionEvaluator`、`PearlDailyFreeStrategy`、`PearlDailyFreeVerifier`。状态只投影 canonical pearlTot.pearl.recvDailyDate；唯一动作 `mygarden.pearl.dailyfree {}`，预期效果含基线日期与派发本地日；策略/前置用 context.Now/injected IClock 与显式时区；verifier 只认同 ActionId 的 Applied/AppliedNoChange 完整状态且日期前进到基线派发本地日。
 - Host 新增 `PearlDailyFreeHostConfiguration`、`CreatePearlDailyFreeConfiguration`、`AddMyGardenWorldPearlDailyFree`、`BuildPearlDailyFreeHost`，默认禁用，注册独立 schema/normalizer/catalog/precondition/verifier/strategy。未新增 hire/place/video/refresh 动作；五切片仍不能共宿。
 - 验证：Game/Host Release build 0 警告；Rules 203、既有 Game 40 项通过（无新增测试）。**新 Game 适配器/Host 无专属测试，未验证 DI 解析、默认禁用零派发、SQLite闭环或跨重启，不能声称该切片已验证或完成**。
+
+## 本轮新增（goal round 29）
+
+- 新增 `PearlDailyFreeGameAdapterTests` 4 项：normalizer 只收 canonical `pearlTot.pearl.recvDailyDate` 显式日期并拒绝坏结构/无时区；动作目录仅空参数 `mygarden.pearl.dailyfree {}`、拒绝多余字段/空 expected effects/其他动作；前置用注入时钟与 UTC+8 重算，默认禁用或同本地日均 Unsatisfied；verifier 仅同 ActionId Applied 完整快照且账本日期严格前进到预期派发本地日才 Confirmed，未关联但预期可见仅 NeedMoreEvidence/Unproven，同日不变 NotObserved，次本地日不确认，基线自相矛盾 Indeterminate。
+- 新增 `PearlDailyFreeHostIntegrationTests` 3 项，使用真实 Synvanta Host + 临时 SQLite + 内存测试世界（无网络）：开启时确认一次并重启不重发；策略禁用零派发；OmitConfirmation 的 Accepted 在途无证据跨重启保持不重发。确认路径的真实 mock 快照记录 after 日期并关联 action id，没有真实游戏请求。
+- 实际验证：新测试先单项运行通过；Game 完整 47 项（原 40 + 4 adapter + 3 host）通过；完成本轮后重新运行 Rules 完整 203 项通过。合计 250 项。Game/Host Release build 0 警告。
+- 边界未变：仍是单玩法独立 Host 注册，不能与签到/成就/收藏/每日任务/邮件同容器；无持久独立尝试/冷却、奖励库存估值、配对 lazySync、真实传输、执行权限或实机。
 
 ## 已知边界
 
