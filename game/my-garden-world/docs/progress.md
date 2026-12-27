@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round77）花升级守卫开始接入 Synvanta 引擎状态面：新增 `FlowerUpgradeGuardGameContracts`（StateSchema `mygarden.flower-upgrade.guard` v1/normalizer v1）、`FlowerUpgradeGuardGameSchema`/`FlowerUpgradeGuardStateMapper` 与 `FlowerUpgradeGuardObservationNormalizer`（实现引擎 IGameStateSchema/IObservationNormalizer）。只将完整 JSON 对象 sync 规范化为紧凑可逆文本投影，拒绝重复属性、非对象、错误来源/协议/内容类型及坏 JSON；只读 schema 拒绝 delta。它是未来宿主观察投影组件，尚未注册 Host、没有策略提案/前置评估/验证器/发送，不证明任何花升级字段或资格。Game 完整74项通过，Rules未改沿用445项；新增3测试。
+> 2026-12-27（round78）花升级守卫新增 Synvanta 引擎前置评估适配器 `FlowerUpgradeGuardPreconditionEvaluator`（实现 IPreconditionEvaluator，contract `mygarden.flower-upgrade.guard.preconditions` v1）：参数仅精确一个正 `flowerId`；组合只读严格规则前置条件，并强制调用方提供当前本地日的有效耐久账本与一致的运行计数/冷却证据。非guard模式明确Unsatisfied，缺/坏/过期/不一致状态、错投影、坏白名单或时钟/状态源异常为Unknown，pending阻塞或规则拒绝为Unsatisfied；通过仅 Satisfied 返回，不选择候选/预留/写盘/验证/发送。3新Game测试，完整77项通过；Rules未改沿用445项。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -599,6 +599,15 @@
 - 新增 `FlowerUpgradeGuardObservationNormalizer.cs`：实现 IObservationNormalizer，只接受匹配来源/协议与 application/json；解析根必须是 JSON 对象且任何嵌套对象不得重复属性，随后规范化为紧凑文本并产出整快照观察。错误抛出 NormalizationException，缺省协议版本接受；无账号、凭据、时钟、网络、文件或发送行为。
 - 新增3项Game测试：结构值及非ASCII规范化后可逆/整快照schema有效（非ASCII当前由System.Text.Json转成定长转义），数组/标量根拒绝；手动构造的非规范空格、缺值、额外字段、Integer sync、数组文本、重复键均被schema拒绝且delta/单值更新拒绝；normalizer接受空白JSON并规范化，拒绝错source/version/content-type、根/嵌套/数组内重复键、坏JSON、数组与null根。本轮Game完整74项通过（71+3），Rules未改沿用上轮445项完整通过记录，共518项已有通过证据。
 - 限制：仅引擎 IGameStateSchema/IObservationNormalizer 两个接口的独立适配类与合成单元测试，尚未在 Host DI 注册，无 IStrategy/IPreconditionEvaluator/IActionVerifier、无动作类型/发送器/账本接线/真实验证；规范化仅是完整快照传输投影，不等于权威或可执行资格。
+
+## 本轮新增（goal round 78）
+
+- `FlowerUpgradeGuardGameContracts` 新增 ArgumentContract `mygarden.flower-upgrade.guard.arguments` v1 与 PreconditionContract `mygarden.flower-upgrade.guard.preconditions` v1；仍不声明 ActionType、ExpectedEffects 或派发契约。
+- 新增 `FlowerUpgradeGuardPreconditionEvaluator : IPreconditionEvaluator`、`FlowerUpgradeGuardEngineInputs`（由调用方给严格关卡/成本/生产快照与 rawMode/settings/whitelist）、`FlowerUpgradeGuardRuntimeState` 与只读 `IFlowerUpgradeGuardStateSource`。`Evaluate` 只针对唯一的正 `flowerId` 参数执行，不枚举/选择其它候选。
+- 评估顺序：精确参数合同/正 ID；rawMode 仅精确 `"guard"`（其余包含 legacy/大小写/空白为 Unsatisfied `FlowerUpgradeGuardPolicyDisabled`）；再验一致投影、合法白名单、可读时钟、只读运行状态。运行状态必须带有效 ledger，且 ledger 日期等于显式时区的当前本地日、attemptsToday/goldSpent 与 ledger 完全一致、run计数不超今日计数、冷却时刻非负；不自动日切或修复。当前日非 Confirmed pending 一律 Unsatisfied `FlowerUpgradeGuardLedgerPendingBlocks`，不调用规则写动作。
+- 规则报告不可评估、投影/参数/状态/时钟/白名单/状态源失败一律 Unknown 或参数 Unsatisfied；已评估报告找不到请求花为 Unsatisfied CandidateUnavailable；候选通过才 `Satisfied / FlowerUpgradeGuardPreconditionsPass`，失败为 Unsatisfied GuardRejected 并保留候选原因。只读、无副作用；不预留耐久尝试，不提供发送授权。
+- 新增3项合成 Game 测试（真实引擎契约对象与状态投影，无真实网络/文件）：通过+严格参数合同/正ID；状态源异常/空/无效ledger/非guard计数/坏冷却/过期日/不一致计数 fail closed，Pending与InFlight同日阻断；坏投影、坏白名单、零时钟、非guard模式、未知花逐一拒绝。完整 Game 77项通过（74+3），Rules 未改沿用上轮445项，共522项已有通过证据。
+- 限制：Evaluation仅接口适配类，尚未 Host DI 注册；没有 IStrategy、动作/预期效果、命令执行器、IActionVerifier、持久状态源实现接线、Host SQLite 测试或发送器。真实来源/账本一致性由调用方契约承担，本类不能证明传入状态真实。
 
 ## 已知边界
 
