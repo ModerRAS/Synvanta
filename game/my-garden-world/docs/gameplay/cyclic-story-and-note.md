@@ -479,3 +479,8 @@
 
 - 无生产变更；严格TryParse拒绝表补：合法两字段外extra为四层嵌套数组→解析阶段超深invalid（先于未知字段）；此前浅extra对象数组仍unexpected-field，其他合法/拒绝/传播保持。Game仍278。
 - 本轮实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试947通过0失败0跳过。仍本地惰性codec结构边界，不证明真实协议/授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round249）
+
+- 无生产变更；normalizer既有Fact补过深未知extra四层数组→false/null/invalid（深度先于白名单）断言，浅extra仍unexpected-field，其余边界/合法规范化保持。Game仍278。
+- 本轮实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试947通过0失败0跳过。仍本地惰性codec结构/错误传播，不证明真实协议/授权，无Host/RPC/发送/到账。

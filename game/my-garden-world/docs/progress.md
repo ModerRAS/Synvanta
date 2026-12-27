@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round248）故事JSON嵌套深度与未知字段优先级补测：生产不改，既有TryParse拒绝表增batchId/orderIdx合法但extra为四层嵌套数组→解析期invalid（深度先于字段白名单）；此前浅extra对象数组仍unexpected-field、合法包/各类错误保持。实际整游戏解决方案Release免还原重建Rules/Game/Host/Cli零警告错误，dotnet test --no-build两程序集均过汇总947成功/0失败/0跳过。仍本地惰性codec结构边界，无Host/RPC/发送/授权/到账。
+> 2026-12-28（round249）规范化入口传播过深未知字段回归：生产不改，既有normalizer Fact补输入合法batchId/orderIdx但extra为四层嵌套数组→TryNormalize false/normalized null/error invalid（深度先于白名单），浅extra仍unexpected-field及既有合法规范输出保持（Game仍278）。实际整游戏解决方案Release免还原构建Rules/Game/Host/Cli零警告错误，全测试两程序集均通过汇总947成功0失败0跳过。仍本地惰性codec边界，无真实Host/RPC/发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2165,3 +2165,9 @@
 - 生产代码未改；在既有TryParseDocumentedArgumentJson拒绝表新增1坏输入（Game计数仍278，总游戏测试947）：合法batchId99/orderIdx0但额外字段extra为四层嵌套数组[[[[1]]]]→JsonDocument.Parse在深度检查阶段抛错，由Codec→false/null argument/error `cyclic-story-argument-json-invalid`，说明过深结构先于字段白名单拒绝。浅extra对象数组仍能解析后unknown key→unexpected-field；既有全部合法/拒绝/传播保持。
 - 本轮实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`成功0警告0错误覆盖Rules/Game/Host/Cli；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`两程序集Game.Tests/Rules.Tests均通过，汇总947成功/失败0/跳过0。
 - 限制：仅本地惰性JSON结构解析的深度/字段优先级回归，不证明真实服务端报文/认证/授权，无Host/RPC/签名发送/回执到账。
+
+## 本轮新增（goal round 249）
+
+- 生产代码未改；既有TryNormalizeDocumentedArgumentJson的Game Fact补断言（Game仍278/总947）：batchId99、orderIdx0合法但未知extra值为四层嵌套数组[[[[1]]]]→false、normalized null、error `cyclic-story-argument-json-invalid`（JsonDocument.Parse深度先于白名单）；既有浅extra对象数组→false/null/unexpected-field、三层已声明数组→batch-invalid及合法重排空白输入→true收紧规范(99,4)保持。
+- 本轮实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore -v:q -nodeReuse:false /m:1`成功0警告0错误覆盖Rules/Game/Host/Cli；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`Game.Tests与Rules.Tests均通过，总计947成功/失败0/跳过0。
+- 限制：只验证本地惰性JSON规范化错误传播/优先级，不证明真实服务端协议/认证/库存或授权，无Host/RPC/签名发送/回执到账。

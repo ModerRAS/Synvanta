@@ -349,6 +349,7 @@ public sealed class CyclicStoryGuardedInFlightTests
         Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson("{\"batchId\":[[[1]]],\"orderIdx\":0}", out var typeRejected, out var typeReason)); Assert.Null(typeRejected); Assert.Equal("cyclic-story-argument-json-batch-invalid", typeReason);
         Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson("{\"batchId\":[[[[1]]]],\"orderIdx\":0}", out var depthRejected, out var depthReason)); Assert.Null(depthRejected); Assert.Equal("cyclic-story-argument-json-invalid", depthReason);
         Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson("{\"batchId\":99,\"orderIdx\":0,\"extra\":{\"a\":[1,2]}}", out var extraRejected, out var extraReason)); Assert.Null(extraRejected); Assert.Equal("cyclic-story-argument-json-unexpected-field", extraReason);
+        Assert.False(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson("{\"batchId\":99,\"orderIdx\":0,\"extra\":[[[[1]]]]}", out var deepExtraRejected, out var deepExtraReason)); Assert.Null(deepExtraRejected); Assert.Equal("cyclic-story-argument-json-invalid", deepExtraReason);
         Assert.True(CyclicStoryRewardClaimArgumentCodec.TryNormalizeDocumentedArgumentJson(" { \"orderIdx\" : 4 , \"batchId\" : 99 } ", out var normalized, out var error)); Assert.Null(error); Assert.Equal("{\"batchId\":99,\"orderIdx\":4}", normalized);
     }
 }
