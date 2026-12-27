@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round210）轮回便签归档协作锁加固：三条归档编排入口在策略读取→写入→回读核实的共享尾部持有证据旁车可选独占租约；租约忙/不可用返回ConfirmedArchiveFailed（lock-busy/lock-unavailable）且不写，有序入口账本转换已先前持久不回退，释放后经ArchiveConfirmedEvidence可恢复。1新真实目录测试循环各入口；最终完整Rules669+Game255=924零警告。仍可选协作锁、非跨文件原子/强制锁或授权。
+> 2026-12-28（round211）轮回便签有序归档前置协作锁：确认后/Unknown解决后归档在账本转换前只读复核证据；若旁车目录已存在且证据合格，先取得证据可选独占租约，忙/不可用即Unavailable/原因lock-busy或lock-unavailable、账本原阶段不变、零归档写入；取得后贯穿账本转换与归档尾部复用，释放后可正常重试。缺目录或验证不通过仍走原路径，避免持久化失败时新建空目录。新Fact改为断言前置拒绝与释放恢复；最终完整Rules669+Game255=924零警告。仍可选协作锁、目录存在性预检存在竞态，非跨文件原子/强制锁/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1883,3 +1883,13 @@
 - `CyclicNoteArchivePolicyWorkflowTests`新增1项真实目录Fact（Game由254增至255：Round209两Fact加本轮1，现总255），循环confirm与unknown两入口：先由测试真实持有旁车独占租约→调用有序归档返回ConfirmedArchiveFailed/lock-busy、证据旁车仍不存在、结果和store账本已Confirmed且相同；释放租约后ArchiveConfirmedEvidence(evidence,archive)成功Archived并读回规范证据，无遗留lock/tmp；再对已手动确认但未归档的实际账本持租约调用ArchiveConfirmedEvidence→ConfirmedArchiveFailed/lock-busy、账本原bytes和空位旁车不变；释放后默认ArchiveConfirmedEvidence→Archived且账本bytes不变。未改既有测试断言。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改Rules，回归重跑）+完整Game255全部通过，合计924，无失败跳过。
 - 限制：可选协作文件租约依赖所有写入方自觉参与，直写store或不加锁外部工具仍可能绕过；操作中途崩溃后依赖操作系统释放文件句柄但无租约恢复协议，需要调用方重新观察真实账本/旁车；仍不触Host/RPC、不重发、不授权、不到账、不验证真实来源，不是生产审计锁。
+
+## 本轮新增（goal round 211）
+
+- 两条有序归档入口在账本转换前前置证据租约：null store检查后先调用只读`ReviewRewardClaimEvidence(evidence)`；仅当复核Confirmed且`Directory.Exists(Path.GetDirectoryName(evidenceStore.FullPath))`时先`TryAcquireExclusiveLease`。若租约忙或不可用，返回Unavailable+`cyclic-note-evidence-file-lock-busy`/`cyclic-note-evidence-file-lock-unavailable`、Ledger=null、原样evidence，实际文件账本保持InFlight或Unknown，旁车无写入；这是锁占用时不先确认/解决的部分状态消除。调用方释放租约后可直接重试同一有序入口。
+- 持有前置租约时，实际ConfirmInFlightFromEvidence/ResolveUnknownFromEvidence照旧自行取得账本协作锁并持久转换，归档共享尾部`PersistPolicyGuardedArchive`新增私有`evidenceLeaseHeld`参数为true则复用外层租约不再二次加锁，直到方法返回using释放。任一步Rejected/Unavailable/PersistenceFailed均不会调用归档写入，外层using立即释放已取租约。
+- 为避免破坏“账本只读导致PersistenceFailed时不创建旁车目录/文件”，仅当旁车父目录已经存在才前置取证据租约；若目录不存在仍先转换账本、成功后再由尾部取租约（若此时锁异常，遵循round210：返回ConfirmedArchiveFailed但已Confirmed不回退）。目录存在性预检与随后取得不是原子动作，外部并发创建/删除目录存在竞态；此优化只针对已预存在目录的协作调用者。
+- `ArchiveConfirmedEvidence`保持原流程：账本协作锁→只读验证实际Confirmed与证据门槛→策略尾部尝试证据租约；忙/不可用仍返回ConfirmedArchiveFailed+lock-busy/unavailable，不回滚也不写旁车，释放后可用同入口恢复空位。低层store直接读写仍不参与租约。
+- 更新`CyclicNoteArchivePolicyWorkflowTests`原新增Fact（测试总数不变）名及断言：持旁车租约调用有序入口→Unavailable/lock-busy、Ledger为null、实际账本仍InFlight或Unknown、旁车不存在且无tmp；释放后同一有序入口→Archived写入新包且账本Confirmed。已手动确认后持租约占位调用ArchiveConfirmedEvidence仍未变：ConfirmedArchiveFailed/lock-busy、账本bytes不变、无旁车；释放后Archive成功。为保留无目录副作用还修复了首轮实现误建空目录导致3个既有断言失败：限制前置租约只在目录已存在时取后全部通过。
+- 本轮最终Release重建零警告零错误；完整Rules669+Game255=924全部通过，无失败跳过（Game测试数不变，Rules未改回归重跑）。
+- 限制：仅本机可选协作租约前置，不保证外部直接写者/删目录者合作，目录预检与取得间有TOCTOU；账本与旁车仍是两个文件，后续策略拒绝、IO失败、回读失败发生在账本已持久之后仍不回滚；无真实Host/RPC、重发、授权或到账。

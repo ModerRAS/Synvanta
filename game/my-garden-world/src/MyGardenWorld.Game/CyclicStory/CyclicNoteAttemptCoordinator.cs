@@ -269,7 +269,9 @@ public sealed class CyclicNoteAttemptCoordinator
     /// transaction: if the ledger was persisted but the sidecar is protected, fails IO, or fails read-back, returns
     /// ConfirmedArchiveFailed with the Confirmed ledger and the existing sidecar preserved. A later retry is rejected
     /// because the entry is no longer InFlight; recover a protected archive through ArchiveConfirmedEvidence with
-    /// explicit consent when applicable. It never retries, sends, changes phase due to archive failure or asserts authority.
+    /// explicit consent when applicable. If the sidecar directory already exists, the optional evidence lease is
+    /// acquired before the ledger transition and a busy/unavailable lease returns Unavailable with the ledger
+    /// unchanged; after a persisted transition, archive failure never rolls it back. It never retries, sends or asserts authority.
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ConfirmInFlightFromEvidenceAndArchive(
         CyclicNoteRewardClaimEvidence? evidence,
@@ -277,6 +279,13 @@ public sealed class CyclicNoteAttemptCoordinator
         bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
+        var review = ReviewRewardClaimEvidence(evidence);
+        var holdsEvidenceLease = review.Status == CyclicNoteRewardEvidenceReviewStatus.Confirmed
+            && Directory.Exists(Path.GetDirectoryName(evidenceStore.FullPath));
+        var evidenceLeaseError = "cyclic-note-evidence-file-lock-unavailable";
+        using var ownedEvidenceLease = holdsEvidenceLease ? evidenceStore.TryAcquireExclusiveLease(out evidenceLeaseError) : null;
+        if (holdsEvidenceLease && ownedEvidenceLease is null)
+            return new(CyclicNoteRewardEvidenceArchiveStatus.Unavailable, evidenceLeaseError ?? "cyclic-note-evidence-file-lock-unavailable", null, evidence);
         var confirmed = ConfirmInFlightFromEvidence(evidence);
         if (confirmed.Status != CyclicNoteAttemptCoordinatorStatus.Applied)
         {
@@ -290,7 +299,7 @@ public sealed class CyclicNoteAttemptCoordinator
             };
             return new(mapped, confirmed.Reason, confirmed.Ledger, evidence);
         }
-        return PersistPolicyGuardedArchive(evidence, evidenceStore, confirmed.Ledger!, allowOverwriteExistingDifferentEvidence);
+        return PersistPolicyGuardedArchive(evidence, evidenceStore, confirmed.Ledger!, allowOverwriteExistingDifferentEvidence, holdsEvidenceLease);
     }
 
     /// <summary>
@@ -298,7 +307,9 @@ public sealed class CyclicNoteAttemptCoordinator
     /// bundle to the caller's explicit evidence sidecar under the shared overwrite policy. It never confirms InFlight
     /// via this Unknown-only path or rolls back a persisted resolution on archive failure. Protected, failed or
     /// unverified archive outcomes return ConfirmedArchiveFailed with the preserved sidecar and resolved ledger;
-    /// retries are rejected because the entry is no longer Unknown. It never retries a claim, sends or asserts authority.
+    /// retries are rejected because the entry is no longer Unknown. If the sidecar directory already exists, the
+    /// optional evidence lease is acquired before resolution; busy/unavailable returns Unavailable without changing
+    /// the ledger. It never retries a claim, rolls back a persisted resolution, sends or asserts authority.
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ResolveUnknownFromEvidenceAndArchive(
         CyclicNoteRewardClaimEvidence? evidence,
@@ -306,6 +317,13 @@ public sealed class CyclicNoteAttemptCoordinator
         bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
+        var review = ReviewRewardClaimEvidence(evidence);
+        var holdsEvidenceLease = review.Status == CyclicNoteRewardEvidenceReviewStatus.Confirmed
+            && Directory.Exists(Path.GetDirectoryName(evidenceStore.FullPath));
+        var evidenceLeaseError = "cyclic-note-evidence-file-lock-unavailable";
+        using var ownedEvidenceLease = holdsEvidenceLease ? evidenceStore.TryAcquireExclusiveLease(out evidenceLeaseError) : null;
+        if (holdsEvidenceLease && ownedEvidenceLease is null)
+            return new(CyclicNoteRewardEvidenceArchiveStatus.Unavailable, evidenceLeaseError ?? "cyclic-note-evidence-file-lock-unavailable", null, evidence);
         var resolved = ResolveUnknownFromEvidence(evidence);
         if (resolved.Status != CyclicNoteAttemptCoordinatorStatus.Applied)
         {
@@ -319,7 +337,7 @@ public sealed class CyclicNoteAttemptCoordinator
             };
             return new(mapped, resolved.Reason, resolved.Ledger, evidence);
         }
-        return PersistPolicyGuardedArchive(evidence, evidenceStore, resolved.Ledger!, allowOverwriteExistingDifferentEvidence);
+        return PersistPolicyGuardedArchive(evidence, evidenceStore, resolved.Ledger!, allowOverwriteExistingDifferentEvidence, holdsEvidenceLease);
     }
 
     /// <summary>
@@ -358,10 +376,12 @@ public sealed class CyclicNoteAttemptCoordinator
         CyclicNoteRewardClaimEvidence? evidence,
         CyclicNoteRewardEvidenceFileStore evidenceStore,
         CyclicNoteAttemptLedger ledger,
-        bool allowOverwriteExistingDifferentEvidence)
+        bool allowOverwriteExistingDifferentEvidence,
+        bool evidenceLeaseHeld = false)
     {
-        using var evidenceLease = evidenceStore.TryAcquireExclusiveLease(out var evidenceLeaseError);
-        if (evidenceLease is null)
+        var evidenceLeaseError = "cyclic-note-evidence-file-lock-unavailable";
+        using var evidenceLease = evidenceLeaseHeld ? null : evidenceStore.TryAcquireExclusiveLease(out evidenceLeaseError);
+        if (!evidenceLeaseHeld && evidenceLease is null)
             return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
                 evidenceLeaseError ?? "cyclic-note-evidence-file-lock-unavailable", ledger, evidence);
         var policy = CyclicNoteRewardEvidenceArchivePolicy.Evaluate(

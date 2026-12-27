@@ -300,3 +300,8 @@
 
 - 三条归档编排入口共享尾部现在从策略读取到可选写入及回读核实全程持有证据旁车可选独占兄弟租约，串行化协作调用者。租约忙/不可用返回ConfirmedArchiveFailed（lock-busy/lock-unavailable）且不写；有序入口账本已Confirmed不回退，释放租约后可经ArchiveConfirmedEvidence恢复；低层store直接读写仍不参与锁。
 - 新1项真实目录租约占用/释放恢复测试循环confirm/unknown与修复入口；最终完整Rules669+Game255=924，零警告错误。仍可选协作锁，非跨文件事务/强制锁/历史或真实性证明/授权。
+
+## 当前实现进度（round211）
+
+- 确认后/Unknown后归档在账本转换前只读复核证据；若旁车目录已存在且证据合格，先取得证据可选独占租约，忙/不可用返回Unavailable/lock-busy或lock-unavailable且实际账本保持InFlight/Unknown、无旁车写入；持有后贯穿账本转换与归档尾部复用，释放后可重试。目录缺失或验证失败保持原路径，避免持久化失败创建目录。
+- ArchiveConfirmedEvidence仍先验证Confirmed后尝试证据租约，忙/不可用返回ConfirmedArchiveFailed但账本已Confirmed不回滚。更新租约占用/恢复测试并修复无目录副作用的既有断言；最终完整Rules669+Game255=924零警告错误。仍可选协作锁、目录预检与取得非原子，非跨文件事务/强制锁/授权。

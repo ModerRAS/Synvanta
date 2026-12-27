@@ -79,7 +79,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
             finally { if (File.Exists(archivePath)) File.SetAttributes(archivePath, FileAttributes.Normal); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
         }
     }    [Fact]
-    public void Cooperative_evidence_lease_busy_prevents_all_archive_paths_from_writing_and_release_allows_guarded_recovery()
+    public void Cooperative_evidence_lease_busy_prevents_ordered_mutation_and_repair_writes_and_release_allows_recovery()
     {
         foreach (var unknown in new[] { false, true })
         {
@@ -91,11 +91,11 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
                 var store = new CyclicNoteAttemptFileStore(ledgerPath); var coordinator = Seed(store, unknown); var evidence = Evidence(); var archive = new CyclicNoteRewardEvidenceFileStore(archivePath);
                 held = archive.TryAcquireExclusiveLease(out var heldError); Assert.NotNull(held); Assert.Null(heldError);
                 var blocked = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive);
-                Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, blocked.Status); Assert.Equal("cyclic-note-evidence-file-lock-busy", blocked.Reason); Assert.Same(evidence, blocked.Evidence);
-                var terminal = Assert.IsType<CyclicNoteAttemptLedger>(blocked.Ledger); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, store.Read().Ledger);
+                Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Unavailable, blocked.Status); Assert.Equal("cyclic-note-evidence-file-lock-busy", blocked.Reason); Assert.Same(evidence, blocked.Evidence); Assert.Null(blocked.Ledger);
+                var pending = Assert.IsType<CyclicNoteAttemptLedger>(store.Read().Ledger); Assert.Equal(unknown ? CyclicNoteAttemptPhase.Unknown : CyclicNoteAttemptPhase.InFlight, Assert.Single(pending.Entries).Phase);
                 Assert.False(File.Exists(archivePath)); Assert.Equal(CyclicNoteRewardEvidenceFileStatus.Missing, archive.Read().Status); Assert.Empty(Directory.GetFiles(root, "*.tmp", SearchOption.AllDirectories));
                 held.Dispose(); held = null;
-                var recovered = coordinator.ArchiveConfirmedEvidence(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, recovered.Status); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); Assert.Equal(terminal, recovered.Ledger);
+                var recovered = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, recovered.Status); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); var terminal = Assert.IsType<CyclicNoteAttemptLedger>(recovered.Ledger); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, store.Read().Ledger);
                 Assert.False(File.Exists(archivePath + ".lock"));
             }
             finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
