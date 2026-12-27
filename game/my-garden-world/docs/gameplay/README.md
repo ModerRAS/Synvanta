@@ -37,7 +37,7 @@
 | --- | --- |
 | [video-rewards.md](video-rewards.md) | 七个视频/分享激励入口。旧代码是绕过广告的 `gs.usr.share opType:1` 路径，新实现**禁止复用绕过广告的方式**，7 项默认全关；需平台允许的真实凭证流程且经实机验证。同份额度 60 秒最小间隔、未知不重发。 |
 | [share-rewards.md](share-rewards.md) | 升级分享、首次制作花艺品分享、培育成功分享（shareId 7）。三者旧默认 true 都不得继承；新默认关。等级仅可信升级当次且每日最多 3；首次花艺按 artId 终身一次、单轮 1、每日 5；培育只认 status=2 且未领分享，单轮 1、每日 3、失败冷却 30 分钟。 |
-| [activity-rewards.md](activity-rewards.md) | 活动奖励的旧自动化范围只覆盖「为紫打call」`gs.actYzCall.dailyRecv {batchId}`；不做通用活动框架或宫殿活动。同 batchId 同上海自然日至多一次，成功/失败都停，新实现先关并需先落盘意图。 |
+| [activity-rewards.md](activity-rewards.md) | 活动奖励的旧自动化范围只覆盖「为紫打call」`gs.actYzCall.dailyRecv {batchId}`；不做通用活动框架或宫殿活动。同 batchId 同上海自然日至多一次，成功/失败都停，新实现先关并需先落盘意图。仅只读定位/默认禁用纯预检已落地；耐久尝试/发送/Game/实机未做。 |
 | [cyclic-story-and-note.md](cyclic-story-and-note.md) | 轮回故事订单与轮回便签。旧开关默认关；故事每轮最多 3 单且受经验空间收紧，只最高经验时单轮 1；便签严格 3 槽、只信权威 recvMap，不继承推测自然推进；两者每目标至多一次、未知不重发。 |
 
 ### 2.4 花园经营

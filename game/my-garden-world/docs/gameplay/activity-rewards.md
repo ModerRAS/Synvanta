@@ -1,6 +1,6 @@
 # 活动奖励：玩法要求与限制
 
-> 状态：重写需求 Draft。只读基线：`xjskp-sync-multi` main `7766d68`（核对版本 541.0.24）。活动说明含旧手册的二手结论；生产代码只读核对，未实机验证。
+> 状态：部分实现（仅为紫打call 的只读定位与默认禁用纯预检已落地；无耐久尝试账本、发送、到账确认、Game/Host 适配或实机验证）。只读基线：`xjskp-sync-multi` main `7766d68`（核对版本 541.0.24）。活动说明含旧手册的二手结论；生产代码只读核对，未实机验证。
 
 ## 1 玩法是什么
 
@@ -72,6 +72,8 @@
 - 回包仅 `ok:1`/收到响应不证明具体奖励到账。旧代码没有在本次核对中给出可验证“领取成功”字段；新动作先以“已派发/已接受/结果未知”记事实，服务端账本或权威回执确认后再记已领。
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
+
+> 实现进度（2026-12-27）：已落地 `MyGardenWorld.Rules/ActivityRewards/YzCallDaily.cs`：`Scan` 只读 `actTot.map` 数值 `tmpType=5801` 行（bms/ems 正有限且 bms<ems、batchId 正安全整数或 canonical 正整数键；匹配脏行进 Reasons）；`Plan(sync, nowUnixMs, trustedPeriod, attemptState, policy)` 默认禁用的纯预检，启用时要求显式可信活动日、正受信时间、map 干净、唯一在期实例与明确 `NotAttempted`；只有全通过才输出至多一个 `YzCallDailyPlannedRequest(batchId)`（接口常量唯一 `gs.actYzCall.dailyRecv`）。4 项纯规则测试通过。**没有耐久 Attempt 账本、写前持久化、跨进程防重、Unknown 阻断的存储实现、发送器、回包/到账确认、Game/Host 适配或实机验证；`CanPlanSingleRequest` 不是持久授权。** 本节计划的 `ActivityPolicy/ActivityAttemptStore/YzCallDailyClaimHandler` 中只有预检规则命名落地，其余未实现。
 
 - `ActivityPolicy`（暂仅命名 YzCallDailyPolicy）：读取版本化 `ActivitySnapshot` 与设置，输出 Skip/Dispatch 及原因；不调用其他活动通用派发。
 
