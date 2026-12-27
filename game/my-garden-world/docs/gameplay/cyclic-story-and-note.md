@@ -230,3 +230,8 @@
 
 - 新增纯`CyclicNoteRewardClaimPreparationRules.Evaluate`，复用派发资格复核但仅接受真实InFlight；通过后从实际条目Key返回惰性`CyclicNoteRewardClaimRequest(AttemptId,BatchId,TaskId,PeriodKey)`，不是JSON线协议、发送命令或授权令牌。协调器新增只读`PrepareRewardClaimRequest`，同一合作租约读实际账本返回Prepared/Rejected/Unavailable（相应Request与当前Ledger）；不写盘不改状态不发送。
 - 3新Rules+3新Game真实临时目录测试：正证精确字段且重复调用/新实例无副作用、默认关/陈旧目标/错批周期/null/坏账/外租约/Pending/终态全不生请求、ReadOnly仍可准备但真实确认写失败保持InFlight且恢复后才Confirmed。最终重建完整实跑Rules651+Game223=874零警告错误。仍只是短暂只读准备视图，可重复取得，不是一次性发送证明；无真实Host/RPC/签名/回执或奖励到账。
+
+## 当前实现进度（round197）
+
+- 新增纯`CyclicNoteRewardClaimWireRules.BuildArgument`，复用准备资格，仅实际可领InFlight生成惰性接口名`gs.actCyclicNote.recvTaskRwd`及紧凑参数JSON，恰含batchId/taskId两整数键；本地AttemptId与PeriodKey不写入、不签名不加token、不发送不写盘。协调器`PrepareRewardClaimArgument`同合作租约只读实际账本返回Ready/Rejected/Unavailable及相应Ledger/本地Request/接口/参数，失败无接口或参数泄漏。
+- 3新Rules+3新Game真实临时目录测试覆盖精确JSON形状、重排、全部负例/外租约/坏账/Pending/终态不输出，以及ReadOnly可读出精确参数但真实证据确认仍写失败且恢复后才Confirmed。最终Release重建完整实跑Rules654+Game226=880，零警告错误。仍仅本地文档形状视图，不是签名请求帧或发送证明；无真实Host/RPC/响应/回执/到账，无授权。

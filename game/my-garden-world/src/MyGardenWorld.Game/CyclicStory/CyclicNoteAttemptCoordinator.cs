@@ -171,6 +171,30 @@ public sealed class CyclicNoteAttemptCoordinator
             preparation.Reason, preparation.Request, current);
     }
 
+    /// <summary>
+    /// Read-only cooperative-lease projection of the exact documented recvTaskRwd argument for an actual eligible
+    /// InFlight entry. It never signs, records an outbox command, sends, changes the ledger or confirms any outcome.
+    /// </summary>
+    public CyclicNoteRewardClaimArgumentResult PrepareRewardClaimArgument(
+        long attemptId,
+        CyclicNoteRewardPolicy? policy,
+        CyclicNoteRewardReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(CyclicNoteRewardClaimWireStatus.Unavailable,
+            leaseError ?? "cyclic-note-attempt-file-lock-unavailable", null, null, null, null);
+        var read = ReadState();
+        if (read.Ledger is null) return new(CyclicNoteRewardClaimWireStatus.Unavailable,
+            read.Error!, null, null, null, null);
+        var current = read.Ledger;
+        var wire = CyclicNoteRewardClaimWireRules.BuildArgument(current, attemptId, policy, model, periodKey);
+        if (!wire.Ready) return new(CyclicNoteRewardClaimWireStatus.Rejected,
+            wire.Reason, null, null, null, current);
+        return new(CyclicNoteRewardClaimWireStatus.Ready,
+            wire.Reason, wire.InterfaceName, wire.ArgumentJson, wire.Request, current);
+    }
+
     public CyclicNoteAttemptCoordinatorResult Reserve(long attemptId, CyclicNoteAttemptKey? key) =>
         Execute(state => CyclicNoteAttemptRules.Reserve(state, attemptId, key));
 
