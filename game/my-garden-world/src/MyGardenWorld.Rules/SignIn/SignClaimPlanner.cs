@@ -57,17 +57,23 @@ public static class SignClaimPlanner
             return new SignPlan([], reasons);
         }
 
-        if (ledger.DoneCount < 0 || ledger.PatchesCount < 0 || ledger.LastSignUnixMs < 0)
+        if (ledger.DoneCount < 0 || ledger.PatchesCount < 0 || ledger.LastSign is SignLastSignTime.SignedAt { UnixMilliseconds: < 0 })
         {
             AddReason(SignBlockReason.InvalidLedger);
             return new SignPlan([], reasons);
         }
 
+        if (ledger.LastSign is null)
+        {
+            AddReason(SignBlockReason.LastSignTimeUnknown);
+            return new SignPlan([], reasons);
+        }
+
         var today = businessDay.Value;
         var signedToday = false;
-        if (ledger.LastSignUnixMs is long lastSignUnixMs)
+        if (ledger.LastSign is SignLastSignTime.SignedAt signedAt)
         {
-            var lastSignDay = resolveLastSignDay?.Invoke(lastSignUnixMs);
+            var lastSignDay = resolveLastSignDay?.Invoke(signedAt.UnixMilliseconds);
             if (lastSignDay is null)
             {
                 AddReason(SignBlockReason.LastSignDayUnresolved);

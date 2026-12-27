@@ -17,6 +17,7 @@ public enum SignBlockReason
     BusinessDayUnresolved,
     InvalidLedger,
     LastSignDayUnresolved,
+    LastSignTimeUnknown,
     LastSignInFuture,
     DailyAlreadySigned,
     GradeRewardsDisabled,
@@ -34,15 +35,37 @@ public sealed record SignClaimSettings(bool EnableDailySign, bool EnableGradeRew
     public static SignClaimSettings Disabled { get; } = new(false, false);
 }
 
+/// <summary>Whether and when the account last signed. Missing timestamps are represented by a null LastSign, not by NeverSigned.</summary>
+public abstract record SignLastSignTime
+{
+    private SignLastSignTime()
+    {
+    }
+
+    /// <summary>Explicitly known that the account has never signed.</summary>
+    public sealed record NeverSigned : SignLastSignTime
+    {
+        private NeverSigned()
+        {
+        }
+
+        public static NeverSigned Instance { get; } = new();
+    }
+
+    /// <summary>A normalized sign timestamp in Unix milliseconds, known not to be in the future.</summary>
+    public sealed record SignedAt(long UnixMilliseconds) : SignLastSignTime;
+}
+
 /// <summary>
-/// A typed sign ledger already extracted from the authoritative sync snapshot. A missing or malformed
+/// A typed sign ledger extracted from the authoritative sync snapshot. A missing or malformed
 /// ledger must be represented as <see langword="null"/> by the caller, never as a synthetic zero record.
+/// LastSign null means the timestamp needed to tell whether today is signed is unknown; unknown input must fail closed.
 /// ClaimedGradeIndexes null means the grade record was unknown/missing; an empty set means known and none claimed.
 /// </summary>
 public sealed record SignLedgerSnapshot(
     long DoneCount,
     int PatchesCount,
-    long? LastSignUnixMs,
+    SignLastSignTime? LastSign,
     IReadOnlySet<int>? ClaimedGradeIndexes)
 {
     public long TotalSignDays => DoneCount + PatchesCount;

@@ -206,6 +206,20 @@ public sealed class SignClaimPlannerTests
     };
 
     [Fact]
+    public void Unknown_last_sign_time_blocks_all_writes()
+    {
+        var plan = SignClaimPlanner.Plan(
+            new SignLedgerSnapshot(28, 0, null, new HashSet<int>()),
+            FourTiers,
+            DailyAndGrades,
+            Today,
+            NoSignTime);
+
+        Assert.Empty(plan.Commands);
+        Assert.Contains(SignBlockReason.LastSignTimeUnknown, plan.Reasons);
+    }
+
+    [Fact]
     public void Default_round_budget_is_five_and_daily_keeps_priority()
     {
         var plan = SignClaimPlanner.Plan(
@@ -288,7 +302,7 @@ public sealed class SignClaimPlannerTests
     }
 
     private static SignLedgerSnapshot Ledger(long doneCount, int patches, long? lastSignUnixMs, IReadOnlySet<int>? claimedGrades) =>
-        new(doneCount, patches, lastSignUnixMs, claimedGrades);
+        new(doneCount, patches, lastSignUnixMs is long ms ? new SignLastSignTime.SignedAt(ms) : SignLastSignTime.NeverSigned.Instance, claimedGrades);
 
     private static DateOnly? NoSignTime(long unixMs) => throw new InvalidOperationException("The sign time resolver must not be called without a sign timestamp.");
 }
