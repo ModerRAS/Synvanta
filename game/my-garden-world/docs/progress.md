@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：材料商店行级购买默认禁用纯预检——严格行/价格/货币/余额类型，金币不足只跳过该行不丢后续可负担行，负数/零价/未知货币/重复行不扣预算；只产生 ShopId+价格候选，不构造真实 buy 参数/不发送。**仍无商店同步投影/进店/回执/GameHost/实机**。
+> 2026-12-27 本轮新增：材料商店 `c_shop_cultivate` 严格只读配置投影——读取元数据免费刷新次数/自动刷新秒、店铺正ID唯一行、奖励与金币价格、限购/解锁等级/排序；缺坏元数据绝不捏造免费额度或间隔，坏行整体失败关闭。**仍无 shopCultivate 动态账本/进店/购买发送/回执/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -284,6 +284,14 @@
 - 新增 `MaterialShopPurchasePlannerTests` 3 项：默认禁用/余额与行未知；余额40按序跳过50与20后买30与10，零价/已不可买/重复/其他货币均不扣预算；坏 ShopId、缺/零/负价与未知/非金币货币零候选。
 - 验证：新过滤 3 项通过；完整 Rules 首次进程运行超过90秒无输出被取消（已知偶发挂起，不记作失败），随后 --no-build 重跑完整 219 项通过；Game 重新构建 54 项通过，共273项。临时挂起 job 已请求取消；无真实网络。
 - 未实现：c_shop_cultivate 静态配置、shopCultivate.infoMap/bRecord/剩余限购与 action 的真正解析、金币余额/元宝余额同步投影、进店 enter、购买串行/更新库存/回执/停止、失败冷却/耐久意图、Refresh Planner接入窗口时区、Game/Host或实机。
+
+## 本轮新增（goal round 37）
+
+- 新增 `MaterialShopConfig.cs`：`MaterialShopConfigReader.Load(raw)` 只读 c_shop_cultivate，`Create(rows)` 严格投影 `MaterialShopStaticConfig(Available,Error,FreeRefreshTimes?,AutoRefreshSeconds,Rows)`。meta `id=-1` 唯一，`$frTimes`/`$autoRefreshCd` 必须显式非负整数（frTimes 不超 int），缺/坏/重复 meta 整体 invalid，FreeRefreshTimes=null 而非旧0回退。
+- 每个正 shopId 唯一；items取首对内层 [rewardItemId,rewardCount] 正数；costs为 [priceItemId,basePriceNum] 正数；bLimit[0] 仅非负十进制字符串或非负整数；unlock_lvl/sort 若存在须非负整数，否则默认0仅用于排序展示。任一坏行/重复ID/零ID整体 invalid；输出按 Sort/ShopId 排序，不修改配置。
+- 数值解析对 decode 后 double-backed JSON、int/long 及 JsonElement 字符串兼容（首版只按 long/int 失败，探针实际发现 double backing 后修复）。临时只读探针逐一核对旧仓库17份 g-data：17/17 Available，均63个商品行、freeRefreshTimes=3、autoRefreshSeconds=9000；探针不入库。
+- 新增 `MaterialShopConfigTests` 3项（元数据/价格/限购/排序；缺失坏 meta 不捏造额度；坏奖励/价格/限购/排序/零ID/重复ID整体拒绝）。Rules完整222项通过；Game重新构建54项通过，共276项。
+- 未实现/未接线：静态奖励的语义/刷新奖品结果、shopCultivate.infoMap/bRecord/限购剩余量、动态金币/元宝、将 FreeRefreshTimes 自动传入 Quote、购买真实action构造、进店/购买/刷新写入与结果核对、持久意图/冷却、Game/Host/实机。
 
 ## 已知边界
 
