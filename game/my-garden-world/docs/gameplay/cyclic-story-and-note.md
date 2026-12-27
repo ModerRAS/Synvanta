@@ -175,3 +175,8 @@
 
 - 新增 `CyclicNoteAttemptRules` 纯内存便签奖励尝试账本：独立BatchId/不透明周期/TaskId键、AttemptId有序，Pending→InFlight→Confirmed/BusinessRejected/Unknown；仅显式ResolveUnknown可解，未决全阻，已记目标终态不重试。
 - 3新Rules测试；本轮重建完整实跑Rules631+Game199=830，零警告错误。仅状态机无codec/文件/协调器/持久恢复/真实回执/周期权威；未与奖励候选组合，无enter/自然推进/付费刷新/RPC/Host，不是授权。
+
+## 当前实现进度（round186）
+
+- 新增 `CyclicNoteAttemptCodec` 严格v1 JSON：精确version与entries，每条attemptId/batchId/periodKey/taskId/phase；周期字符串不透明大小写/空白/Unicode保真，按AttemptId升序。
+- 解码拒空/坏JSON/schema/不支持版本/溢出/坏状态（含空白周期、重复目标、乱序或重复ID、两未决），失败不部分返回。4新Rules测试；本轮重建完整实跑Rules635+Game199=834，零警告错误。仅编解码无文件存储/协调器/恢复/回执/权威周期或奖励，不调用enter/recvTaskRwd/自然推进/RPC/Host；非授权。
