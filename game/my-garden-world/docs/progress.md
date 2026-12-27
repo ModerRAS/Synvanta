@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：花升级显式白名单守卫——逗号分隔正十进制ID，空/null为合法空白名单（全拒），`*`/0/前导0/符号小数/空token/溢出等非法整组拒绝；预检现强制有效非空白名单且候选花ID命中才进入名义/spending检查，缺白名单对象、非法配置、空或未命中均不给通过。仍纯守卫前置，无下种/增产/回本/账本/发送。
+> 2026-12-27 本轮新增：花升级严格生产与基础售价配置——复用费用表结构校验 c_flowerLvl 全部详细档的 cropGets/frequencys/cd 正整数值，读 c_flower 正值花ID及正整基础gld（仅id=-1元数据跳过），不合法整配置拒绝；旧仓库17/17历史解码快照实读可用，5700逐级生产行/285花，基础金币映射随历史版本497..730条。仅配置投影，尚未计算增产/回本或授权升级。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -497,6 +497,14 @@
 - 既有 `FlowerUpgradeSpendingPrecheck.Evaluate` 末尾追加可选 `FlowerUpgradeGuardWhitelist? whitelist=null`，但null/非法对象视为 `flower-upgrade-whitelist-invalid` 整报告不可用（不是开放）。顺序仍先验投影、精确guard模式、设置、非负计数，再验白名单；已有调用未显式传白名单现在fail-closed，需由Parser.Parse得到。
 - 合法空白名单：报告Evaluated=true但全部候选 `WhitelistDenied`/`whitelist-empty`，不调用SpendingGate。合法非空：先按候选FlowerId精确匹配，未命中一律 `WhitelistDenied`/`whitelist-miss`（包括本来NotPriced/BalanceUnknown者也不得通过）；命中后才走既有NotPriced/BalanceUnknown/名义不足/SpendingGate拒绝或仅PreconditionsPassOnly。仍固定PreflightOnly=true/WritesSupported=false，不改账/冷却、不发送。
 - 测试：新增3项Theory(空白变体) + 1项非法token Theory（11样本）+1项合法trim/dedupe/精确成员与候选miss集成；既有预检测试全部改为显式白名单。Rules完整380项、Game完整63项（仅兼容重跑）共443项通过。仍不检查可下种/单步增产/回本、白名单外的其他完整守卫/持久账/在途锁，无GameHost/实机。
+
+## 本轮新增（goal round 65）
+
+- 新增 `Rules/FlowerUpgrade/FlowerUpgradeProductionConfig.cs`：`FlowerUpgradeProductionConfigReader.Load(raw)` 用现有解码器读取同一 `c_flowerLvl` 与 `c_flower`；`Create(levelRows,flowerRows)` 先复用 `FlowerUpgradeCostConfigReader.Create` 全部结构与费用校验，失败原样传播；合法后再投影所有 fLvl详情的生产量/频率/周期与花基础金币。
+- `FlowerProductionLevel(FlowerId,Level,CropGets,FrequencyCount,CycleSeconds)`：cropGets/frequencys/cd必须均存在正整数值（double-backed整值接受），否则整配置 `flower-production-config-metric-invalid` 空结果；包括满级行因为计算到顶前一级的next指标需要。旧无fLvl基础行不当作逐级生产。`TryGetLevel` 只对Available且精确正ID/1..max命中返回，否则null/false。
+- `BaseGoldByFlower`/`TryGetBaseGold`：c_flower每行id须非零整数，仅id=-1元数据跳过（不要求其gld）；其余正id必须唯一且gld正整数，否则 `flower-production-config-gold-invalid`/`flower-production-config-flower-id-invalid`整配置拒绝。不取c_flower其他大量字段、不读c_flowerLvlCfg回退；缺表/解码异常稳定 fail-closed。为后续增产/回本公式提供严格输入，本Reader本身不计算收益、回本期或支出。
+- 新增19项测试：合法生产三档/满级/未知花与基础金映射/meta隔离；坏缺失/零负/小数/字符串生产量整拒；坏缺失/非正/非整/字符串/重复花gold/坏id整拒；费用结构失败传播及缺表。Rules完整399项、Game完整63项（仅兼容重跑）共462项通过。
+- 系统外临时探针实际调用新Reader读取旧仓库17份历史解码g-data：17/17 Available，均MaxLevel20、5700条逐级生产行、285个生产花；基础金币映射随版本为497..730条（非生产花也可有基础金）。历史样本：花23001 lvl1 cropGets2/frequencys1/cd55、lvl20 5/5/32，基础gld18；花23319 lvl19 4/5/875。仅历史配置证据，不说明线上现行值、收益或到账。
 
 ## 已知边界
 

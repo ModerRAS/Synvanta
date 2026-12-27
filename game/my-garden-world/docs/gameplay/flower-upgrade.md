@@ -90,7 +90,8 @@
 - round62 新增 FlowerUpgradeAffordabilityProjector：连接成本投影与严格库存，按候选给出 AffordableOnly/InsufficientGold/Elite/Both/BalanceUnknown/NotPriced；只有非满级且精确费用行才定价，缺坏金币或指定精华未知不猜0，保留MapIssues。AffordableOnly仅是名义费用可负担（相等也算），不涉及保留线/模式/轮日额度/冷却/白名单/增产/回本，非守卫许可。4测试，Rules362+Game63=425通过。
 - round63 新增 FlowerUpgradeSpendingPrecheck：将名义可负担与既有部分SpendingGate组合，仅精确guard模式/有效设置/非负计数且AffordableOnly才检查保留/轮日/日金/可选冷却，通过仅SpendingPreconditionsPassOnly并携投影余额，拒绝沿用原原因；不修改冷却或计数。3测试，Rules365+Game63=428通过。
 - round64 新增显式白名单守卫解析并接入SpendingPrecheck：逗号正十进制ID/trim/dedupe，null空白合法空列表全拒，`*`与前导0/符号/小数/空token等非法整组拒绝；预检须传有效白名单对象，空→全部whitelist-empty；非空须精确命中否则whitelist-miss（在成本/余额/spending之前），命中才继续原路径。15新增测试，Rules380+Game63=443通过。仍不读环境变量、不检查可下种/增产/回本、不持久/不发送。
-- 未实现：回本/可下种/增产等其余守卫与联合候选筛选、解锁要求、候选拒绝后切换阻断的真实状态机、日/轮账持久化、耐久意图与在途锁、动作/回执/Game/Host 或实机。
+- round65 新增 FlowerUpgradeProductionConfigReader：复用严格费用结构读取c_flowerLvl逐级正整生产指标与c_flower正基础gld（仅id=-1元数据跳过），缺坏整配置拒绝；TryGetLevel/BaseGold仅精确已知返回。历史17/17解码快照实读Available，均5700生产行/285花/基础金映射497..730条。19测试，Rules399+Game63=462通过。仅为后续增产/回本提供严格输入，未计算或放行。
+- 未实现：以生产/售价指标计算单步增产与双口径回本并与完整守卫合取、可下种/库存可用性、解锁要求、候选拒绝后切换阻断的真实状态机、日/轮账持久化、耐久意图与在途锁、动作/回执/Game/Host 或实机。
 
 ## 9. 未验证与待确认
 
