@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round229）故事惰性参数JSON序列化集中到严格Codec：新增SerializeDocumentedArgumentJson(argument)（null抛ArgumentNullException），仅输出文档batchId/orderIdx匿名对象紧凑JSON；CyclicStoryRewardClaimArgument.ToDocumentedArgumentJson改为委托它，唯一实现避免两处格式漂移。文本/签名/网络/状态零变化；既有非零订单测试补序列化一致与null守卫断言（Game仍273）。完整Rules669+Game273=942零警告；一次合并测试进程promoted卡住已取消并分开真实重跑通过。仍本地惰性codec，无发送/授权/到账。
+> 2026-12-28（round230）故事参数JSON规范化幂等与有效with回归：生产不改，新增Fact重排带空白JSON解析出(345,12)→Serialize规范紧凑→再解析同记录→再次序列化同串；有效with OrderIdx=13得到(345,13)且原(345,12)不变；独立new同值Equal/GetHashCode一致。初测nullable流警告已用parsed!修正重建。完整Rules669+Game274=943零警告；仍本地惰性codec，无发送/授权/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2037,3 +2037,10 @@
 - 无JSON语法/值域/长度门槛变化；不触文件/网络/签名/命令，不改变Ready门槛或授权含义。测试在既有非零订单Fact补：Codec.Serialize与record.ToDocumentedArgumentJson精确相等且同`{"batchId":99,"orderIdx":1}`，传null抛ArgumentNullException（Game数仍273）。
 - 本轮Release重建Game零警告零错误；完整Game273和Rules669分开重跑全通过，合计942。其中一个合并运行命令被工具promoted后挂起无输出，已job_kill确认killed，再用独立新进程分别完整通过；未把卡住作业当通过。
 - 限制：纯本地惰性规范序列化，非真实协议签名/发送授权或到账；无Host/RPC。
+
+## 本轮新增（goal round 230）
+
+- 生产代码未改；新增1项Game纯内存Fact（Game273→274）验证惰性参数JSON及有效record更新：解析带空白重排`{ "orderIdx" : 12 , "batchId" : 345 }`→parsed(345,12)/error null；Serialize得到紧凑`{"batchId":345,"orderIdx":12}`；重新解析canonical得Equal记录/errornull且再次ToDocumentedArgumentJson同串（幂等）。
+- `parsed with { OrderIdx = 13 }`→有效(345,13)，原(345,12)不改变；独立`new(345,13)`与with结果相等且GetHashCode相同（显式构造+init校验record的值相等保持）；序列化更新后JSON为`{"batchId":345,"orderIdx":13}`。初次编译在parsed可空流分析处报CS8602，补`parsed! with`后零警告重建并通过。
+- 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game274=943通过，无失败跳过。
+- 限制：仅本地惰性数据结构/序列化幂等与相等性回归，无文件/网络/游戏写入，不证明服务端协议或授权，无Host/RPC/发送/到账。

@@ -395,3 +395,8 @@
 
 - 惰性参数JSON序列化集中至`CyclicStoryRewardClaimArgumentCodec.SerializeDocumentedArgumentJson`，record.ToDocumentedArgumentJson委托它；null抛ArgumentNullException，仅输出规范batchId/orderIdx紧凑字段，无格式/行为变化。既有非零订单测试补序列化一致/null守卫。
 - 本轮Release重建Game零警告，Game273+Rules669分开重跑全部通过（合并进程挂起已取消）；合计942，无写入/发送/授权变化。
+
+## 当前实现进度（round230）
+
+- 无生产变更；新增1项JSON规范化幂等与有效record with更新回归：重排带空白JSON→规范紧凑JSON→再解析同值/再序列化同串；with OrderIdx=13产生有效新记录、原记录不变，与独立构造同值Equal/GetHashCode相同。
+- 本轮Release重建Game零警告；完整Rules669+Game274=943通过。仅本地惰性结构回归，无Host/RPC/发送/授权或到账。

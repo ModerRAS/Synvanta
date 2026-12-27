@@ -281,4 +281,14 @@ public sealed class CyclicStoryGuardedInFlightTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void Documented_argument_json_parse_serialize_roundtrip_is_idempotent_and_valid_with_updates_preserve_record_equality()
+    {
+        var input = "{ \"orderIdx\" : 12 , \"batchId\" : 345 }"; Assert.True(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(input, out var parsed, out var error)); Assert.Null(error);
+        var canonical = CyclicStoryRewardClaimArgumentCodec.SerializeDocumentedArgumentJson(parsed!); Assert.Equal("{\"batchId\":345,\"orderIdx\":12}", canonical);
+        Assert.True(CyclicStoryRewardClaimArgumentCodec.TryParseDocumentedArgumentJson(canonical, out var again, out var errorAgain)); Assert.Null(errorAgain); Assert.Equal(parsed, again); Assert.Equal(canonical, again!.ToDocumentedArgumentJson());
+        var updated = parsed! with { OrderIdx = 13 }; Assert.Equal(new CyclicStoryRewardClaimArgument(345, 13), updated); Assert.Equal(new CyclicStoryRewardClaimArgument(345, 12), parsed); Assert.Equal("{\"batchId\":345,\"orderIdx\":13}", updated.ToDocumentedArgumentJson());
+        var reparsed = new CyclicStoryRewardClaimArgument(345, 13); Assert.Equal(updated, reparsed); Assert.Equal(updated.GetHashCode(), reparsed.GetHashCode());
+    }
 }
