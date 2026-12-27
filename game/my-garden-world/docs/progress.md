@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：第十一个领域「花园水滴/水车」开始纯规则——水桶普通领取失败退避的不可变内存记录：同显式本地日+同一桶失败次数累计，第1次60秒/第2次120秒/第3次耗尽，跨日或换桶重置；无发放/收取动作、持久化、视频桶/免费水滴/GameHost。
+> 2026-12-27 本轮新增：免费水滴默认禁用纯资格预检——显式时区/显式时段默认11–14与17–21左闭右开，canonical freeWater/嵌套一致账本，按 rTime 本地日判断 recvIdx 是否有效，要求显式权威水量<阈值16且当前唯一活动时空参数索引未领，至多一个 `gs.freeWater.recv {idx}` 建议。**无真实水量投影/刷新/发送/到账确认/GameHost/实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -344,6 +344,13 @@
 - `IsPending(state,bucketNo,now,tz)` 仅合法 state 同日同桶且 count==3 或 now<RetryAfter 为真；非法状态/跨日/换桶 false。第三桶耗尽当日持续 pending，次日/换桶可重新从1计数。记录不可变，无写入/重载/跨进程持久化。
 - 新增 `WaterwheelBucketFailureRulesTests` 3项（60/120/耗尽与到期边界；显式UTC+8日界/换桶重置；坏状态/桶/时钟不变）；Rules完整244项；Game重新构建54项，共298项通过。
 - 未实现：水车状态/配置/桶生成与领取、skip/recv顺序或视频桶、普通与失败结果分类、免费水滴余额/时段/阈值、任何耐久状态文件、动作/回执/Game/Host/实机；本状态不是发送许可。
+
+## 本轮新增（goal round 45）
+
+- 新增 `FreeWaterEligibility.cs`：FreeWaterWindow(startHour,endHour)，默认 [11,14)/[17,21)；Plan(sync,windows?,enabled,authoritativeWaterCount?,threshold=16,now,tz)。默认禁用；阈值负、显式权威水量 null/负、显式 windows 空/越界/起>=止均阻断，无配置表读取；显式权威水量>=阈值阻断 not-low（等于16不领）。
+- 账本仅 canonical freeWater 或 freeWaterTot.freeWater；两存都有须 DeepEquals 否则 conflict，坏形状 shape-invalid，缺 missing。rTime 必须有显式时区有效时间；按注入时区的本地日比较，与当前不同则忽略 recvIdx（旧日下标不阻止今日索引），同日则 recvIdx 必须非负整数数组、坏值阻断。只有当前活动时段下标未领才 ready，blocked already-received 时仍保留 active 与 receivedTodayIndices 诊断。
+- ready 输出唯一 FreeWaterPlannedRequest("gs.freeWater.recv", idx) 与 PreflightOnly=true/WritesSupported=false；idx 为显式时段配置顺序下标，不猜不遍历。未实现权威水量读取、刷新节流、参数真实发送、余额/recvIdx到账确认、每日上限执行、阈值来源设置/免费奖励额度。
+- 新增 `FreeWaterEligibilityTests` 4 项（默认时区时段/默认禁用/阈值边界；同日 recvIdx 尊重与旧日忽略/坏下标；显式窗口左闭右开与坏配置；缺冲突坏账本/坏时钟）。Rules 完整 248 项通过；Game 重新构建 54 项通过，共 302 项。
 
 ## 已知边界
 
