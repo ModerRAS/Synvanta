@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round106）土地免费催熟纯时机规则 `GardenLandFreeSpeedUpRules`：Policy默认Enabled=false阈值59000ms/最大60000；关闭或坏策略（null/阈值<=0/>60000）先拒；显式开时仅now>0、有效非熟state2行、正已知NextTime且0<remaining<=阈值才Eligible/timing-candidate（不因过期候选）；剩余>阈值/不属或状态非2拒绝。3新Rules测试，本轮Rules完整488+Game完整109实际通过=597。仅纯时机线索，不证明免费、不检查每日次数/道具/经验/回执/发送。
+> 2026-12-27（round107）土地收获只读预检组装到 Game：新增 `GardenLandHarvestPreflight.Evaluate(rawSyncJson?, nowUnixMs, maxHarvestCount, evaluateExperienceGuard?)`。先 `ReadJson` 严格输入（原字符串/递归重复键/坏shape），再 `Summarize` 显式时钟与数值分类，最后按1..16有序成熟候选逐块调用调用方经验决策；返回 Evaluated/Reason/Error/Summary/Selection。仅合成重构串联已写纯规则，不接真实同步/经验证据/动作/账本/Host。3新Game测试，Game完整112本轮通过（109+3），Rules未改沿用上轮488，共600已有证据。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -838,6 +838,14 @@
 - 新增3项Rules测试：默认策略窗口内仍disabled、null/零/负/60001阈值invalid（包括disabled也先策略invalid）、1与60000允许；显式开默认阈值remaining1/59000可、59001拒，自定义60000在60000可/60001拒，恰now或过去/Mature true不候选；state1/3/9、null/0/负NextTime、零LandId/null行、now0拒，正future仅候选。
 - 本轮完整Rules488项通过（485+3），重建并实际跑Game109项通过，共597项本轮实际通过。
 - 限制：仅为调用方已解码行与原子的时机布尔候选，不验证时间来源、服务器权威/nextTime语义或真实同步；Enabled仅是纯策略字段不是生产已开启。接口叫speedUpFree/无参不等于真的免费，未验证每日次数、道具消耗、经验守卫、冷却、平台/版本、结果到账；没有构造/发送`speedUpFree`、无意图/回执/重试/策略/Host/实机。Eligible不是动作授权，继续默认关闭。
+
+## 本轮新增（goal round 107）
+
+- 新增 Game `GardenLand/GardenLandHarvestPreflight.cs` 与只读结果 `GardenLandHarvestPreflightResult(Evaluated,Reason,Error,Summary?,Selection?)`。Evaluate(rawSyncJson?, nowUnixMs, maxHarvestCount, evaluateExperienceGuard?) 依次调用Round105 ReadJson → Round101 Summarize → Round102/104 guarded selection；不读时钟/文件/账号，不写状态不发请求。
+- 语义：ReadJson失败→Evaluated=false/Reason=Error原错误/Summary=null/Selection=null；输入有效但Summarize拒绝（如now<=0）→false/Reason=Error summary错误/保留失败Summary/Selection=null；Summary有效后即使maxHarvestCount=0/>16或guard缺失/失败，Evaluated=true/Error null并保留Summary、Selection及其Accepted=false原因（或guard stopped accepted true带Stopped）。Reason为最终selection.Reason（successful evaluated）。没有新增规则或放宽验证。
+- 新增3项Game合成测试：有效raw JSON含state3及state2到期、state1生长、空对象→rows排序、Empty[4]/Mature[2,5]，上限2通过调用方Allowed返[2,5]仅回调2次；guard第二块Blocked只[2]/停3且后续5不调用；max0不回调保留Mature[2,3,5]但Selection拒；null guard拒；坏JSON/重复键/missing map/坏行/零时钟在评估或选择前失败无候选且guard不调用。
+- 本轮完整Game112项通过（109+3）；Rules未改，沿用上轮实际完整488项，共600项已有通过证据。测试仅合成raw字符串/显式整型时间/手造ExperienceGuardDecision，不是实机/网络/配置。
+- 限制：仍是只读合成函数链，仅已解码字符串非原始字节，时间ISO近似与可信度未确认；调用方给的经验决策不是实际经验估算/服务器证据，guard回调可任意构造。无真实账号同步适配、IStrategy/Host运行循环、收获命令/预算执行/结果确认/错误重试/意图耐久/回执/冷却/实机。Evaluated表示内部完成评估、Selection候选/Allowed均不是动作或游戏授权。
 
 ## 已知边界
 

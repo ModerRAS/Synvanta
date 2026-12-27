@@ -142,3 +142,4 @@
 - round104 增补：纯 `GardenLandHarvestGuardedSelectionRules` 在有序有限候选上逐块消费调用方给的ExperienceGuardDecision：仅精确Allowed继续，首次Blocked/未知值立刻停后续并保留之前允许候选及Stopped/GuardReason；guard缺失/返回null/异常或坏上限/汇总整体失败空候选。3新Rules测试；本轮完整Rules483+Game109实际通过=592。未估经验/取真实evidence/执行收获或预算；Accepted/候选不是授权，无Host发送。
 - round105 增补：`GardenLandSyncInputReader.ReadJson(string?)` 在物化前递归拒重复属性（json-duplicate），空白/坏语法/错shape严格失败空行，再复用canonical Read。2新Rules测试；本轮完整Rules485+Game109实际通过=594。仅已解码string不验证原始字节/网络完整性，仍无真实时钟权威/经验/土地动作/持久意图/Host发送。
 - round106 增补：纯 `GardenLandFreeSpeedUpRules` 默认关闭/阈值59000最大60000，仅显式开启且有效state2未熟行、正NextTime、now>0、0<剩余<=阈值时给时机候选，not eligible不自动请求；3新Rules测试；本轮完整Rules488+Game109实际通过=597。不证明免费或每日次数/道具/经验/到账，无实际speedUpFree动作/账本/回执/Host/发送，默认仍关闭。
+- round107 增补：Game 只读 `GardenLandHarvestPreflight` 串联严格raw JSON输入、数值到期分类与显式上限/调用方经验决策筛选，输出分开的Evaluated/Summary/Selection；坏输入/时钟不评估，guard拒绝只保留此前候选并停后续，Evaluated不等于可收获。3新Game测试；本轮完整Game112通过（109+3）+上轮Rules488证据=600。仅合成组合，无真实同步/经验证据/实际收获/Host发送或账本。
