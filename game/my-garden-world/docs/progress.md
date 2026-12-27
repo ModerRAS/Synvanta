@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round184）轮回便签纯奖励候选启动：CyclicNoteRewardCandidateRules默认RewardClaimEnabled=false，仅纯领取不提供自然推进能力；显式模型需活动4002/phase2/正batch/可信时/会话guard/权威快照/无自然或其他写副作用已确认/recvMap可读/恰好3正唯一合法槽。仅Completed+RecvMapClaimable Yes且AlreadyClaimed No的槽按原顺序成候选。4新Rules测试；本轮重建完整实跑Rules628+Game199=827零警告错误。无enter/领奖/回执/授权。
+> 2026-12-28（round185）轮回便签纯奖励尝试账本：独立CyclicNoteAttemptRules键(batchId,不透明PeriodKey,TaskId正)；AttemptId正严格升序，Pending→InFlight→Confirmed/BusinessRejected/Unknown，Unknown仅显式解；任一未决全局阻，任何已记目标终态不重试。值Equals/哈希。3新Rules测试；本轮重建完整实跑Rules631+Game199=830零警告错误。仅内存状态无Store/codec/RPC，无自然推进。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1606,3 +1606,12 @@
 - 新增4项Rules Facts：策略默认/关闭/null/与故事开关解耦；模型缺失/活动存在类型4002/非2阶段/批次null0负/时或会话或权威或排除自然副作用或recvMap不可读各拒，green仅返回Completed+Claimable+未领id11；槽0/2/4/default、null条目/非正/重复id/坏Fact均整拒，全部不合格/Unknown无候选，long.Max正TaskId可候选；合格/不合格混合只输出合格槽并按输入顺序，unknown/claimedYes/skipped，空/无claimable reason；反射验证策略仅一个public属性且无Natural/Complete能力位、关闭时即使模型green零候选、故事与便签活动类型不同且故事开关不能启便签。
 - 本轮重建后分别实际完整跑Rules628（624+4）与Game199（重跑），总计827，0警告0错误。
 - 限制：仅纯只读单快照选择；无真实并权威快照/recvMap读取、任务完成自然进度评估、活动enter的副作用/成本验证、收益价值未知、最高奖励选择未实现。无持久尝试账本/回执确认/防重/恢复/自动推进/Host/RPC或发送；candidate不是可领、已领、授权或到账证明。便签自然推进仍明确不做。
+
+## 本轮新增（goal round 185）
+
+- 新 `Rules/CyclicStory/CyclicNoteAttemptRules.cs`：轮回便签纯奖励尝试的独立内存账本（不复用故事类型/键，避免order/task语义混用）。`CyclicNoteAttemptKey(long BatchId,string PeriodKey,long TaskId)`要求BatchId>0/TaskId>0/PeriodKey非空白不透明（大小写和空白原样、不验证服务端周期）；`Phase Pending1/InFlight2/Confirmed3/BusinessRejected4/Unknown5`；`Outcome Confirmed1/BusinessRejected2/Unknown3`；Entry(AttemptId,Key,Phase)；Ledger ImmutableArray自定义Empty及结构值Equals/GetHashCode（逐Id/Phase/Key，字符串值语义）。
+- IsValid：entries非default/条目非null/AttemptId正且严格升序、Key合法、Phase1..5、全账本Key唯一、任一Pending/InFlight/Unknown全局最多一个。Reserve先验state→attemptId>0→key合法→id未重复→同Key任何阶段未记→无未决；接受仅插入Pending按AttemptId升序，拒绝返原state或坏输入归一Empty。MarkInFlight仅Pending→InFlight；SettleInFlight仅InFlight→明确Outcome终态；ResolveUnknown仅Unknown→Confirmed或BusinessRejected（不能再次Unknown），其他相位/不存在/非法outcome拒。
+- 粘性/串行安全：任何未决全局阻断新任务；Confirmed/BusinessRejected/Unknown条目均不自动清除，同BatchId+PeriodKey+TaskId以后永不Reserve（安全失败不重试）；不同taskId、区分大小写period或新batch仅在没有未决时可记，但PeriodKey仍信任调用方。无自动标记InFlight、无推断、无回执、无到期/跨周期roll、无重开API；纯账本自身不检查CyclicNoteRewardPolicy或是否来自recvMap候选，须未来策略层只在明确候选后调用（当前未接线）。不实现自然推进。
+- 新增3项Rules Facts：空有效/Reserve→Pending/重复id/同目标/未决跨task全阻/零负id/坏key null、batch/task零负、period空tabnull；Pending→InFlight→Confirmed严格相位、非法outcome99/不存在/错误相位；BusinessRejected粘性、不同task/period在新无未决时可记；Unknown全阻、只显式Resolve为Confirmed/BusinessRejected、错误再次Unknown/错误相位/非法id均拒且原Unknown不变；default/null/乱序/重复id/坏phase/null或空白key/重复目标/两未决均invalid四操作归一Empty；重放值Equal哈希Equal、字符串副本与Clone key结构Equal、InFlight两路径一致、终态不等。
+- 本轮重建后分别实际完整跑Rules631（628+3）与Game199（重跑），总计830，0警告0错误。测试fixture显式null密钥直接交Rules避免helper合并；未改变生产规则。
+- 限制：仅纯内存状态机，无codec/FileStore/租约/协调器/持久恢复；无真实recvMap/自然完成/奖励到账/权威周期验证。便签自然推进、最高奖励选择、付费刷新、enter、recvTaskRwd、分享/SDK/网络/Host全部未实现；纯状态不是可领取或动作授权。

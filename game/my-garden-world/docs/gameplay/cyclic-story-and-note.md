@@ -170,3 +170,8 @@
 
 - 开始轮回便签 `CyclicNoteRewardCandidateRules` 纯奖励候选：独立策略仅一个默认关闭的RewardClaimEnabled，不提供自然推进或最高奖励开关。要求显式活动存在且类型4002、phase2、正batchId、可信时间、会话/guard允许、权威快照确认、无自然推进或其他写副作用确认、recvMap可读。
 - 权威槽必须恰好3个、TaskId正且唯一、Fact枚举合法；只把Completed Yes、RecvMapClaimable Yes、AlreadyClaimed No的槽按原顺序列为候选，不猜Unknown。任何未知/不合格不会生成请求。4新Rules测试；本轮重建完整实跑Rules628+Game199=827，零警告错误。不读取真实recvMap、不调用enter/付费刷新/自然完成/recvTaskRwd、无写账本/回执/Host；纯候选不是授权。
+
+## 当前实现进度（round185）
+
+- 新增 `CyclicNoteAttemptRules` 纯内存便签奖励尝试账本：独立BatchId/不透明周期/TaskId键、AttemptId有序，Pending→InFlight→Confirmed/BusinessRejected/Unknown；仅显式ResolveUnknown可解，未决全阻，已记目标终态不重试。
+- 3新Rules测试；本轮重建完整实跑Rules631+Game199=830，零警告错误。仅状态机无codec/文件/协调器/持久恢复/真实回执/周期权威；未与奖励候选组合，无enter/自然推进/付费刷新/RPC/Host，不是授权。
