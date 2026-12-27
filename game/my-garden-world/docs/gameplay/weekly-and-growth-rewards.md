@@ -156,3 +156,7 @@
 ### round140 增补
 
 - 纯 `WeeklyRewardActionCooldownCodec` v1严格3外层（version受支持、until null/正long、activeAction精确8字段结构身份）；分空白/语法/schema（含嵌套非法身份与类型）/版本/state错误，Serialize仅有效冷却。3新Rules测试；本轮重建完整实跑Rules546+Game147=693，0警告错误。仅编解码，无FileStore锁恢复/真实业务失败证据/自动冷却预算资格联动/Host发送，非授权。
+
+### round141 增补
+
+- Game `WeeklyRewardActionCooldownFileStore`显式路径保存单身份绑定冷却值，Read Missing/Valid/Invalid不覆坏；Write严格Codec验证后CreateNew临时文件WriteThrough/Flush(true)+Move，可选合作.lock租约互斥但Write不自动获锁。2新Game真实临时FS测试；本轮Game完整149实跑通过，Rules546未改未重跑（上轮通过）总695，0警告错误。无多动作协调账本/实际失败证据/自动到期或资格联动/Host发送，非授权。
