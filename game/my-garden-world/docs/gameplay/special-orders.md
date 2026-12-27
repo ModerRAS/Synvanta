@@ -142,3 +142,8 @@
 
 - 新增 `SpecialOrderVideoFailureCooldownFileStore` 显式路径存储：Missing/Valid/Invalid区分，已验证账本确定性JSON经同目录临时文件写出、flushToDisk与原子覆盖；不自动清过期、不改写损坏文件。可选合作`.lock`租约，不等待、不自动用于Write，Dispose释放。
 - 3新Game真实临时目录测试；本轮分别完整实跑Rules594+Game163=757，零警告错误。仍无协调器/回读确认、真实证据或时钟、自动清理/迁移/掉电恢复实测；纯阻断账本存储未接入任何视频或分享/SDK动作，非执行授权。
+
+## 当前实现进度（round163）
+
+- 新增 `SpecialOrderVideoFailureCooldownCoordinator` 绑定单规范键，在合作租约下显式记录失败或确认成功清除：读→纯规则→写→回读结构等值才Applied；写入IO失败PersistenceFailed，不可用/拒绝单独区分。`Inspect`只读评估该键是否阻断，未自动清过期。
+- FileStore对数据路径为目录明确返回Invalid读取失败。3新Game真实文件测试；本轮完整实跑Rules594+Game166=760，零警告错误。PersistenceUnverified仅实现未确定性故障注入；仍无真实证据/时钟、多键事务、视频动作/奖励或Host发送，非授权。

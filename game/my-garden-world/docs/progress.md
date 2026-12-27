@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round162）特殊订单视频失败冷却显式路径FileStore：缺失/有效/无效读出；Write经Codec验证、同目录临时文件flushToDisk/无BOM UTF8/原子Move覆盖并清临时；可选合作独占.lock（不自动参与读写）；不自动清过期或改损坏文件。Game新增3真实临时目录测试；本轮分别完整实跑Rules594+Game163=757零警告错误。仍纯存储无真实证据/协调器/视频动作。
+> 2026-12-28（round163）特殊订单视频冷却显式键协调器：绑定一个canonical键，RecordExplicitFailure/ClearAfterExplicitConfirmedSuccess经非阻塞租约→读→纯规则→写→回读逐项结构等值才Applied；Inspect只读按同键评估不自动清理；不可用/拒绝/持久失败/未核实独立状态。修复FileStore把目录数据路径误报Missing为Invalid read-failed。3新Game真实文件测试；本轮完整实跑Rules594+Game166=760，0警告错误。仍无真实证据/视频动作。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1372,3 +1372,13 @@
 - 新增3项Game真实系统临时目录测试：缺失→写空精确JSON→新实例Valid+空，写两类规范键/过期保留/清除单键保留另一键/回写空、无残tmp或lock；构造空白/null Write/坏值/坏键Argument且不建目录，损坏文件Read Invalid分类且非法Write不覆盖，之后有效Write恢复；可选租约两实例互斥/错误码/同实例重入拒绝/持有中Write不被自动锁阻/Dispose释放可再取。
 - 本轮分别实际完整跑Rules594（上轮后无规则改动、本轮重跑）与Game163（160+3真实临时目录），总计757，0警告0错误。
 - 限制：只单文件显式路径与进程内锁保护，原子Move fsync为尽力，不做目录fsync/掉电恢复实测/跨进程公平锁/事务协调器/回读确认/迁移/temp遗留自动恢复；无真实失败/成功采集、自动过期清理、时钟/账号范围；未接入任何视频流程或分享/广告/SDK/发送，存储通过不等于奖励可领或动作授权。
+
+## 本轮新增（goal round 163）
+
+- 新 `Game/SpecialOrders/SpecialOrderVideoFailureCooldownCoordinator.cs`：状态Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified/Evaluated；结果`(Status,Reason,Failures?,CoolingDown?,UntilMs?)`；行为仅显式键冷却存储协调，不是视频领取/发送。
+- 构造要求非null store和Rules合法canonical expectedKey（share正、Kind7/8或Box正）；每实例只操作这一键，保留同文件其它键状态。`RecordExplicitFailure(failedAtMs)`与`ClearAfterExplicitConfirmedSuccess()`固定：取非等待可选独占租约；失败Unavailable lock busy/unavailable无状态变更；读Missing按Empty，Invalid→Unavailable保留原文件；Rules非法/拒绝→Rejected原状态；未变化→Applied不写；变化则_store.Write→IO/Unauthorized→PersistenceFailed null；再_store.Read仅Valid且逐项键/until结构相同才Applied返回next，否则PersistenceUnverified null（不宣称写入或成功证据）。
+- `Inspect(nowMs)`持有同合作租约只读：Missing空账本，Invalid Unavailable，合法则Rules.Evaluate(_expectedKey,now)；返回Evaluated+CoolingDown/UntilMs/原因和当前不可变字典，不删除过期条目不写文件。负now由规则保守阻但结果附时间无效原因；协调器无权跨Scope选择/移键。
+- 修复 `SpecialOrderVideoFailureCooldownFileStore.Read`：`Directory.Exists(_path)`先判Invalid `special-video-cooldown-file-read-failed`，不再被File.Exists目录=false误归类Missing导致Inspect假报无冷却。真实测试用只读现有有效账本触发Write失败，而非目录冒充缺失；FileStore测试追加目录目标分类。
+- 新增3项Game真实临时目录测试：新建→Inspect Missing Evaluated no-entry；显式失败持久化/新实例Inspect起点/截止即过期但仍留条目；不同kind键独立写不互扰；刷新延长；显式成功仅清绑定Satin保留Decorate/再次清空操作Applied；释放租约/无tmp。null store/坏key构造；负时间Rejected且不写文件；坏until账本三操作Unavailable不覆盖。持有租约三操作Unavailable busy不改状态；只读有效账本写失败PersistenceFailed+理由/无tmp/lease释放/原状态仍读出；无变更清空不写仍Applied。
+- 本轮实际完整跑Rules594（无规则改动、重跑）和Game166（163+3，重建），总计760，0警告0错误。`PersistenceUnverified`分支已实现但未做确定性故障注入实测，不宣称覆盖。
+- 限制：单文件单键绑定的显式协调器，无统一多键/交易/回滚、无目录fsync掉电保证、租约仅合作最佳努力、无自动过期清理/真实失败或成功证据来源/时钟；无GameHost策略/真实传输/到账，不接入视频奖励/分享/广告/SDK，该Inspect仅冷却阻断线索不是动作授权。

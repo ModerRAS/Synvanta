@@ -33,6 +33,7 @@ public sealed class SpecialOrderVideoFailureCooldownFileStore
     {
         lock (_gate)
         {
+            if (Directory.Exists(_path)) return new(SpecialOrderVideoFailureCooldownFileStatus.Invalid, null, "special-video-cooldown-file-read-failed");
             if (!File.Exists(_path)) return new(SpecialOrderVideoFailureCooldownFileStatus.Missing, null, null);
             try
             {
