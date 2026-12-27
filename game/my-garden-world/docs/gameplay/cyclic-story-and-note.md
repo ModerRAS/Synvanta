@@ -310,3 +310,8 @@
 
 - 证据旁车store新增显式`QuarantineInvalid(destinationPath)`：持可选证据协作租约，只对解析失败等已确认损坏源执行不覆盖目标（overwrite:false）的File.Move到调用者指定新路径；SourceNotInvalid/DestinationOccupied/Unavailable/Failed原状保留，副本bytes不变、账本不变。人工隔离后可用真实Confirmed的ArchiveConfirmedEvidence归档到空位。
 - 新1项Game真实目录测试覆盖锁忙、目标占用、非法参数、成功隔离与随后修复、有效/缺失源拒绝；最终完整Rules669+Game256=925，零警告错误。仍显式维护非自动恢复，不跨文件系统/跨文件原子/防篡改，无Host/RPC/授权。
+
+## 当前实现进度（round213）
+
+- 轮回故事协调器新增`MarkInFlightIfStillEligible(attemptId,policy,model,periodKey)`：同一账本协作锁下把唯一Pending条目投影移除后复用默认关闭的候选选择与尝试准入，要求该目标仍在候选、模型BatchId与原不透明Period精确匹配，才将Pending受保护转为InFlight并持久回读。
+- 无效id/非Pending/禁用或不合格模型/错key/目标不在候选/其他准入失败均Rejected且账本bytes不变。2项新Game真实目录测试覆盖成功一次、重复拒及各拒绝分支；最终完整Rules669+Game258=927，零警告错误。仍只本地意图守卫，无发送/回执/到账/授权。

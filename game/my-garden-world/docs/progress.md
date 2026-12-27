@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round212）轮回便签损坏旁车显式隔离：EvidenceFileStore新增QuarantineInvalid(destinationPath)，仅在证据旁车内容损坏（非有效/缺失/不可读）且可选证据租约可用时，将原损坏文件不覆盖地原子移到不同显式目的地；目标已占/源非损坏/锁忙/失败均保留原状并返回明确结果。人工隔离后可经ArchiveConfirmedEvidence把真实Confirmed条目归档到空位，账本不回退。新Game真实目录测试覆盖各保护与恢复；完整Rules669+Game256=925零警告。仅显式维护原语，非自动恢复/删除/跨文件事务或授权。
+> 2026-12-28（round213）轮回故事受保护进入在途：CyclicStoryAttemptCoordinator新增MarkInFlightIfStillEligible(attemptId,policy,model,periodKey)，在单一账本协作锁内把本条Pending从真实账本投影移除后复用默认关闭的候选选择/尝试准入，要求模型BatchId与原不透明Period精确匹配且目标仍在当前候选；全部通过才持久InFlight，失败Rejected零写入原Pending不变。新增2项Game真实目录测试；最终完整Rules669+Game258=927零警告。仅本地意图，无发送/回执/到账/授权。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1902,3 +1902,13 @@
 - 新增于`CyclicNoteArchivePolicyWorkflowTests`的1项Game真实目录Fact（Game 255→256）：先真实Confirmed账本且旁车写坏→持store租约时QuarantineInvalid→Unavailable/lock-busy源不动；目标已存在哨兵文件→DestinationOccupied双方bytes不变；空路径和同路径抛ArgumentException；释放锁后隔离→Quarantined、损坏源原bytes迁至新路径、原路径缺失、账本bytes不变、无遗留lock；随后默认ArchiveConfirmedEvidence→Archived写入合格证据，隔离副本/账本仍不变；对有效旁车及缺失路径调用→SourceNotInvalid且有效包/空缺保持，无tmp。
 - 本轮Release重建Game零警告零错误；完整Rules669（未改回归重跑）+Game256=925通过，无失败跳过。
 - 限制：这是操作者显式维护原语，不自动在归档失败时调用，不删除损坏文件只是搬到调用者指定目的地；仍仅本地可选协作锁，直接写者可绕过；File.Move不提供跨文件系统保证，Failed结果仍是原状而未验证回滚；不授权/不验证真实性/不触Host或RPC。
+
+## 本轮新增（goal round 213）
+
+- `Game/CyclicStory/CyclicStoryAttemptCoordinator.cs`新增`MarkInFlightIfStillEligible(long attemptId,CyclicStoryOrderPolicy? policy,CyclicStoryOrderReadModel? model,string? periodKey)`。与note对应的守卫方法：一个`_store.TryAcquireExclusiveLease`内读取实际账本；缺失/无效账本Unavailable；先调用纯`CyclicStoryAttemptRules.MarkInFlight(current,attemptId)`仅作内存校验（无效id/不存在/非Pending得Rejected、当前账本返回）；不写文件。
+- 校验Pending条目的Key后，先`CyclicStoryOrderCandidateRules.Evaluate(policy,model)`：无候选→Rejected+原纯原因（含默认关闭、模型不可用等）；候选非空但本条OrderIdx不在其中→Rejected/`cyclic-story-attempt-target-not-current-candidate`。再要求model非null且BatchId==条目Key.BatchId、periodKey逐序等于条目Key.PeriodKey，否则Rejected/`cyclic-story-attempt-key-not-current`。候选选择与key皆基于调用方给定的调用时模型/不透明周期，绝不使用本机时钟生成或验证真实周期。
+- 投影`projected=current with Entries=Remove(本条entry)`后调用纯`CyclicStoryOrderAdmissionRules.Evaluate(policy,model,projected,periodKey)`，使守卫能验证这条待执行意图在新计划下仍被准入，又不因它自己仍是唯一Pending而被“未解决尝试”自阻断；其他未决/重复已记录目标仍由原准入规则拒绝。准入失败Rejected+原原因并返回原current。全部通过才`Persist(current,change)`写InFlight原子替换+回读，成功Applied；重复调用/已脱Pending→Rejected/cyclic-story-attempt-not-pending且bytes不变。
+- 新增`CyclicStoryGuardedInFlightTests`2项Game真实临时目录Fact：①答应准入的Pending(7,order0,batch99,period原样)→合法新计划/原period→Applied InFlight、账本真实读回，二次同调用Rejected not-pending且文件bytes不变、无lock/tmp；②7种拒绝：默认关policy、模型活动不存在、错period、错batch、目标未被当前候选包含、null model、不存在id；均Rejected、结果与原Pending账本同值、实际文件仍Pending原bytes。断言含自有key/target/not-found原因。
+- 原`Reserve/MarkInFlight/SettleInFlight/ResolveUnknown`未变，仍是显式低层原语；新方法只是调用方显式触发的额外资格门，不自动发请求、不证明服务端已派发/确认/到账，也不改变AdmitAndReserveFirst。未改Rules。
+- 最终Release重建Game零警告零错误；完整Rules669（回归重跑）+Game258（256→258）=927通过，无失败跳过。
+- 限制：资格输入仍是调用方提供模型/周期，不独立证明服务器权威/新鲜度；投影校验后到持久化期间均在同一账本协作锁，外部直接写者仍可绕过可选锁。成功只记录InFlight本地意图，无Host/RPC/真实发送回执或奖励；没有引入持久证据归档。

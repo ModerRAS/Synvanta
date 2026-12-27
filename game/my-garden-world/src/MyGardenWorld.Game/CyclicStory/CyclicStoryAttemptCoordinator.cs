@@ -66,6 +66,38 @@ public sealed class CyclicStoryAttemptCoordinator
         return Persist(current, change);
     }
 
+    /// <summary>
+    /// Guarded Pending-to-InFlight transition under one ledger lease. Re-evaluates the fresh default-off story plan
+    /// against the actual ledger with only this pending entry projected as absent, then requires this entry to
+    /// still be one of the proposed candidate orders with the exact model batch and opaque period key. All checks
+    /// are local and read-only; a rejected gate never writes. Success records intent only, not dispatch or reward.
+    /// </summary>
+    public CyclicStoryAttemptCoordinatorResult MarkInFlightIfStillEligible(
+        long attemptId,
+        CyclicStoryOrderPolicy? policy,
+        CyclicStoryOrderReadModel? model,
+        string? periodKey)
+    {
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return Unavailable(leaseError ?? "cyclic-story-attempt-file-lock-unavailable");
+        var read = ReadState();
+        if (read.Ledger is null) return Unavailable(read.Error!);
+        var current = read.Ledger;
+        var change = CyclicStoryAttemptRules.MarkInFlight(current, attemptId);
+        if (!change.Accepted) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, change.Reason, current);
+        var entry = current.Entries.Single(e => e.AttemptId == attemptId);
+        var selection = CyclicStoryOrderCandidateRules.Evaluate(policy, model);
+        if (selection.Candidates.IsEmpty) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, selection.Reason, current);
+        if (!selection.Candidates.Any(c => c.OrderIdx == entry.Key.OrderIdx))
+            return new(CyclicStoryAttemptCoordinatorStatus.Rejected, "cyclic-story-attempt-target-not-current-candidate", current);
+        if (model is null || model.BatchId != entry.Key.BatchId || !string.Equals(periodKey, entry.Key.PeriodKey, StringComparison.Ordinal))
+            return new(CyclicStoryAttemptCoordinatorStatus.Rejected, "cyclic-story-attempt-key-not-current", current);
+        var projected = current with { Entries = current.Entries.Remove(entry) };
+        var admission = CyclicStoryOrderAdmissionRules.Evaluate(policy, model, projected, periodKey);
+        if (!admission.Eligible) return new(CyclicStoryAttemptCoordinatorStatus.Rejected, admission.Reason, current);
+        return Persist(current, change);
+    }
+
     public CyclicStoryAttemptCoordinatorResult Reserve(long attemptId, CyclicStoryAttemptKey? key) =>
         Execute(state => CyclicStoryAttemptRules.Reserve(state, attemptId, key));
 
