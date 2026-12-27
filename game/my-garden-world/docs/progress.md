@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：每日任务纯规则受控单任务规划与回执证据——默认禁用、启用后按 taskId 升序只选一条 `gs.taskDly.recv {id}`、不暴露宝箱或 enter；回执只在权威快照任务条目仍有效且同任务/类型 recvMap 从发送前未领变为已领时确认，分数变化不算确认。**仍只有纯规则，没有每日任务 Game/Host 适配、耐久意图账本、发送器或任何真实写入**。
+> 2026-12-27 本轮新增：每日任务只领单任务的游戏适配器与宿主组合——canonical `taskTot.dly` 严格全快照投影、默认禁用策略、仅参数 `taskId` 的 `mygarden.dailytask.recv`、耐久 expected effect 记录类型/目标、注入时钟+显式时区决策时重算、仅同 ActionId/同业务日/任务目标未变且 recvMap 新增 id/type 的关联确认。真实 Synvanta 引擎+SQLite 临时库验证确认一次重启不重发、禁用零派发、Accepted 无关联证据在途跨重启不重发。**没有宝箱/enter 动作，仍无真实发送器/同步/实机，四个单玩法宿主尚不能共宿**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -28,6 +28,7 @@
 | 收藏游戏适配器与宿主组合（第三项玩法） | `src/MyGardenWorld.Game/Collection/`、`src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs` | 新增 3 项适配器测试 + 3 项真实引擎 SQLite 临时库测试（合计 6 项）；完整游戏方案 195 项通过（规则 161 + 适配/宿主/CLI 34）。严格三线 `line11/12/13` 全快照 schema（exp 必须 DecimalValue 在范围内、recvIds 严格递增正整数，不接受 delta）、仅全三线合法账本才归一化；动作只含 `type`，expected effect 记录 `type` 与候选档位证据；前置条件重算纯规划；verifier 仅同 ActionId 完整快照同线保留旧 recvIds 并新增至少一个候选档位才 Confirmed。真实 SQLite 引擎测试覆盖确认一次重启不重发、策略禁用零派发、Accepted 但无关联证据的在途动作跨重启不重发 | 仍由测试世界注入观察源/执行器，无真实同步/回包/发送器/登录；无独立收藏账本，复用引擎 ActionRecord/单槽；真实 `{type}` 线缆编码与回包 error 提取未接；同一宿主不能同时注册三个玩法 |
 | 每日任务只读配置与扫描（纯规则，第四项玩法） | `src/MyGardenWorld.Rules/DailyTasks/`、`docs/gameplay/daily-task.md` | 新增 5 项测试；完整游戏方案 200 项通过（规则 166 + 适配/宿主/CLI 34）。`DailyTaskStaticConfigReader` 严格解析 `c_task_dly` 的真实 11 个任务（id/type/score/rewards）与 id=-1 元数据行 `$boxes`/`$refreshTime`；临时探针与旧 JS 对 17 份历史配置的 187 个任务、51 个宝箱及刷新字段哈希全部一致，临时工具已删除。`DailyTaskSnapshotReader` 仅接受 canonical `taskTot.dly` 的 taskMap/progress/recvMap/score/uTime，任务条目坏字段逐项保留拒绝原因、共享账本畸形整轮阻断。`DailyTaskScanPlanner.Scan` 显式接收业务日与 `TimeZoneInfo`，输出 ScanOnly/RequestAttempted=false/WritesSupported=false；候选按 taskId 升序，需合格配置、目标/实际进度/分值、status（缺省推导；存在必须1）、type/id 均未领、非空合法奖励；不生成任何请求、不领宝箱 | 仅只读扫描；无每日任务 Game 适配器/宿主、任务或宝箱规划/发送、分数估算、失败冷却、耐久意图或实机验证；快照包装别名/时间单位仍待验证，当前 canonical 形状仅来自旧代码证据 |
 | 每日任务受控单任务规划与回执证据（纯规则） | `src/MyGardenWorld.Rules/DailyTasks/DailyTaskClaim.cs` | 新增 4 项测试；完整游戏方案 204 项通过（规则 170 + 适配/宿主/CLI 34）。`DailyTaskClaimPolicy.AllowTaskClaim` 默认 false/null/false 都 zero requests；启用后复用只读 scan，scan blocked→preflight-blocked、无候选→no-eligible；候选按 taskId 升序只选最小一条，唯一请求形状 `DailyTaskPlannedRequest(Id)` 仅表达 `{id}`，不规划宝箱/enter。`SummarizeResponse` 业务错误→Rejected；解析失败→LedgerKnown false；要求 after taskMap 条目仍有效（目标等于计划值、taskId 相符、status 非2/非法）、after recvMap 含该 id 或 type、且基线未领才 Confirmed；仅分数上升、无关键、已领基线、改目标、矛盾 status、删条目均不确认 | 仅无状态纯规则/证据函数；尚无持久阻断、Game 适配器/认证关联、引擎动作、冷却/预算/宝箱计划、分数估算与实机验证；不能把本证据函数当成已接线的到账确认 |
+| 每日任务游戏适配器与宿主组合（第四项玩法） | `src/MyGardenWorld.Game/DailyTasks/`、`src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs` | 新增 3 项适配器测试 + 3 项真实引擎 SQLite 临时库测试（合计 6 项）；完整游戏方案 210 项通过（规则 170 + 适配/宿主/CLI 40）。严格 canonical `taskTot.dly` 全快照 schema 含 taskMap/progress/recvMap/score/uTime（仅 DecimalValue/IntegerValue/Null/Bool 领域形状，不接受 delta）；归一化过滤坏单任务条目、共享账本畸形拒绝。动作只有 `mygarden.dailytask.recv`，参数仅 `taskId`，耐久 expected effect 记录 taskId/type/targetCount；无 `recvBox`/`enter` catalog。precondition 用注入 IClock + 显式 TimeZoneInfo 重算；verifier 只认同 ActionId、Applied 完整快照、同业务日、基线目标/进度/未领有效、after taskMap 条目目标未变且 recvMap 新增 id/type 的 pure 证据，分数上升/无关键/改目标/矛盾 status/新日不确认。真实引擎+SQLite 测试覆盖确认一次重启不重发、禁用零派发、Accepted 无关联证据在途跨重启不重发 | 仍由内存测试世界注入；无真实发送器/同步/回包错误提取/凭据，无宝箱规划/开关、普通轮预算或自动 enter；无独立每日任务耐久账本（复用 ActionRecord/单槽）；未实机；四玩法不能共宿 |
 | 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：174 项通过（规则 152 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
@@ -35,7 +36,7 @@
 1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、WebSocket 文本封装、异步请求会话、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是真实连接重连/登录握手、同步状态接入、可交互控制台/凭据管理及授权后的实机只读基线（联网与写入须另行明确批准）。
 2. 成就：纯规则配置/扫描、显式策略单次领取规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是单一组合宿主（与签到共用同步投影和动作路由）、仅 `{id}` 的发送器、真实同步观察接入、独立证据账本/更多崩溃矩阵及授权后的实机验证（默认关闭，未实机验证）。
 3. 收藏：纯规则配置/账本扫描/规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是只编码 `{type}` 的发送器、真实同步/回包接入、完整失败/超时/重启矩阵、统一组合宿主与授权后的实机验证（默认关闭，未实机验证）。
-4. 每日任务：只读配置/快照/资格扫描（5 项测试）与默认禁用的纯规则单任务规划/回执证据（4 项测试）已落地；下一步是 Game 适配器（仅 task recv、严格全快照与业务日/时区投影、决策时重算、关联证据）、真实引擎 SQLite 闭环、耐久意图/非确认阻断，随后再单独设计宝箱与预算/冷却；不得继承旧普通轮写入或自动 `enter`（当前零写，未实机验证）。
+4. 每日任务：只读配置/快照/扫描、默认禁用的纯规则单任务规划/回证、Game 适配器与引擎 SQLite 临时库闭环已通过；下一步是真实发送器的 `{id}` 线缆编码与回包错误提取、普通轮预算与失败冷却、独立宝箱开关/动作/证据（未设计实现）、分数估算、统一多玩法宿主及授权后的实机验证；不得继承旧普通轮自动 `enter`（当前默认关闭，未实机验证）。
 5. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
@@ -134,9 +135,16 @@
 - `SummarizeResponse` 只用新权威快照 `taskTot.dly`：错误信息/空白→Rejected；共享账本或快照解析失败→LedgerKnown false；after taskMap 的该任务必须存在、目标值等于计划 target、taskId 相符或缺失、status 为缺失或1/3（2 与已领 recvMap 矛盾时不确认）；after recvMap 命中 taskId 或 type 且 wasReceivedBefore=false 才 Confirmed。仅分数提升、进度变化、无关 recv 键、删旧标记/任务条目、改目标或发送前已领均不确认。
 - 新增 `DailyTaskClaimTests` 4 项并通过；完整游戏方案 204 项通过（规则 170 + 适配/宿主/CLI 34）。仍没有每日任务 Game/Host 端口、耐久意图/阻断、引擎调度、成功证据关联 ActionId 或任何真实同步/写入；策略是无状态函数，不能声称具备持久非确认阻断。
 
+## 本轮新增（goal round 17）
+
+- 新增 `MyGardenWorld.Game/DailyTasks`：严格 canonical snapshot → `taskTot.dly` 领域全快照 `taskMap/progress/recvMap/score/uTime`；`TryFromSync` 仅保留无 error 的单任务条目（坏条目等同拒绝候选），共享 progress/recvMap/score/uTime 畸形仍归一化失败。`DailyTaskGameValues` 参数仅一个正整数 `taskId`；expected effect 严格记录 taskId/type/targetCount 作为耐久证据，非线缆字段。`DailyTaskObservationNormalizer`/`DailyTaskActionCatalog` 仅注册唯一 `mygarden.dailytask.recv`；无 recvBox/enter 类型。
+- `DailyTaskStrategy` 与 `DailyTaskPreconditionEvaluator` 使用显式 `TimeZoneInfo`；策略用 StrategyContext.Now、前置条件用注入 IClock 重算只读纯规划并确认同任务。`DailyTaskVerifier` 仅对同 ActionId 的 Applied 完整快照，要求同一业务日（基于动作 DispatchTime/评估时刻+显式时区）、基线目标/进度/未领有效、after 任务 ledger 仍有效且 recvMap 新命中 id 或 type 才 Confirmed；仅分数上升、无关键、目标变化、矛盾 status 或新日快照不确认。声明受影响路径 taskMap/recvMap/score，不声称支持宝箱/enter。
+- Host 新增 `DailyTaskHostConfiguration(Config, Policy, TimeZone, Clock)`、`CreateDailyTaskConfiguration`（policy null 默认 Disabled）、`AddMyGardenWorldDailyTasks`、`BuildDailyTaskHost`；复用引擎持久 ActionRecord（taskId/type/target 证据）与 action_slot 作为在途阻断，不是每日任务专属账本。
+- 新增 `DailyTaskGameAdapterTests` 3 项（归一化/过滤/畸形、catalog 无 enter/box、verifier 同 ActionId 同业务日证据及否定用例）与 `DailyTaskHostIntegrationTests` 3 项（真实 Synvanta 引擎+SQLite 临时库：启用确认一次重启不重发、禁用零派发、Accepted 无关联证据在途跨重启不重发；内存测试世界，无 Socket）。完整游戏方案 210 项通过（规则 170 + 适配/宿主/CLI 40）。
+
 ## 已知边界
 
 - `MyGardenWorld.Game` 是适配器项目，尚无生产宿主、真实网络会话、控制台入口；没有发过任何真实游戏请求。
 - 没有长期运行的进程、没有运行中服务；所有测试都是本地短进程单元测试。
 - 收藏已有纯规则 + `Game` 适配器 + `Host` 本地 SQLite 临时库测试；仍无真实发送器/同步经验与回包接入、独立耐久账本或实机验证，且三个单玩法注册尚不能共宿同一容器。
-- 每日任务目前只有严格配置/只读扫描与默认禁用的纯规则单任务规划/回执证据：没有 Game/Host 接入或实际发送/排队/宝箱/自动 enter 代码路径，没有分数估算、失败冷却、持久账本或 ActionId 关联；canonical 快照包装、uTime 时区/刷新语义、服务端回包字段与真实证据仍待真实验证。
+- 每日任务已有纯规则 + 仅单任务的 Game 适配器 + Host 本地 SQLite 临时库测试（默认禁用）；仍无真实发送/同步/回包错误提取、宝箱开关/动作、普通轮预算/冷却、独立分数估算或每日任务耐久账本；canonical 快照包装、uTime 时区/刷新语义与服务端真实回包仍待验证，四玩法注册不能共宿。

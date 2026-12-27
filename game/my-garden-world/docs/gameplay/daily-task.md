@@ -1,6 +1,6 @@
 # 每日任务：玩法要求与限制
 
-> 状态：部分实现（纯 C# 只读配置/扫描与默认禁用的纯规则单任务规划/回执证据已落地；未实现 Game/Host 适配、耐久意图账本、实际发送器、宝箱规划或自动 enter，未实机验证，当前没有任何每日任务写能力）。
+> 状态：部分实现（纯规则只读配置/扫描/单任务规划回证及 Synvanta 仅单任务游戏适配器/宿主 SQLite 临时库闭环已落地；未实现真实发送器、真实同步/回包、宝箱规划、自动 enter、独立耐久账本或实机验证，当前生产无真实写能力）。
 
 > 只读研究基线：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。核心证据是 `work/daily-task-config.mjs`、`work/daily-task-state-snapshot.mjs`、`work/daily-task-state.mjs`、`work/daily-task-line.mjs`、`work/daily-task-only-gate.mjs`、`work/automation-settings-normalize.mjs`、`work/automation-settings-defaults.mjs`。旧指南、旧测试及注释中的实测陈述只作交叉线索；本次未执行旧程序。
 
@@ -69,7 +69,7 @@
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
 
-> 实现进度（2026-12-27）：`MyGardenWorld.Rules/DailyTasks/` 已落地 `DailyTaskStaticConfigReader`（严格 `c_task_dly` 任务/宝箱/刷新元数据）、`DailyTaskSnapshotReader`（仅 canonical `taskTot.dly`，逐任务坏字段保留拒绝原因，共享账本畸形整轮阻断）、`DailyTaskScanPlanner.Scan`（显式业务日/时区只读资格报告）、`DailyTaskClaimPlanner.Plan` 与 `SummarizeResponse`（默认禁用；启用后按 taskId 升序只选一条 `gs.taskDly.recv {id}`；回执只在 after 任务目标仍一致且 recvMap 由未领变已领时确认，分数上升不算确认）。共 9 项每日任务纯规则测试通过；与旧 JS 对 17 份历史配置的 187 个任务、51 个宝箱字段哈希一致，临时工具已删除。扫描报告固定 `ScanOnly=true`、`RequestAttempted=false`、`WritesSupported=false`；规划只有纯规则无状态输出，**没有 Game/Host 适配、真正发送或排队、宝箱开关/规划、自动 enter、分数估算、冷却、耐久意图账本、ActionId 关联证据或真实同步/实机验证**。剩余写契约按第 6、9 节继续验证后再落地，绝不继承旧普通轮默认开启或自动进入。
+> 实现进度（2026-12-27）：`MyGardenWorld.Rules/DailyTasks/` 的配置/快照/只读扫描/默认禁用单任务规划与 `SummarizeResponse` 已落地（9 项纯规则测试；旧 JS 对 17 份历史配置 187 任务/51 宝箱哈希一致，临时工具已删）。`MyGardenWorld.Game/DailyTasks/` 与宿主新增 canonical `taskTot.dly` 全快照 schema/归一化（坏单任务条目过滤，共享账本畸形拒绝）、仅 `mygarden.dailytask.recv{taskId}` 动作（无 recvBox/enter catalog）、耐久 expected effect 记录 taskId/type/targetCount、注入 IClock + 显式 TimeZoneInfo 决策时重算、以及仅同 ActionId/同业务日/任务目标未变且 recvMap 新增 id/type 的因果 verifier。真实 Synvanta 引擎+SQLite 临时库验证：启用策略确认一次重启不重发、禁用零派发、Accepted 无关联证据在途动作跨重启仍阻断（新增 6 项测试）。耐久意图复用 ActionRecord/单槽，不是每日任务专属账本。**仍没有真实发送器/同步/回包提取与 ActionId 关联、宝箱开关/动作/预算、失败冷却、分数估算、普通轮或自动 enter、统一多玩法宿主、凭据与实机验证**；生产仅默认关闭的本地引擎夹具，不能视为可上线。
 
 - `DailyTaskRules`：纯函数解析快照、校验配置、计算资格/分数估算/排序与拒绝原因；不依赖 JSON 驱动或网络。`DailyTaskConfig` 只读配置投影，保留原始奖励表用于核验。
 

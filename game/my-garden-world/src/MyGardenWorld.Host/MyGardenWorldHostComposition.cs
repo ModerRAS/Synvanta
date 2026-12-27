@@ -3,9 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using MyGardenWorld.Game.Achievements;
 using MyGardenWorld.Game.Collection;
+using MyGardenWorld.Game.DailyTasks;
 using MyGardenWorld.Game.SignIn;
 using MyGardenWorld.Rules.Achievements;
 using MyGardenWorld.Rules.Collection;
+using MyGardenWorld.Rules.DailyTasks;
 using MyGardenWorld.Rules.SignIn;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Actions;
@@ -34,6 +36,13 @@ public sealed record AchievementHostConfiguration(
 public sealed record CollectionHostConfiguration(
     CollectionStaticConfig Config,
     CollectionClaimPolicy Policy);
+
+/// <summary>Daily task static catalog/policy plus injected clock and explicit business-day timezone.</summary>
+public sealed record DailyTaskHostConfiguration(
+    DailyTaskStaticConfig Config,
+    DailyTaskClaimPolicy Policy,
+    TimeZoneInfo TimeZone,
+    IClock Clock);
 
 /// <summary>
 /// Game composition entry points over Synvanta's generic BuildWithGame host. Transport observation
@@ -71,6 +80,21 @@ public static class MyGardenWorldHostComposition
         return new CollectionHostConfiguration(
             CollectionStaticConfigReader.Load(rawStaticConfig),
             policy ?? CollectionClaimPolicy.Disabled);
+    }
+
+    public static DailyTaskHostConfiguration CreateDailyTaskConfiguration(
+        JsonNode? rawStaticConfig,
+        DailyTaskClaimPolicy? policy,
+        TimeZoneInfo timeZone,
+        IClock clock)
+    {
+        ArgumentNullException.ThrowIfNull(timeZone);
+        ArgumentNullException.ThrowIfNull(clock);
+        return new DailyTaskHostConfiguration(
+            DailyTaskStaticConfigReader.Load(rawStaticConfig),
+            policy ?? DailyTaskClaimPolicy.Disabled,
+            timeZone,
+            clock);
     }
 
     public static IServiceCollection AddMyGardenWorldSign(
@@ -129,6 +153,26 @@ public static class MyGardenWorldHostComposition
         return services;
     }
 
+    public static IServiceCollection AddMyGardenWorldDailyTasks(
+        this IServiceCollection services,
+        DailyTaskHostConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        services.AddSingleton(configuration);
+        services.AddSingleton(configuration.Config);
+        services.AddSingleton(configuration.Policy);
+        services.AddSingleton(configuration.TimeZone);
+        services.AddSingleton(configuration.Clock);
+        services.AddSingleton<IGameStateSchema, DailyTaskGameSchema>();
+        services.AddSingleton<IObservationNormalizer, DailyTaskObservationNormalizer>();
+        services.AddSingleton<IActionCatalog, DailyTaskActionCatalog>();
+        services.AddSingleton<IPreconditionEvaluator, DailyTaskPreconditionEvaluator>();
+        services.AddSingleton<IActionVerifier, DailyTaskVerifier>();
+        services.AddSingleton<IStrategy, DailyTaskStrategy>();
+        return services;
+    }
+
     public static IHost BuildSignHost(
         string[] args,
         SignHostConfiguration configuration,
@@ -171,6 +215,21 @@ public static class MyGardenWorldHostComposition
         {
             registerWorld(builder.Services);
             builder.Services.AddMyGardenWorldCollection(configuration);
+        });
+    }
+
+    public static IHost BuildDailyTaskHost(
+        string[] args,
+        DailyTaskHostConfiguration configuration,
+        Action<IServiceCollection> registerWorld)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(registerWorld);
+        return HostApplication.BuildWithGame(args, builder =>
+        {
+            registerWorld(builder.Services);
+            builder.Services.AddMyGardenWorldDailyTasks(configuration);
         });
     }
 }
