@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：免费水滴严格配置接线独立 Host——工厂可从原始 `c_gameCfg` 或已验证配置创建；只有配置 Available 且调用方显式 enabled 才启用，使用配置的时段而非默认回退；无效配置强制关闭并传空窗口（即使之后误改 Enabled 也不落入默认窗口）。真实引擎 SQLite 临时库证明配置窗口 [10,12) 在默认窗口之外仍可自动启用一次/重启不重发，无效配置即使用显式 enabled=true 仍零派发。**奖励额度仍未验证、无真实发送/传输/实机**。
+> 2026-12-27 本轮新增：水车只读配置与服务端状态基线——严格读取 `c_waterwheel` 的生成秒数/存在上限/每日领取上限与道具7奖励档，另有服务端完整快照的 count/advList 严格读取及仅基于服务端配额与视频标记的只读投影。**不生成/存储桶、不判断本地是否有桶、不选奖励随机数、不发送 skip/recv，仍无真实传输与实机**。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -396,6 +396,14 @@
 - 仅当 `StaticConfig.Available && enabled` 启用策略并用严格配置的 `Windows` 覆盖显式策略窗口；枚举仍由 FreeWaterEligibilityPlanner 执行 `[start,end)`、阈值、本地日、recvIdx 与权威规则。配置无效/缺失时 policy.Enabled=false 且 windows 为非接受空集合（不回退默认窗口）；仅读取 schedule 自动接线，RewardCount 仅保存在诊断配置中，不用于回执或到账校验。
 - 扩展测试：首条真实 SQLite 宿主测试改用 `FreeWaterConfigReader.Create` 得到的 `[10,12)` 配置与本地时钟10:30（在默认窗口外）自动启用、确认一次且重启不重发；新工厂单测合法/无效/缺表；新增真实 SQLite 宿主测试：显式 enabled=true 但配置 invalid 时状态仍禁用且零派发。
 - 实际验证：Rules 完整274项、Game 完整63项（新增2项），共337项通过。无真实网络/配置热更新/奖励额度校验；仍独立单玩法宿主。
+
+## 本轮新增（goal round 52）
+
+- 新增 `Rules/GardenWater/WaterwheelConfig.cs`：严格只读 `c_waterwheel`，每行整数 id、唯一 id=-1 元数据；`$bucketCreateCd` 正整秒（另给 checked 毫秒）、`$bucketExistMax` 与 `$bucketGetMax` 正整数；`$bucketWaterNum` 非空，每项必须正好 `[7,正数量,正权重]`，不允许错道具/非整/重复数量或权重和溢出。Available 才暴露 min/max 奖励量与权重和，invalid 全零/无档位且无默认配置；`$bucketAdvRate` 语义未知不用于逻辑，`$bucketShareId` 亦未进入自动视频流程。
+- 新增 `WaterwheelServerStateReader.Read`：只接受完整 `waterwheel` 或 `waterwheelTot.waterwheel`（两者同时存在须 DeepEquals）；count 必须非负整数，advList 必须为数组且每个项为 <=int.Max 的正整数序号，规范化排序去重。缺状态/坏容器/缺字段/负或小数 count/坏视频序号/冲突均 Known=false 带稳定原因，不把缺省当0或空；不解析合并增量或旧账本。
+- 新增 `WaterwheelQuotaPlanner.Evaluate`：仅在配置 Available 且服务端状态 Known 时返回服务端配额只读：Remaining=max(0,GetMax-count)，有余量才给 NextClaimOrdinalCandidate=count+1，并按规范化 advList 标明候选是否为视频桶；超额只归零剩余。固定 PreflightOnly=true、WritesSupported=false、LocalStoredBucketKnown=false，不是本地有桶证明也不是发送许可。未实现本地桶数/生成时间/每日0点重置/持久化、奖励随机抽取或到账额度、普通/视频桶动作顺序、失败分类/回执、Game/Host/实机。
+- 新增16项纯规则测试（配置合法/双精度整值/坏上下限/坏奖励档/权重溢出/缺失重复元数据/缺表；完整状态/别名一致/缺坏字段/视频序号；配额/耗尽/超额/下一序号视频/未知）。Rules 完整290项、Game 仍63项，共353项通过。
+- 临时系统外探针（不入库、不执行旧 JS）对旧仓库17份解码快照实际调用新 `WaterwheelConfigReader.Load`：17/17 Available，均 createCd=30秒、existMax=8、getMax=60、奖励档3/4/5/6/7各权重2000总权重10000。仅为历史解码数据核对，不代表当前线上或概率/到账已验证。
 
 ## 已知边界
 
