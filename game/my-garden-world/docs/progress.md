@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round90）分享尝试文件账本新增持租约协调器 `ShareRewardAttemptCoordinator`：显式路径文件上Read；Reserve缺文件按kind/day建空账后经纯规则预留并先落盘；MarkInFlight/Settle/RollToDay在独占.lock租约内读→纯转移→Write，拿不到租约/损坏不改文件。业务拒绝持久消耗目标但清pending，Unknown持久阻塞并拒跨日，非法kind/day不碰文件。真实临时文件3组测试跨新协调器读回，Game完整97本轮通过（94+3）；Rules未改沿用上轮458，共555已有证据。仍无结果校验/自动转移/调度/Host/凭证/发送。
+> 2026-12-27（round91）分享奖励补齐培育失败冷却纯规则 `ShareRewardCultivationCooldown`：仅显式 RecordBusinessRejection(now>0) 将截止推到 max(既有,now+30分钟饱和)，Unknown/Pending不调用不改变；显式权威成功清空，过期仅IsBlocked判定不改存储。无效记录/非正时钟 fail-closed，2新Rules测试；本轮Rules460+Game97双套实际通过=557。纯内存不可变，无自动分类/写入/定时器/文件/策略/发送。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -705,6 +705,14 @@
 - 损坏文件上Reserve/MarkInFlight失败不覆盖；缺文件MarkInFlight unavail不建文件；非法kind/日期/零目标不写盘；持有store租约时coordinator真实预留lock-busy/State=null且无目标文件，释放后可正常初始化/持久。终态规范化由Rules/文件已有保证。
 - 完整Game97项本轮通过（94+3）；Rules未改沿用上轮完整458项，合计555项已有证据。测试真实临时目录同进程，无多进程/网络FS实测。
 - 限制：协调器信任调用方给的phase结果，不是回包验证器/业务拒绝分类器/成功证据检查；无自动派发/自动状态变化/定时器/恢复服务/时钟日切、无平台凭证或分享请求、无Game/Host策略及防重发端到端接入。文件租约与协调器成功落盘仅为内部状态记账，不是分享授权，仍禁止直接分享或广告绕过。
+
+## 本轮新增（goal round 91）
+
+- 新增 Rules `ShareRewardCultivationCooldown(long? BlockedUntilUnixMs)` 不可变记录与常量 FailureBackoffMilliseconds=30*60*1000；Empty null，IsValid null或正值。IsBlocked(now) 对无效记录或now<=0返回true fail-closed；有效则 only Until>now 阻断（now等于截止已过期）。
+- `RecordBusinessRejection(now)` 仅显式分类后调用：自身无效或now<=0原样返回；新截止=now+30分钟， checked 饱和long.MaxValue，再与既有取较大（不缩短）；`RecordUnknownOrPending()` 恒原样，不初始化冷却/不解除；`RecordAuthoritativeSuccess()` 仅自身有效且当前阳性时显式清空，不因过期自动清、无效记录不修复。皆纯值，无时钟读取/异步/持久化/惩罚推断。
+- 新增2项Rules测试：默认/常数/未知不更改/拒绝设置精确截止和边界（now阻断，截止时刻不阻断）/较晚拒绝延长/更早时钟的较小新候选不缩短既有截止→ 权威成功清空且原值不变；非正时钟、invalid记录不变/始终阻塞、long.MaxValue饱和不回绕。
+- 本轮实际完整Rules460项通过（458+2），重建并实际跑Game97项通过，共557项本轮通过。
+- 限制：仅培育线冷却值原语，尚未接入培育资格/尝试账本（`failureCooldownBlocked`仍人工bool）、无业务拒绝/成功分类器或回执、无计时器/自动调用、无文件或SQLite存储/编解码/恢复、无Game/Host策略或发送器。不会自动重试、重置或发分享请求；无平台凭证，不绕广告/分享。
 
 ## 已知边界
 
