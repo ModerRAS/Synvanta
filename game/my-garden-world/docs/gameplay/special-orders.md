@@ -174,3 +174,8 @@
 
 - 新增 `SpecialOrderHandinAdmissionRules` 纯Rules准入：沿用资格/缺货冻结/共享板预检，并额外要求合法尝试账本和有效当前订单指纹；同Kind+指纹任何阶段不再准入，任一未决全局阻断其它候选，缺/坏当前指纹保守拒绝。
 - 3新Rules测试；本轮重建完整实跑Rules603+Game172=775，零警告错误。仅纯准入，不调用FileStore/Coordinator、不Reserve、不发送，无原子跨文件事务/真实证据/回执；绿仅是进一步内部候选，绝非交花或视频授权。
+
+## 当前实现进度（round169）
+
+- 新增 `SpecialOrderHandinAdmissionFilePreflight` 只读文件预检：经协调器合作租约读取真实尝试账本，Observed才调用纯Admission；不可读/占用/损坏返回AttemptStateUnavailable，其余Candidate/Rejected保留原因和读回快照。
+- 不Reserve、不写账本、不推进阶段、不发送；候选仅快照，与后续显式预留之间存在竞态窗口。3新Game真实临时目录测试；本轮完整实跑Rules603+Game175=778，零警告错误。仍无网络/同步/真实证据/回执/库存预留/Host/自动串联或视频路径，不是动作授权。

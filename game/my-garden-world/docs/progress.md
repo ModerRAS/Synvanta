@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round168）交花资格再组合尝试账本：先沿用资格/冻结/预算预检，后验合法ledger和有效currentFingerprint；同Kind+指纹任何阶段（含终态）不再准入，任一Pending/InFlight/Unknown全阻其它；缺/坏当前指纹保守拒。测试抓到无指纹时匹配绕过并已修复。3新Rules测试；本轮重建完整实跑Rules603+Game172=775零警告错误；纯准入非Reserve/发送。
+> 2026-12-28（round169）交花只读文件预检：SpecialOrderHandinAdmissionFilePreflight经Coordinator.Inspect在合作租约只读完整尝试账本，Observed后调用纯Admission组合；Candidate/Rejected/AttemptStateUnavailable分离，坏/空/缺失可读；不Reserve不写不发送。3新Game真实临时目录测试含租约互斥/只读持久Candidate/损坏不修改；本轮完整实跑Rules603+Game175=778零警告错误。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -1432,3 +1432,13 @@
 - 新增3项Rules Facts：空ledger绿候选；同指纹各Kind终态Confirmed/BusinessRejected/Pending/Unknown同kind不再录；不同Kind/不同Npc指纹confirmed可候选；Pending/InFlight/Unknown全阻其它kind/fp，显式解析后限制解除；null/default/坏entry ledger全拒；禁用策略/Video Unknown/证据pending/blocks先于无效ledger；缺/坏current指纹拒，冻结指纹变化+库存回升且有效ledger绿、原指纹仍服冻结或库存不足；板停止点/satin达界先阻；绿不写账本。
 - 本轮重建后分别实际完整跑Rules603（600+3）与Game172（重跑），总计775，0警告0错误。
 - 限制：仅纯Rules，未接Game层/Coordinator/FileStore/真实同步或库存；无原子Reserve+发送、真实回执/发送/到账、自动Unknown对账/重试恢复、耐久冻结/预算事实来源或Host策略。仍不实现视频奖励/广告分享/SDK，所有绿均非实机授权。
+
+## 本轮新增（goal round 169）
+
+- 新 `Game/SpecialOrders/SpecialOrderHandinAdmissionFilePreflight.cs`：状态`SpecialOrderHandinAdmissionFileStatus Candidate=0/Rejected=1/AttemptStateUnavailable=2`；结果`(Status,Reason,Ledger?)`；构造store null用ArgumentNullException.ThrowIfNull，内部建立同store的`SpecialOrderHandinAttemptCoordinator`。仅只读预检，不创建新意图/不写账本/不发送。
+- `Evaluate(policy,evidence,freeze,currentFingerprint,observedMissingInventory,boardFacts)`每次先调用coordinator.Inspect()：仅当Observed且有账本才继续，否则AttemptStateUnavailable+Inspect原因+Ledger null。故租约被占、数据路径坏、空/坏JSON/schema/状态无效均先于输入资格失败，即使policy默认关也不会绕过不可读账本检查。Observed后用该真实读回ledger调用`SpecialOrderHandinAdmissionRules.Evaluate`：Candidate仅当Eligible true，Rejected直接保留纯规则原因，返回当次ledger快照。
+- 读操作会经可选合作租约短暂建立/删除.lock和父目录，但不创建或重写数据文件；Candidate/Rejected都不Reserve、不Mark、不推进、不清除旧账本。只读文件可被Evaluate读取并Candidate；与另一显式写入之间没有跨文件/跨调用锁，结果只是快照非原子授权。
+- 新增3项Game真实临时目录测试：缺失账本green Candidate且无数据文件/lock→Coordinator显式Reserve Satin Pending→同指纹预检Rejected order-already-recorded带Pending快照，另一Kind+新指纹Rejected unresolved-blocks；显式转BusinessRejected后同指纹仍Rejected order-already-recorded，其它Kind或新指纹Candidate且文件账本保持原样；候选与拒绝均不改状态。
+- 输入门：默认关→disabled，Video Yes→video-guard，PendingBlocks证据true→pending-blocks，库存不足、当前指纹null→admission-fingerprint-invalid（Rejected）、缺货冻结同指纹低库存拒、板49拒；合法原账本PENDING不被这些预检修改。坏store测试：持外租约期间Candidate及默认关输入均Unavailable lock-busy；settled账本设只读后Inspect仍Candidate且文件字节不变、无lock；覆写坏JSON/空文件分别Unavailable schema-invalid/json-empty且占位原样不修复。
+- 本轮分别重跑实际完整Rules603（无规则改动）和Game175（172+3，重建），总计778，0警告0错误。
+- 限制：只读纯本地文件预检，仍由调用方提供真实资格/冻结/库存/预算事实；无网络/同步读取/时钟/库存预留、无操作与读取之间的原子保护、无自动Reserve/持久意图调用串联、无回执/结果证据/reconcile/恢复/未核实重试；未接GameHost/Cli/真实传输，不实现视频奖励/分享/SDK。Candidate仍需后续显式Reserve并对接真实合规发送，当前不是实机授权。
