@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：成就纯规则受控单次领取规划与回执确认证据（默认禁用、显式白名单策略、同组 +1 才确认）；仍无耐久账本、游戏适配器或成就写动作。
+> 2026-12-27 本轮新增：成就游戏适配器与宿主组合（默认禁用的显式策略、全快照投影、单任务动作与同组 +1 因果确认）；真实 Synvanta 引擎 + SQLite 临时库测试证明单次确认、重启不重发、在途未确认跨重启仍阻断。尚未接入真实传输/实机，两类玩法目前不能在同一宿主共存。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -23,12 +23,13 @@
 | 异步请求会话与收包泵 | `src/MyGardenWorld.Rules/Protocol/GameWsRequestSession.cs` | 新增 7 项回环测试；游戏方案 150 项通过（规则 128 + 适配/宿主/CLI 22），规则测试重复运行通过。覆盖签名帧发送与回包解析、并发乱序回包、1 秒超时与迟到回包计数、下一次请求新 key、对端关闭、坏分块计数、发送前取消不占 key、停止时未决请求返回 Disconnected 且不重发 | 只对内存回环 WebSocket 验证；`ClientWebSocket` 真实连接、TLS/DNS、登录握手、同步状态接入与真实服务端错误语义未验证；会话不拥有底层连接，调用方需关闭它 |
 | 成就只读配置与扫描（纯规则） | `src/MyGardenWorld.Rules/Achievements/AchievementScan.cs`、`docs/gameplay/achievements.md` | 新增 17 项测试；游戏方案 167 项通过（规则 145 + 适配/宿主/CLI 22）。另与旧 JS 对 17 份历史静态配置逐项一致（17/17 可得，任务/分组/值相同；临时工具已删除）。严格校验 `$classifications` 嵌套分组、ID 链连续性、值域；扫描报告只读，缺 progress/recvMap 分类键直接 unknown，排除组只进 excluded | 只做只读扫描报告；成就领取规划、白名单策略、耐久账本、游戏接口适配、引擎端口与任何实机验证未做 |
 | 成就受控单次领取规划与回执证据（纯规则） | `src/MyGardenWorld.Rules/Achievements/AchievementClaim.cs` | 新增 7 项测试；游戏方案 174 项通过（规则 152 + 适配/宿主/CLI 22）。覆盖默认禁用、显式白名单交叉校验、排除组阻断、多候选升序只选最小一个、组 recvMap 非零纵深拦截、扫描未知阻断；回执证据要求同组 recvMap 恰为 before+1，拒绝/缺失/不变/+2/小数/负数等均不确认 | 仍只是纯决策与证据函数；无耐久意图账本、无发送器/游戏适配器、无崩溃恢复或实机验证 |
+| 成就游戏适配器与宿主组合 | `src/MyGardenWorld.Game/Achievements/`、`src/MyGardenWorld.Host/MyGardenWorldHostComposition.cs` | 新增 3 项适配器测试 + 3 项真实引擎 SQLite 临时库测试（合计 6 项）。严格全快照 `progress`/`recvMap` 解析、唯一动作 `mygarden.achievements.recv`、参数只含 `taskId`（未来线缆只编码 `{id}`）、expected effect 记录同组 before=0、前置条件按当前投影重算、只有同 ActionId 的完整快照同组恰为 1 才确认。真实引擎测试覆盖显式策略确认一次后重启不重发、策略禁用零派发、Accepted 但无关联证据的在途动作重启仍不重发；未联网 | 仍由测试世界注入观察源/执行器，没有发送器、真实同步/登录或实机验证；无独立成就账本，复用引擎动作记录与单槽持久化；同一宿主尚不能同时注册签到与成就切片 |
 | 签到纯规则层、同步账本解析与 Synvanta 适配器切片（第一项玩法） | `src/MyGardenWorld.Rules/SignIn/`、`src/MyGardenWorld.Game/SignIn/` | `dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release -v:q`：174 项通过（规则 152 + 适配/宿主/CLI 22）；架构规则 12 项通过；引擎全量上次 175 项通过 | 真实会话/字段白名单适配、官方配置装载、生产宿主/控制台、真实崩溃进程测试、实机验证未做 |
 
 ## 下一步
 
 1. 签到：规则、账本解析、静态配置读取器、请求签名、连接关联核心、WebSocket 文本封装、异步请求会话、宿主组合、离线资料 CLI 与真实引擎 SQLite 闭环已通过；下一步是真实连接重连/登录握手、同步状态接入、可交互控制台/凭据管理及授权后的实机只读基线（联网与写入须另行明确批准）。
-2. 成就：纯规则配置/扫描、显式策略单次领取规划与回执证据已通过；下一步是耐久意图账本、单次发送端口/游戏适配器与崩溃恢复验证（默认关闭，未实机验证）。
+2. 成就：纯规则配置/扫描、显式策略单次领取规划/证据、游戏适配器与引擎 SQLite 临时库闭环已通过；下一步是单一组合宿主（与签到共用同步投影和动作路由）、仅 `{id}` 的发送器、真实同步观察接入、独立证据账本/更多崩溃矩阵及授权后的实机验证（默认关闭，未实机验证）。
 3. 再按总索引顺序逐项实现；每项先写测试，完成后在本表追加真实命令与结果。
 
 ## 本轮新增（goal round 2）
@@ -91,6 +92,13 @@
 - 新增 `AchievementClaimPolicy`/`AchievementClaimDecision` 与 `AchievementClaimPlanner.Plan`：默认禁用；启用时必须显式提供批准任务 ID 列表，并与当前配置及排除组（基线 `4/10/14/15/16` 加策略附加组）交叉验证；取扫描可领集合与白名单交集升序，逐个确认该组 `recvMap` 明确为 0，最多给出 1 个 `SelectedTaskId` 与 before 值，不持久化、不发送。
 - 新增 `AchievementClaimPlanner.SummarizeResponse`：服务器错误标 `Rejected`；只有回包 `taskTot.ach.recvMap[group]` 可读且等于发送前值恰好 +1 才 `Confirmed`；无变化、+2、异组、缺失、负数、小数、字符串均不确认。
 - 新增 7 项测试；游戏方案 174 项通过（规则 152 + 适配/宿主/CLI 22）。`achievements.md` 与 `progress.md` 已同步；尚无成就耐久账本/发送适配器或真实写入。
+
+## 本轮新增（goal round 12）
+
+- 新增 `MyGardenWorld.Game/Achievements`：严格二字段 `progress`/`recvMap` 投影 schema（全快照、不接受 delta）、仅接受完整合法数 map 的观察归一化、单动作 catalog（参数严格一个 `taskId`；expected effect 仅接受 `taskId`、推导组和 `beforeRecvCount=0`）、决策时重算纯规划的前置条件、默认禁用策略驱动的 strategy、以及只以同 ActionId 的完整快照同组 count 恰为 before+1 才 `Confirmed` 的 verifier。纯规划未知/缺键/非法值阻断前不回退到配置文件默认值。
+- 宿主新增 `CreateAchievementConfiguration`/`AddMyGardenWorldAchievements`/`BuildAchievementHost`，经由 `HostApplication.BuildWithGame` 注册。耐久意图由引擎持久化的 ActionRecord（含参数和 expected effect）与持久 `action_slot` 承担：策略只从当前投影提议；在途动作尚未终结时槽不释放，重启恢复后仍不能再提议。未做独立成就账本。
+- 新增 `AchievementGameAdapterTests`（归一化往返与畸形输入、动作参数/效果 catalog 形状、同组 +1 且关联才确认、无关快照不确认）和 `AchievementHostIntegrationTests`（真实引擎 + SQLite 临时库：显式策略确认一次且重启不重发；默认禁用零派发；Accepted 但无证据的在途动作重启后仍只派发一次）。
+- 完整游戏方案 180 项通过（规则 152 + 适配/宿主/CLI 28）。真实运行命令仍只访问本机临时 SQLite 与内存测试世界，没有 Socket/登录/真实服务请求。已知限制：签到与成就注册都提供单一 `IGameStateSchema`/`IStrategy` 等，不能在同一容器里同时声明；需要后续统一投影和组合策略。
 
 ## 已知边界
 

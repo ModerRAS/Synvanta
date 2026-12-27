@@ -1,6 +1,6 @@
 # 成就：玩法要求与限制
 
-> 状态：部分实现（纯规则配置解析、只读扫描、受控单次领取规划与回执证据已落地；耐久账本、游戏适配与实机验证未实现）。研究基线：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。只读核对 `work/achievement-scan.mjs`、`work/achievement-claim-gate.mjs`；旧指南、旧测试及源码注释中转述的实机结果仅作待核线索。本次未运行旧程序、未联网、未连接真实游戏。
+> 状态：部分实现（纯规则配置解析、只读扫描、受控单次领取规划与回执证据、默认禁用策略驱动的 Synvanta 游戏适配器与 SQLite 宿主闭环已落地；真实发送器、统一组合宿主、独立成就账本与实机验证未实现）。研究基线：旧仓库 `main`（提交 `7766d68`），旧代码核对版本 `541.0.24`。只读核对 `work/achievement-scan.mjs`、`work/achievement-claim-gate.mjs`；旧指南、旧测试及源码注释中转述的实机结果仅作待核线索。本次未运行旧程序、未联网、未连接真实游戏。
 
 ## 1 玩法是什么
 
@@ -78,7 +78,7 @@
 
 ## 7 在 Synvanta 里的纯 C# 落点（计划）
 
-> 实现进度（2026-12-27）：`AchievementScanConfigReader`/`AchievementScanPlanner` 实现 `c_task_ach` 严格解析与只读扫描；`AchievementClaimPlanner` 实现禁用默认的显式策略、白名单交集升序取一、组 recvMap 明确为 0 的纵深校验与 `AchievementClaimResponseEvidence` 同组 +1 才确认。缺失分类键按 A-08 视为未知并阻断。耐久账本、发送器与任何成就游戏端口尚未实现，当前程序没有成就写能力。
+> 实现进度（2026-12-27）：`AchievementScanConfigReader`/`AchievementScanPlanner` 实现 `c_task_ach` 严格解析与只读扫描；`AchievementClaimPlanner` 实现禁用默认的显式策略、白名单交集升序取一、组 recvMap 明确为 0 的纵深校验与 `AchievementClaimResponseEvidence` 同组 +1 才确认。缺失分类键按 A-08 视为未知并阻断。`MyGardenWorld.Game/Achievements` 与 `MyGardenWorld.Host` 已提供完整快照投影、单任务参数/同组 +1 expected effect、决策时重算前置条件、策略和因果 verifier；真实 Synvanta 引擎 + SQLite 临时库测试验证单次确认、重启不重发、在途未确认跨重启阻断。耐久意图由通用引擎动作记录/单槽持久化承担，尚无成就专属账本；没有真实发送器/同步装载，宿主中签到和成就切片尚不能同时注册，未实机验证，不能据此称成就写功能可上线。
 
 - 领域层：`AchievementCatalog`（版本化配置、分组链、任务 ID 映射、白名单/排除组的显式策略）、`AchievementScanRules`（纯函数由带来源的逐字段观察值生成报告；区分缺失/非法/零值）、`AchievementClaimPlanner`（单候选与逐项拒绝原因）。
 
