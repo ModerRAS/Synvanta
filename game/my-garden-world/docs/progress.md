@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27（round115）月花尝试显式文件存储 `MonthFlowerAttemptFileStore`：构造只接受非空显式路径；Read Missing/Valid/Invalid（读失败invalid），Write先严格验证再创建目录、写唯一临时文件并Move覆盖；可选OS独占兄弟.lock租约并拒绝并发合作者。2新Game真实临时文件测试（往返/残留/撤销/清理、坏文件与坏写拒绝、租赁互斥与释放）；本轮Game完整114实际通过（上轮Rules509未改动），0错误。无自动协调/fsync/恢复/发送。
+> 2026-12-27（round116）月花尝试租约协调器 `MonthFlowerAttemptCoordinator`：Reserve/MarkInFlight/Settle/RollToNextCycle各自在可选OS独占.lock租约内Read→纯转移→Write→严格回读核对；Missing按空态，Invalid不覆写，忙或坏文件Unavailable，纯拒绝Rejected原态，IO失败PersistenceFailed，写后不符PersistenceUnverified（后两者不宣称已持久）。3新Game真实临时文件测试。本轮Game完整117实际通过（上轮Rules509未改），总626；无发送/证据分类/fsync/跨进程压测。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -923,3 +923,13 @@
 - 新增2项Game真实临时目录测试：Missing/null、Reserve写入→新实例Valid reload、InFlight→Confirmed经文件重建阻止同周期再买、显式Roll→Empty→下周期Unknown残留阻止；第二：破坏JSON仍invalid且拒绝写不改原坏文本；非法状态在目录不存在时前抛；持有lease时同/另一实例再取均busy，释放后可取且无.lock/.tmp残留。
 - 本轮构建并实际完整跑Game114项通过（新2项+原112）；仅Game变化，Rules509未改动也未重跑（上轮实跑通过），合并上轮后的当前测试集合为623。0警告0错误。
 - 限制：缺Read→Decide→Write的独占租约协调器/对写后读验证/CAS重试；无fsync/断电后保证、跨进程真实竞态/锁失效恢复；无真实月花结果证据授权、自动证据分类或重试策略；无Game/Host组合、真实传输或发送。存储确认/未知不证明服务端到账，仍默认关闭。
+
+## 本轮新增（goal round 116）
+
+- 新增 `Game/VipTiming/MonthFlowerAttemptCoordinator.cs`：状态 `Applied/Rejected/Unavailable/PersistenceFailed/PersistenceUnverified` 结果含Status/Reason/State?。构造须具体store；公开Reserve(long)、MarkInFlight、Settle(outcome)、RollToNextCycle，复用Rules转移不重写规则。无请求构造/调度/发送。
+- 每操作经`TryAcquireExclusiveLease`：取不到→Unavailable原锁错误/State null；Read Invalid→Unavailable codec错误/State null，绝不当Missing覆写；Missing→纯Empty，Valid需再次IsValid。纯转移拒绝→Rejected含原持久state，不写；Accepted→store.Write并再Read；仅回读Valid且Equals目标才Applied返回目标。
+- Write IO/Unauthorized→PersistenceFailed `month-flower-attempt-persist-failed`、State null；写后回读异常/无效/不等→PersistenceUnverified `month-flower-attempt-persist-unverified`、State null；不自动重试，不宣称已持久。异常/未验证不算成功，调用方须先读回/处理而不能作发请求授权。
+- 可选租约仅约束合作调用者，Read/Write不自动续锁/验证所有权；无fsync/掉电原子持久保证、锁超时/接管/失窃处理或高并发/跨进程压测。IO失败和回读失败分支只实现，未注入故障验证。
+- 新增3项Game真实临时目录测试：持续跨新实例Reserve→阻挡再Reserve/Roll→InFlight→Confirmed→同周期限→显式Roll Empty→下周期再Reserve且无.lock/.tmp；Unknown重启后所有推进均Rejected且原state不变；无效版本坏文件Unavailable且原文本不变、非法目标/outcome不写、外部持租约时合作者Unavailable busy、释放后可Reserve。
+- 本轮实际完整跑Game117通过（新3+原114）；Rules509未改动未重跑（上轮实跑），当前测试集合626；构建0警告0错误。
+- 限制：仍仅本地尝试账本协调，未读取或印证真实`gs.monthFlower.buy`报价/余额/VIP/到货/回执，无证据→结果分类、自动恢复/崩溃扫描、锁租约超时、Host/Game实际注册、发送器或生产启用；默认关闭/不会把Reserve或Applied当发送/到账授权。
