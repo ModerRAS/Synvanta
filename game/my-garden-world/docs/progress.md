@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-27 本轮新增：水车普通低水桶默认禁用纯预检——组合严格配置/完整服务端 count+advList/服务端配额/本地懒生成下一状态/退避状态/水滴权威，只有全部合格且显式启用普通收桶、可信权威水滴严格低于显式阈值才给出 `gs.waterwheel.recv` 提示（bucketNo 仅线索）；视频桶未实现合法 skip 永远阻断不回退 recv，不强制午夜清桶，无参数发送/持久意图/GameHost/实机。
+> 2026-12-27 本轮新增：水车午夜临期窗口纯规则——显式时区计算下一个本地零点，距重置毫秒 <= 显式窗口分钟×60000 才 Active（默认90分钟即本地22:30起含边界）；0分钟显式关闭，负/过大窗口或坏时钟/时区计算失败 Valid=false。只判时间窗，不绕过视频凭证、不清空/领取/发送，也未接入预检或Game/Host。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -429,6 +429,13 @@
 - Ready 至多给 `WaterwheelPlannedRequest("gs.waterwheel.recv", BucketNo)`：BucketNo 是本次自称量 count+1 的关联线索，并非已确证协议参数；旧 recv 空参数。范围仅普通低水桶预检；未实现临近本地午夜强制清桶/免低水抑制、循环次数上限、刷新、失败/回执接入。水滴不满足/权威未知/客户端推算阻断。
 - 明确边界：本地 stored>0 是配置与时钟的确定性估算而非服务端真实桶证据；单次 PreflightOnly 输出不是写许可，不产生耐久 intent/在途锁/持久化/冷却记录或实际派发。无新增 c_gameCfg 接线到该水车 planner（调用方显式传 strict config）。无 Game/Host/实机。
 - 新增6项纯规则测试（禁用无投影；Ready/阈值严格小于/本地下一状态；缺或客户端权威/不允许普通/负阈值；视频桶阻断且未来普通桶可Ready；退避/耗尽/过期/坏退避状态/无本地桶/日配额耗尽；坏配置/缺失冲突服务端/坏时钟），Rules完整307项、Game完整63项共370项通过（Game仅兼容重跑）。
+
+## 本轮新增（goal round 56）
+
+- 新增 `Rules/GardenWater/WaterwheelMidnightFlush.cs`：`WaterwheelMidnightFlushRules.Evaluate(nowUnixMs,timeZone,windowMinutes=90)` 返回不可变窗口观察 Valid/Active/Reason/WindowMinutes/LocalDayKey/MillisecondsUntilReset；固定 PreflightOnly=true、WritesSupported=false 常量。显式 TimeZoneInfo 必需，不依赖机器本地时区。
+- 使用现有 TryDayKey 验证正时钟/本地日；本地日期 AddDays(1) 后按注入时区 ConvertTimeToUtc 得下一本地零点；剩余毫秒非负且 <= checked(windowMinutes*60000) 才 Active（起边界含）。窗口0 为显式禁用 Valid=true Active=false reason flush-disabled，剩余null；负数或乘毫秒溢出窗口 invalid-window。坏 now、越界日期、无效/歧义转换异常均 fail-closed clock-invalid（不含猜测回退或默认开启）。
+- 范围严格仅时间窗资格：不检查本地是否生成/存储桶、服务端 count/advList、水滴权威或退避；不意味着强制清桶、可跳过视频/广告、可绕凭证或可发送；现有 WaterwheelPreflight 尚未使用此窗口，仍无强制午夜清桶分支。
+- 新增5项测试：默认窗口UTC+8本地22:30含边界/前1ms不活动/内1ms活动；0关闭/负/超大窗口；同一瞬间UTC+8已跨日本地零点而UTC仍12/31且后续窗口；自定义窗口边界含；坏时钟0/负/long.Max 全部 fail-closed。未测试夏令时特殊切换并声明未验证。Rules完整312项、Game完整63项共375项通过（Game仅兼容重跑）。
 
 ## 已知边界
 
