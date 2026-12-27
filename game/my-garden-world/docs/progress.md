@@ -2183,3 +2183,9 @@
 - 实际`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore --no-incremental -v:q -nodeReuse:false /m:1`：成功0警告0错误，约6.84秒，这次绕过增量覆盖Rules/Game/Host/Cli全部四项目。
 - 随后从新产物实际`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：Game.Tests与Rules.Tests两程序集均“已通过”，测试运行摘要已通过，总计947/失败0/成功947/已跳过0约7.49秒。与Round249记录一致，没有靠旧二进制结果。
 - 范围仍只游戏级解决方案本地测试，不含Synvanta引擎全仓/实机；无真实账号/传输/游戏写。目标未完成仍active：真实Host/RPC动作接线、权威服务器回执、额度库存与到账证据、故事回执及全部玩法剩余缺口未解决，不能因947通过标记整体complete。
+
+### Round252 交接校准（未完成，保持 active）
+
+- 截至本轮，最近真实验证提交为0e63d43（Round251）：在代码/测试同04a6555的e5ad240上实际执行完整MyGardenWorld.slnx Release免还原非增量构建0警告0错误；从新产物执行解决方案全测，两个测试程序集通过，947成功/0失败/0跳过。0e63d43和其后若仅文档的提交不改变代码/测试事实，仍以04a6555为最后源码测试改动基线。
+- 本轮只更新交接说明，无代码/测试变更、未重跑测试，不把文档提交当新功能或真实接入。已实现范围仍是本地纯Rules/Game规则、账本、只读资格与JSON视图/Codec、证据归档保护、协作租约和人工隔离等；尚未实现真实账号会话传输与同步证据、CyclicStory/CyclicNote Host/RPC真实动作接线、服务器权威回执与跨重启对账、库存额度奖励到账确认、故事奖励回执证据及其他玩法缺口。
+- 后续接续须先读gameplay专题/实现文档及源码事实；默认禁用、不登录真实账号、不发送真实请求、不把本地Ready/Confirmed/Archived当真实授权或到账。若仍允许继续当前本地安全范围，优先实际引擎Host接线设计评审和权威证据模型，而不是继续声称全部完成。
