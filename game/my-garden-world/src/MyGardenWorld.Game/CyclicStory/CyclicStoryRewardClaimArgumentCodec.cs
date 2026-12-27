@@ -6,6 +6,7 @@ namespace MyGardenWorld.Game.CyclicStory;
 public static class CyclicStoryRewardClaimArgumentCodec
 {
     public const int MaxDocumentedArgumentJsonLength = 4096;
+    public const int MaxDocumentedArgumentJsonDepth = 4;
 
     public static string SerializeDocumentedArgumentJson(CyclicStoryRewardClaimArgument argument)
     {
@@ -29,7 +30,7 @@ public static class CyclicStoryRewardClaimArgumentCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "cyclic-story-argument-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 4 });
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = MaxDocumentedArgumentJsonDepth });
             if (document.RootElement.ValueKind != JsonValueKind.Object) { error = "cyclic-story-argument-json-object-required"; return false; }
             long? batch = null; long? order = null;
             foreach (var property in document.RootElement.EnumerateObject())

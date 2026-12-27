@@ -454,3 +454,8 @@
 
 - 无源码/测试变更；本轮对完整游戏解决方案MyGardenWorld.slnx（Rules/Game/Host/Cli）实际no-restore/no-incremental Release构建0警告0错误，随后dotnet test --no-build全解决方案汇总946通过/0失败/0跳过、两测试程序集均通过，与最近逐项目结果一致。
 - 仅本地阶段核验；Host/Cli可构建不等于故事/便签已接真实传输/Host/RPC或实机到账。目标仍active，未完成。
+
+## 当前实现进度（round243）
+
+- 故事参数Codec公开MaxDocumentedArgumentJsonDepth=4并作为JsonDocumentOptions.MaxDepth的唯一常量来源（与4096字符上限并列）。既有边界测试补常量==4及三层数组类型拒绝batch-invalid/四层解析拒绝invalid，行为不变。
+- 本轮对完整游戏解决方案实际no-incremental Release重建Rules/Game/Host/Cli零警告错误，随后dotnet test --no-build汇总946通过/0失败/0跳过。仍本地惰性解析上界，非真实协议/授权/发送到账，无Host/RPC接入证据。

@@ -4,7 +4,7 @@
 
 ## 已落地
 
-> 2026-12-28（round242）全游戏解决方案阶段验证：无代码/测试修改，对game/my-garden-world/MyGardenWorld.slnx执行Release no-restore no-incremental完整构建（Rules/Game/Host/Cli四项目）实际0警告0错误；随后dotnet test该解决方案--no-build完整运行两测试程序集，工具汇总946成功/0失败/0跳过，Game与Rules程序集均已通过。记录范围仍是本地游戏分支，非引擎全仓/真实Host上线或实机。
+> 2026-12-28（round243）故事参数JSON嵌套深度上界公开常量化：Codec新增public const MaxDocumentedArgumentJsonDepth=4并用于JsonDocumentOptions.MaxDepth（原字面量4），与公开4096字符上限并列可引用；既有边界行为不变。既有边界Fact补常量==4及三层数组解析后batch-invalid、四层解析invalid断言。整游戏解决方案no-restore/no-incremental Release重建Rules/Game/Host/Cli零警告错误，完整dotnet test --no-build汇总946通过/0失败/0跳过。仍本地惰性解析上界，无真实协议/授权/发送/到账。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
 | --- | --- | --- | --- |
@@ -2124,3 +2124,10 @@
 - 实际执行`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：工具输出Game.Tests与Rules.Tests两个程序集均“已通过”，测试运行摘要已通过，总计946、失败0、成功946、已跳过0，耗时约7.43秒。游戏解决方案的946项与最近逐项目实跑一致，未以历史代替本轮。
 - 范围事实：通过构建的Host/Cli存在不等于CyclicStory/CyclicNote已接入真实Host/RPC/实机；仍需真实传输、账号权威模拟/实际观察、奖励到账确认和完整统一宿主接线，目标未完成。
 - 结果仅为本地构建与自动测试验证，无真实游戏连接或写入、无新授权。
+
+## 本轮新增（goal round 243）
+
+- `CyclicStoryRewardClaimArgumentCodec`新增公开`public const int MaxDocumentedArgumentJsonDepth = 4`，JsonDocumentOptions.MaxDepth改用该常量，与公开MaxDocumentedArgumentJsonLength=4096并列可被调用方/测试引用；值与原Round240上界相同，无解析接受/拒绝行为变化。
+- 既有边界Fact补断言常量==4；直接TryParse三层嵌套数组batchId→解析在界内再由类型检查batch-invalid，四层→解析超深invalid，与Round241实跑一致。Game计数仍277。
+- 本轮实际执行完整游戏解决方案`dotnet build game/my-garden-world/MyGardenWorld.slnx -c Release --no-restore --no-incremental -v:q -nodeReuse:false /m:1`：成功0警告0错误（Rules/Game/Host/Cli）；随后`dotnet test game/my-garden-world/MyGardenWorld.slnx -c Release --no-build -v:q`：Game.Tests/Rules.Tests两程序集均通过，汇总总计946/失败0/成功946/已跳过0。范围仍仅游戏级解决方案，不含通用引擎全仓，不表示真实Host接入。
+- 限制：公开常量只是本地惰性解析器嵌套防御上界，不是真实服务端协议/认证，不授权/签名/发送或到账；目标仍active。
