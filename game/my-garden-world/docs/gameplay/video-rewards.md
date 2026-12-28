@@ -115,6 +115,14 @@
 - `MyGardenWorld.Rules/VideoRewards/VideoRewardThrottleRules.cs`：同 shareId 60 秒节流（V04）与拒绝分类（V07：已领取/未入公会为终态至次日，`CooldownMs=-1` 表示非毫秒冷却；未知 10 分钟冷却）。
 - 仅资格判定，不构造、不发送任何 `gs.usr.share`，不绕过广告/分享凭证；耐久尝试账本与发送路径未落地。
 
+## 10 已落地尝试账本（round339）
+
+- `MyGardenWorld.Rules/VideoRewards/VideoRewardAttemptRules.cs`：尝试账本纯规则（V04/V05/V07）：预留→pending→确认/拒绝四阶段；同 (日, shareId) 非拒绝尝试按目录日限封顶（拒绝不占额度）；拒绝仅从 pending 且记录分类（已领取/未入公会/未知）；提供 ConfirmedCount 与 LastSentUnixMs 供额度/节流判定。
+- `VideoRewardAttemptCodec.cs`：严格 v1 JSON（attemptId/dayKey/shareId/sentUnixMs/phase/rejection 六字段、未知 shareId/相位拒绝）。
+- `MyGardenWorld.Game/VideoRewards/VideoRewardAttemptFileStore.cs` + `VideoRewardAttemptCoordinator.cs`：显式路径原子写 + 独占租约；协调器租约内预留/pending/确认/拒绝并写后回读校验，租约忙或损坏状态失败关闭为 Unavailable，不写文件。
+- `MyGardenWorld.Host/VideoRewardAttemptHostComposition.cs`：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/回执发送。
+- 仅本地耐久意图记录，不构造、不发送任何 `gs.usr.share`，不绕过广告/分享凭证；回执证据与发送路径未落地。
+
 ## 9 未验证与待确认
 
 - 本任务未运行旧程序、未发网络请求、未实机验证；旧文件提及的 9905 实测只作注释证据，不能当作新程序证据。
