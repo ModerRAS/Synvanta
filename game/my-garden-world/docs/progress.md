@@ -2249,3 +2249,4 @@
 > 2026-12-28（round297）：经验保护 follow 状态 Host 注册（Host/ExperienceGuardFollowStateHostComposition：仅注册配置与 ExperienceGuardFollowStateStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1104 通过（1102+2）。仍无观察源/protect 模式/结算/发送。
 > 2026-12-28（round298）：花升级守卫持久化 Host 注册（Host/FlowerUpgradeGuardPersistenceHostComposition：仅注册配置与 FlowerUpgradeGuardLedgerFileStore/FlowerUpgradeGuardCooldownFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1106 通过（1104+2）。与评价-only 守卫适配器注册区分，仍无发送/拒绝记录。
 > 2026-12-28（round299）：宫廷订单库存预留/缺货 Host 注册（Host/PalaceOrderInventoryHostComposition：仅注册配置与 PalaceOrderReservationFileStore/PalaceOrderShortageFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1108 通过（1106+2）。仍无订单提交/交单确认。
+> 2026-12-28（round300）：CyclicNote 奖励证据旁车 Host 注册（Host/CyclicNoteRewardEvidenceHostComposition：仅注册配置与 CyclicNoteRewardEvidenceFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1110 通过（1108+2）。证据旁车不判定结果、不验证真值、不确认领取。
