@@ -1,0 +1,27 @@
+using Microsoft.Extensions.DependencyInjection;
+using MyGardenWorld.Game.VipTiming;
+
+namespace MyGardenWorld.Host;
+
+/// <summary>Explicit caller-supplied input for the local-only month-flower attempt store.</summary>
+public sealed record MonthFlowerActivityHostConfiguration(string AttemptStorePath);
+
+public static class MonthFlowerActivityHostComposition
+{
+    /// <summary>
+    /// Registers only the local attempt file store and configuration. Deliberately does not register
+    /// IStrategy, an executor, transport or any dispatcher: attempts are never dispatched.
+    /// </summary>
+    public static IServiceCollection AddMyGardenWorldMonthFlowerActivity(this IServiceCollection services,
+        MonthFlowerActivityHostConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
+            throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
+        services.AddSingleton(configuration);
+        services.AddSingleton(_ => new MonthFlowerAttemptFileStore(configuration.AttemptStorePath));
+        return services;
+    }
+}
+
