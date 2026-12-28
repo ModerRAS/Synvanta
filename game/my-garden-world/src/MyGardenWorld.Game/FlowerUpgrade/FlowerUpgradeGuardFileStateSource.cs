@@ -15,7 +15,7 @@ public interface IFlowerUpgradeGuardRunEvidenceSource
 
 /// <summary>
 /// Read-only bridge from the explicit-file ledger coordinator into engine precondition evidence.
-/// It never reserves, settles, creates a missing file, or resets run evidence. A persisted cooldown implementation is not included.
+/// It never reserves, settles, creates a missing file, or resets run evidence. Run evidence may be supplied by a persisted rejection-cooldown reader (<see cref="FlowerUpgradeGuardCooldownFileStore.AsReader"/>), whose reads take the cooldown store's exclusive lease.
 /// </summary>
 public sealed class FlowerUpgradeGuardFileStateSource : IFlowerUpgradeGuardStateSource
 {

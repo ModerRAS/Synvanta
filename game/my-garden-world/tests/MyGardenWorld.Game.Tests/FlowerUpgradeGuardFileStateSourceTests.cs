@@ -114,6 +114,23 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
     }
 
     [Fact]
+    public void Held_ledger_lease_fails_closed_as_unknown_then_recovers_after_release()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-source-lease-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
+        try
+        {
+            Assert.Equal(PreconditionStatus.Satisfied, Evaluate(path, T0, 0).Status);
+            using var lease = new FlowerUpgradeGuardLedgerFileStore(path).TryAcquireExclusiveLease(out var leaseError);
+            Assert.NotNull(lease); Assert.Null(leaseError);
+            var busy = Evaluate(path, T0, 0);
+            Assert.Equal(PreconditionStatus.Unknown, busy.Status); Assert.Equal("FlowerUpgradeGuardRuntimeStateInvalid", busy.Code);
+            lease.Dispose();
+            Assert.Equal(PreconditionStatus.Satisfied, Evaluate(path, T0, 0).Status);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void Recorded_rejection_cooldown_file_blocks_real_engine_precondition_until_explicit_authoritative_clear()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-source-cd-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
