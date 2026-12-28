@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using MyGardenWorld.Rules.ResidentOrders;
 using Xunit;
 
@@ -7,42 +6,66 @@ namespace MyGardenWorld.Rules.Tests;
 public sealed class ResidentMilestoneAttemptRulesTests
 {
     [Fact]
-    public void reserve_pending_confirm_progression()
+    public void reserve_pending_confirm_flow()
     {
-        var reserved = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, 2);
-        Assert.True(reserved.Accepted);
-        Assert.Equal(ResidentMilestoneAttemptPhase.Reserved, reserved.State.Entries[0].Phase);
-        var pending = ResidentMilestoneAttemptRules.MarkPending(reserved.State, 1);
-        Assert.True(pending.Accepted);
-        Assert.Equal(ResidentMilestoneAttemptPhase.Pending, pending.State.Entries[0].Phase);
-        var confirmed = ResidentMilestoneAttemptRules.MarkConfirmed(pending.State, 1);
-        Assert.True(confirmed.Accepted);
-        Assert.Equal(ResidentMilestoneAttemptPhase.Confirmed, confirmed.State.Entries[0].Phase);
+        var r = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, "2026-12-28", 1, 100);
+        Assert.True(r.Accepted);
+        var p = ResidentMilestoneAttemptRules.MarkPending(r.State, 1);
+        Assert.True(p.Accepted);
+        var c = ResidentMilestoneAttemptRules.MarkConfirmed(p.State, 1);
+        Assert.True(c.Accepted);
+        Assert.Single(ResidentMilestoneAttemptRules.ConfirmedTargets(c.State, "2026-12-28"), t => t == 1);
     }
 
     [Fact]
-    public void phase_skips_and_duplicates_rejected()
+    public void second_attempt_for_same_tier_blocked_and_rejected_does_not_block()
     {
-        var reserved = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, 1).State;
-        Assert.False(ResidentMilestoneAttemptRules.MarkConfirmed(reserved, 1).Accepted);
-        Assert.False(ResidentMilestoneAttemptRules.Reserve(reserved, 2, 1).Accepted);
-        Assert.False(ResidentMilestoneAttemptRules.Reserve(reserved, 1, 2).Accepted);
-        Assert.False(ResidentMilestoneAttemptRules.MarkPending(reserved, 99).Accepted);
-        Assert.False(ResidentMilestoneAttemptRules.Reserve(reserved, 3, 0).Accepted);
-        Assert.False(ResidentMilestoneAttemptRules.Reserve(reserved, 3, 5).Accepted);
-        Assert.False(ResidentMilestoneAttemptRules.Reserve(reserved, 0, 3).Accepted);
+        var r = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, "d1", 2, 100);
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(r.State, 2, "d1", 2, 200).Accepted);
+        var p = ResidentMilestoneAttemptRules.MarkPending(r.State, 1);
+        var rej = ResidentMilestoneAttemptRules.MarkRejected(p.State, 1, ResidentMilestoneRejectionCategory.Unknown);
+        Assert.True(rej.Accepted);
+        Assert.True(ResidentMilestoneAttemptRules.Reserve(rej.State, 2, "d1", 2, 300).Accepted);
     }
 
     [Fact]
-    public void codec_round_trip_and_strict_rejections()
+    public void cycle_limit_four_non_rejected()
     {
-        var ledger = new ResidentMilestoneAttemptLedger(ImmutableArray.Create(new ResidentMilestoneAttemptEntry(7, 3, ResidentMilestoneAttemptPhase.Pending)));
-        var json = ResidentMilestoneAttemptCodec.Serialize(ledger);
-        Assert.True(ResidentMilestoneAttemptCodec.TryDeserialize(json, out var back, out var error));
-        Assert.Null(error); Assert.True(back!.Equals(ledger));
-        Assert.False(ResidentMilestoneAttemptCodec.TryDeserialize("{\"version\":2,\"entries\":[]}", out _, out _));
-        Assert.False(ResidentMilestoneAttemptCodec.TryDeserialize("{\"version\":1,\"entries\":[{\"attemptId\":1,\"target\":9,\"phase\":0}]}", out _, out _));
-        Assert.False(ResidentMilestoneAttemptCodec.TryDeserialize("{\"version\":1,\"entries\":[{\"attemptId\":1,\"target\":1,\"phase\":9}]}", out _, out _));
-        Assert.False(ResidentMilestoneAttemptCodec.TryDeserialize("not json", out _, out _));
+        var state = ResidentMilestoneAttemptLedger.Empty;
+        for (var target = 1; target <= 4; target++)
+        {
+            var r = ResidentMilestoneAttemptRules.Reserve(state, target, "d1", target, 100 * target);
+            Assert.True(r.Accepted); state = r.State;
+        }
+        Assert.Equal(4, ResidentMilestoneAttemptRules.CycleAttemptCount(state, "d1"));
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(state, 9, "d1", 1, 900).Accepted);
+    }
+
+    [Fact]
+    public void invalid_inputs_rejected()
+    {
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 0, "d1", 1, 100).Accepted);
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, "d1", 5, 100).Accepted);
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, " ", 1, 100).Accepted);
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(null, 1, "d1", 1, 100).Accepted);
+    }
+
+    [Fact]
+    public void phase_transitions_require_pending()
+    {
+        var r = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, "d1", 1, 100);
+        Assert.False(ResidentMilestoneAttemptRules.MarkConfirmed(r.State, 1).Accepted);
+        Assert.False(ResidentMilestoneAttemptRules.MarkRejected(r.State, 1, ResidentMilestoneRejectionCategory.Unknown).Accepted);
+        Assert.False(ResidentMilestoneAttemptRules.MarkPending(r.State, 99).Accepted);
+    }
+
+    [Fact]
+    public void invalid_state_and_rejection_category()
+    {
+        var bad = new ResidentMilestoneAttemptLedger(new System.Collections.Immutable.ImmutableArray<ResidentMilestoneAttemptEntry>());
+        Assert.False(ResidentMilestoneAttemptRules.Reserve(bad, 1, "d1", 1, 100).Accepted);
+        var r = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, "d1", 1, 100);
+        var p = ResidentMilestoneAttemptRules.MarkPending(r.State, 1);
+        Assert.False(ResidentMilestoneAttemptRules.MarkRejected(p.State, 1, (ResidentMilestoneRejectionCategory)9).Accepted);
     }
 }

@@ -8,7 +8,7 @@ public enum ResidentMilestoneAttemptFileStatus { Missing = 0, Valid = 1, Invalid
 public sealed record ResidentMilestoneAttemptFileRead(ResidentMilestoneAttemptFileStatus Status, ResidentMilestoneAttemptLedger? Ledger, string? Error);
 
 /// <summary>
-/// Explicit-path atomic file storage for the pure resident milestone attempt ledger. Never sends a request,
+/// Explicit-path atomic file storage for the pure resident-milestone attempt ledger. Never sends a request,
 /// observes a receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
 public sealed class ResidentMilestoneAttemptFileStore
@@ -18,7 +18,7 @@ public sealed class ResidentMilestoneAttemptFileStore
 
     public ResidentMilestoneAttemptFileStore(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit resident milestone attempt path is required.", nameof(path));
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit resident-milestone attempt path is required.", nameof(path));
         _path = Path.GetFullPath(path);
     }
 
@@ -48,7 +48,7 @@ public sealed class ResidentMilestoneAttemptFileStore
         var json = ResidentMilestoneAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
-            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Resident milestone attempt path has no parent directory.");
+            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Resident-milestone attempt path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
@@ -76,7 +76,7 @@ public sealed class ResidentMilestoneAttemptFileStore
             FileStream? stream = null;
             try
             {
-                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Resident milestone attempt path has no parent directory.");
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Resident-milestone attempt path has no parent directory.");
                 Directory.CreateDirectory(directory);
                 stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
                 error = null; return new ResidentMilestoneAttemptFileLease(stream);

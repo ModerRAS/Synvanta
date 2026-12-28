@@ -1,36 +1,75 @@
 using MyGardenWorld.Game.ResidentOrders;
+using MyGardenWorld.Rules.ResidentOrders;
 using Xunit;
 
 namespace MyGardenWorld.Game.Tests;
 
-public sealed class ResidentMilestoneAttemptCoordinatorTests : IDisposable
+public sealed class ResidentMilestoneAttemptCoordinatorTests
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "mgw-resident-milestone-" + Guid.NewGuid().ToString("N"));
-    private readonly ResidentMilestoneAttemptFileStore _store;
-
-    public ResidentMilestoneAttemptCoordinatorTests() => _store = new(Path.Combine(_dir, "milestone-attempts.json"));
-
-    public void Dispose() { try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    private static string NewPath() => Path.Combine(Path.GetTempPath(), "resident-milestone-" + Guid.NewGuid().ToString("N") + ".json");
 
     [Fact]
-    public void reserve_pending_confirm_round_trip()
+    public void reserve_pending_confirm_persists()
     {
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved, ResidentMilestoneAttemptCoordinator.Reserve(_store, 1, 2));
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.AlreadyRecorded, ResidentMilestoneAttemptCoordinator.Reserve(_store, 2, 2));
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.NotPending, ResidentMilestoneAttemptCoordinator.MarkConfirmed(_store, 1));
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Pending, ResidentMilestoneAttemptCoordinator.MarkPending(_store, 1));
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Confirmed, ResidentMilestoneAttemptCoordinator.MarkConfirmed(_store, 1));
-        var read = _store.Read();
+        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Pending,
+            ResidentMilestoneAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Confirmed,
+            ResidentMilestoneAttemptCoordinator.MarkConfirmed(store, 1));
+        var read = store.Read();
         Assert.Equal(ResidentMilestoneAttemptFileStatus.Valid, read.Status);
+        Assert.Single(ResidentMilestoneAttemptRules.ConfirmedTargets(read.Ledger, "d1"), t => t == 1);
     }
 
     [Fact]
-    public void held_lease_blocks_all_transitions()
+    public void duplicate_tier_and_cycle_limit()
     {
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved, ResidentMilestoneAttemptCoordinator.Reserve(_store, 1, 1));
-        using var lease = _store.TryAcquireExclusiveLease(out var error);
-        Assert.NotNull(lease); Assert.Null(error);
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Unavailable, ResidentMilestoneAttemptCoordinator.MarkPending(_store, 1));
-        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Unavailable, ResidentMilestoneAttemptCoordinator.Reserve(_store, 2, 2));
+        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.TierAlreadyAttempted,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 2, "d1", 1, 200));
+        for (var target = 2; target <= 4; target++)
+            Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
+                ResidentMilestoneAttemptCoordinator.Reserve(store, target + 1, "d1", target, 100 * target));
+        // All four tiers (1..4) are attempted, so any further reserve for this day repeats a tier.
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.TierAlreadyAttempted,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 6, "d1", 2, 999));
+    }
+
+    [Fact]
+    public void lease_busy_is_unavailable()
+    {
+        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
+        Assert.Equal(ResidentMilestoneAttemptFileStatus.Missing, store.Read().Status);
+    }
+
+    [Fact]
+    public void reject_then_retry_same_tier()
+    {
+        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 2, 100));
+        ResidentMilestoneAttemptCoordinator.MarkPending(store, 1);
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Rejected,
+            ResidentMilestoneAttemptCoordinator.MarkRejected(store, 1, ResidentMilestoneRejectionCategory.Unknown));
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 2, "d1", 2, 200));
+    }
+
+    [Fact]
+    public void invalid_store_content_is_unavailable()
+    {
+        var path = NewPath(); File.WriteAllText(path, "garbage");
+        var store = new ResidentMilestoneAttemptFileStore(path);
+        Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
+        Assert.Equal("garbage", File.ReadAllText(path));
     }
 }
