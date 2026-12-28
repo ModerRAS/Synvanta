@@ -107,6 +107,9 @@
 - `MyGardenWorld.Rules/FlowerRack/FlowerRackMakeAttemptRules.cs` + `FlowerRackMakeAttemptCodec.cs`（round355）：制作尝试账本纯规则与严格 v1 JSON 编解码（6 字段）；每 (dayKey, artId) 至多一次尝试，拒绝/未知锁定不重试当日。
 - `MyGardenWorld.Game/FlowerRack/FlowerRackMakeAttemptFileStore.cs` + `FlowerRackMakeAttemptCoordinator.cs`（round355）：原子文件存储（ExclusiveLease）与写意图优先本地协调器（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）。
 - `MyGardenWorld.Host/FlowerRackMakeAttemptHostComposition.cs`（round355）：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/发送；不发送。
+- `MyGardenWorld.Rules/FlowerRack/FlowerRackGoldCollectAttemptRules.cs` + `FlowerRackGoldCollectAttemptCodec.cs`（round356）：成熟金币收取尝试账本纯规则与严格 v1 JSON 编解码（7 字段）；每 (dayKey, collectKey) 至多一次尝试，拒绝/未知锁定不重试当日，确认需金币权威增加与成熟金币减少双证据（`FlowerRackGoldReceiptRules`）。
+- `MyGardenWorld.Game/FlowerRack/FlowerRackGoldCollectAttemptFileStore.cs` + `FlowerRackGoldCollectAttemptCoordinator.cs`（round356）：原子文件存储（ExclusiveLease）与写意图优先本地协调器（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）。
+- `MyGardenWorld.Host/FlowerRackGoldCollectAttemptHostComposition.cs`（round356）：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/发送；不发送。
 
 ## 9. 未验证与待确认
 
