@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（单实例归属探测）`LedgerStatusWebServer.IsOurServerRunningAsync`：启动前以 1 秒超时探测 `GET /api/status`，须 HTTP 200 且响应含 `summary` 才认定端口上的既有实例归属本服务；`Console serve` 探测到已有实例时报 `already running` 并退出 1，而非并行开第二套监听（对应 C-02）。1 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1838 通过/0 失败。仍只读、不写文件、不发游戏请求。
+>
 > 2026-12-28（本机回环只读状态页）`LedgerStatusWebServer`（Host，`HttpListener` 仅绑定 `127.0.0.1:43722`，端口占用不回退到其他地址；`GET /` HTML 表格 + `GET /api/status` JSON 每次现扫 `LedgerStatusScanner`，非回环 Host→403、非 GET→405、未知路径→404；取消令牌 Stop 监听器以释放 `GetContext` 阻塞）+ `MyGardenWorld.Console serve <state-directory> [--port N]`。3 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1837 通过/0 失败。仍只读、不写文件、不发游戏请求；账号/凭据/设置写面未接入。
 
 > 2026-12-28（只读控制台）`MyGardenWorld.Console`（`status <state-directory>`，退出码 0/1/2，只读不写文件、不发请求）+ `MyGardenWorld.Host` 的 `LedgerStatusScanner`：43 条 Catalog 显式 `Name`/`FileName`，反射实例化后只调无参 `Read()`，无 `Read()` 的存储回退 `TryRead(out ledger)`（`Ok`→`Valid`、Missing/Invalid 直透），异常→`Error`。5 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1834 通过/0 失败。仍不发送。
