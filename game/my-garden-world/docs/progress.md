@@ -2278,3 +2278,4 @@
 > 2026-12-28（round325）：珍珠雇佣回执纯评估 PearlHireReceiptRules（PL-10/PL-11/PL-13：laborUid 匹配规划 UID 且结束时间正，或账本扣书恰好 -1 且进入雇佣才确认；不足/不匹配/未进入/计数未知/非恰好 -1 不确认且停止本轮；不发送、不本地扣书、不重试）。9 新测试。仍无发送/实机确认。
 > 2026-12-28（round326）：珍珠雇佣耐久尝试链：Rules PearlHireAttemptRules+Codec（每周期至多一条，Reserved/Attempted/Confirmed，Lookup 按周期）+ Game PearlHireAttemptFileStore（原子写+租约）+ PearlHireAttemptCoordinator（租约内 Reserve/MarkAttempted/MarkConfirmed，写后回读校验，忙时 Unavailable）+ Host PearlHireHostComposition（仅注册配置与存储单例，不注册 IStrategy/执行器/传输）。13 新测试；全量 1230 通过。仍无发送/派发/实机确认。
 > 2026-12-28（round327）：珍珠收取纯规则：PearlHarvestRules（PL-02 默认禁用门，仅 canRecvNum>0 规划至多一次 recvOneKey，数量仅记账）+ PearlHarvestReceiptRules（仅 canRecvNum 严格减小且非负才确认，其余不确认）。8 新测试；全量 1238 通过。仍无发送/派发/实机确认。
+> 2026-12-28（round328）：花架纯规则：FlowerRackMakeEligibilityRules（R-02/R-03/R-04 受控清单+配方+全额订单压力门）+ FlowerRackDoubleGoldWindowRules（R-08 双倍窗口门）。10 新测试；全量 1251 通过。仍无花架状态读取/接口参数/发送/实机确认。
