@@ -1,0 +1,176 @@
+using System.Collections.Immutable;
+
+namespace MyGardenWorld.Rules.WeeklyRewards;
+
+public enum WeeklyRewardClaimFamily
+{
+    WeeklyActivity = 0,
+    ScoreBox = 1,
+    SysLevel = 2,
+    RoadNode = 3,
+}
+
+public enum WeeklyRewardClaimAttemptPhase
+{
+    Reserved = 0,
+    Pending = 1,
+    Confirmed = 2,
+    LockedUnknown = 3,
+    Rejected = 4,
+}
+
+public enum WeeklyRewardClaimRejectionCategory
+{
+    ServerRejected = 0,
+    AlreadyClaimed = 1,
+    NotReached = 2,
+    GuardBlocked = 3,
+}
+
+public sealed record WeeklyRewardClaimAttemptEntry(long AttemptId, string WeekKey, WeeklyRewardClaimFamily Family, string ClaimKey, long SentUnixMs, WeeklyRewardClaimAttemptPhase Phase, int Rejection);
+
+/// <summary>Content equality for the immutable ordered weekly-reward claim attempt ledger.</summary>
+public sealed record WeeklyRewardClaimAttemptLedger(ImmutableArray<WeeklyRewardClaimAttemptEntry> Entries)
+{
+    public static readonly WeeklyRewardClaimAttemptLedger Empty = new(ImmutableArray<WeeklyRewardClaimAttemptEntry>.Empty);
+
+    public bool Equals(WeeklyRewardClaimAttemptLedger? other)
+    {
+        if (other is null) return false;
+        if (Entries.IsDefault || other.Entries.IsDefault) return Entries.IsDefault && other.Entries.IsDefault;
+        if (Entries.Length != other.Entries.Length) return false;
+        for (var i = 0; i < Entries.Length; i++)
+        {
+            var a = Entries[i]; var b = other.Entries[i];
+            if (a is null || b is null || a.AttemptId != b.AttemptId || a.WeekKey != b.WeekKey || a.Family != b.Family
+                || a.ClaimKey != b.ClaimKey || a.SentUnixMs != b.SentUnixMs || a.Phase != b.Phase || a.Rejection != b.Rejection) return false;
+        }
+        return true;
+    }
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        if (!Entries.IsDefault)
+        {
+            foreach (var entry in Entries)
+            {
+                if (entry is null) continue;
+                hash.Add(entry.AttemptId); hash.Add(entry.WeekKey); hash.Add(entry.Family); hash.Add(entry.ClaimKey);
+                hash.Add(entry.SentUnixMs); hash.Add(entry.Phase); hash.Add(entry.Rejection);
+            }
+        }
+        return hash.ToHashCode();
+    }
+}
+
+public sealed record WeeklyRewardClaimAttemptTransition(bool Accepted, string Reason, WeeklyRewardClaimAttemptLedger State);
+
+/// <summary>
+/// Pure default-off weekly-reward claim attempt lifecycle (W-12/W-13). A claim is reserved before any future
+/// dispatch decision, then pending until authoritative ledger evidence is declared. At most one attempt per
+/// (weekKey, claimKey) across all four families: a rejected or unknown-locked claim is never re-claimed the
+/// same week; confirmation requires authoritative evidence declared by the caller. Pure only: no request.
+/// </summary>
+public static class WeeklyRewardClaimAttemptRules
+{
+    public const int MaxKeptAttempts = 500;
+    public const int NoRejection = -1;
+
+    public static bool IsValid(WeeklyRewardClaimAttemptLedger? state)
+    {
+        if (state is null || state.Entries.IsDefault) return false;
+        long previousId = 0;
+        foreach (var entry in state.Entries)
+        {
+            if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
+                || string.IsNullOrWhiteSpace(entry.WeekKey) || string.IsNullOrWhiteSpace(entry.ClaimKey)
+                || entry.Family is < WeeklyRewardClaimFamily.WeeklyActivity or > WeeklyRewardClaimFamily.RoadNode
+                || entry.Phase is < WeeklyRewardClaimAttemptPhase.Reserved or > WeeklyRewardClaimAttemptPhase.Rejected
+                || (entry.Phase == WeeklyRewardClaimAttemptPhase.Rejected
+                    ? entry.Rejection is < (int)WeeklyRewardClaimRejectionCategory.ServerRejected or > (int)WeeklyRewardClaimRejectionCategory.GuardBlocked
+                    : entry.Rejection != NoRejection)) return false;
+            previousId = entry.AttemptId;
+        }
+        return true;
+    }
+
+    public static WeeklyRewardClaimAttemptTransition Reserve(WeeklyRewardClaimAttemptLedger? state, long attemptId, string weekKey, WeeklyRewardClaimFamily family, string claimKey, long sentUnixMs)
+    {
+        if (!IsValid(state)) return Rejected(state, "weekly-reward-claim-attempt-state-invalid");
+        if (attemptId <= 0 || string.IsNullOrWhiteSpace(weekKey) || string.IsNullOrWhiteSpace(claimKey) || sentUnixMs < 0
+            || family is < WeeklyRewardClaimFamily.WeeklyActivity or > WeeklyRewardClaimFamily.RoadNode)
+            return Rejected(state, "weekly-reward-claim-attempt-input-invalid");
+        if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "weekly-reward-claim-attempt-id-already-recorded");
+        if (state.Entries.Any(e => e.WeekKey == weekKey && e.ClaimKey == claimKey))
+            return Rejected(state, "weekly-reward-claim-attempt-claim-week-already-attempted");
+        var entries = Trim(state.Entries.Add(new(attemptId, weekKey, family, claimKey, sentUnixMs, WeeklyRewardClaimAttemptPhase.Reserved, NoRejection)));
+        return new(true, "weekly-reward-claim-attempt-reserved", new(entries));
+    }
+
+    public static WeeklyRewardClaimAttemptTransition MarkPending(WeeklyRewardClaimAttemptLedger? state, long attemptId)
+    {
+        if (!IsValid(state)) return Rejected(state, "weekly-reward-claim-attempt-state-invalid");
+        if (attemptId <= 0) return Rejected(state, "weekly-reward-claim-attempt-input-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "weekly-reward-claim-attempt-not-found");
+        if (state!.Entries[i].Phase != WeeklyRewardClaimAttemptPhase.Reserved) return Rejected(state, "weekly-reward-claim-attempt-not-reserved");
+        return new(true, "weekly-reward-claim-attempt-marked-pending", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = WeeklyRewardClaimAttemptPhase.Pending }) });
+    }
+
+    public static WeeklyRewardClaimAttemptTransition MarkConfirmed(WeeklyRewardClaimAttemptLedger? state, long attemptId)
+    {
+        if (!IsValid(state)) return Rejected(state, "weekly-reward-claim-attempt-state-invalid");
+        if (attemptId <= 0) return Rejected(state, "weekly-reward-claim-attempt-input-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "weekly-reward-claim-attempt-not-found");
+        if (state!.Entries[i].Phase != WeeklyRewardClaimAttemptPhase.Pending) return Rejected(state, "weekly-reward-claim-attempt-not-pending");
+        return new(true, "weekly-reward-claim-attempt-marked-confirmed", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = WeeklyRewardClaimAttemptPhase.Confirmed }) });
+    }
+
+    public static WeeklyRewardClaimAttemptTransition MarkLockedUnknown(WeeklyRewardClaimAttemptLedger? state, long attemptId)
+    {
+        if (!IsValid(state)) return Rejected(state, "weekly-reward-claim-attempt-state-invalid");
+        if (attemptId <= 0) return Rejected(state, "weekly-reward-claim-attempt-input-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "weekly-reward-claim-attempt-not-found");
+        if (state!.Entries[i].Phase != WeeklyRewardClaimAttemptPhase.Pending) return Rejected(state, "weekly-reward-claim-attempt-not-pending");
+        return new(true, "weekly-reward-claim-attempt-marked-locked-unknown", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = WeeklyRewardClaimAttemptPhase.LockedUnknown }) });
+    }
+
+    public static WeeklyRewardClaimAttemptTransition MarkRejected(WeeklyRewardClaimAttemptLedger? state, long attemptId, WeeklyRewardClaimRejectionCategory category)
+    {
+        if (!IsValid(state)) return Rejected(state, "weekly-reward-claim-attempt-state-invalid");
+        if (attemptId <= 0 || category is < WeeklyRewardClaimRejectionCategory.ServerRejected or > WeeklyRewardClaimRejectionCategory.GuardBlocked)
+            return Rejected(state, "weekly-reward-claim-attempt-input-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "weekly-reward-claim-attempt-not-found");
+        if (state!.Entries[i].Phase != WeeklyRewardClaimAttemptPhase.Pending) return Rejected(state, "weekly-reward-claim-attempt-not-pending");
+        return new(true, "weekly-reward-claim-attempt-marked-rejected", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = WeeklyRewardClaimAttemptPhase.Rejected, Rejection = (int)category }) });
+    }
+
+    /// <summary>Claim keys attempted in a week, feeding the one-attempt-per-(week, claim) gate.</summary>
+    public static IReadOnlyList<string> AttemptedClaimKeysForWeek(WeeklyRewardClaimAttemptLedger? state, string weekKey)
+    {
+        if (!IsValid(state) || string.IsNullOrWhiteSpace(weekKey)) return Array.Empty<string>();
+        return state!.Entries.Where(e => e.WeekKey == weekKey).Select(e => e.ClaimKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>Claim keys locked by an unknown result in a week; never re-claimed that week.</summary>
+    public static IReadOnlyList<string> LockedClaimKeysForWeek(WeeklyRewardClaimAttemptLedger? state, string weekKey)
+    {
+        if (!IsValid(state) || string.IsNullOrWhiteSpace(weekKey)) return Array.Empty<string>();
+        return state!.Entries.Where(e => e.WeekKey == weekKey && e.Phase == WeeklyRewardClaimAttemptPhase.LockedUnknown).Select(e => e.ClaimKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
+    }
+
+    private static ImmutableArray<WeeklyRewardClaimAttemptEntry> Trim(ImmutableArray<WeeklyRewardClaimAttemptEntry> entries)
+    {
+        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
+        return entries;
+    }
+
+    private static int Find(WeeklyRewardClaimAttemptLedger state, long attemptId)
+    {
+        for (var i = 0; i < state.Entries.Length; i++) if (state.Entries[i].AttemptId == attemptId) return i;
+        return -1;
+    }
+
+    private static WeeklyRewardClaimAttemptTransition Rejected(WeeklyRewardClaimAttemptLedger? state, string reason) =>
+        new(false, reason, IsValid(state) ? state! : WeeklyRewardClaimAttemptLedger.Empty);
+}

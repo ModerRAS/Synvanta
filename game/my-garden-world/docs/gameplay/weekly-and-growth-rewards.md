@@ -124,6 +124,10 @@
 
 - 【新实现不继承】默认开启/双口径配置、无 tracker 的隐式内存去重、先发后记、仅凭错误文本或 `ok` 判成功、等级未知时推断式领取、缺少稳定周期与账号隔离的哈希键、把配置无经验当作永远不会影响养成。
 
+## 8.1 领取尝试持久化链（round352）
+
+- `MyGardenWorld.Rules/WeeklyRewards/WeeklyRewardClaimAttemptRules`（四族统一账本：WeeklyActivity/ScoreBox/SysLevel/RoadNode；Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 (weekKey, claimKey) 至多一次尝试，拒绝/未知锁定不重试当周；严格递增 ID、weekKey/claimKey 非空、sent>=0；保留 500）+ `WeeklyRewardClaimAttemptCodec`（严格 v1 JSON，7 字段）+ `MyGardenWorld.Game/WeeklyRewards/WeeklyRewardClaimAttemptFileStore`（原子写/ExclusiveLease，错误 weekly-reward-claim-attempt-file-lock-busy/unavailable）+ `WeeklyRewardClaimAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `WeeklyRewardClaimAttemptHostComposition`（仅配置与存储单例）。17 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1471 通过/0 失败。满足 W-12 写前耐久意图；确认只接受调用方声明的权威账本证据（W-13）。仍不发送。
+
 ## 当前实现进度（round133）
 
 - 已落地仅纯Rules `WeeklyGrowthRewardEligibilityRules`：周活跃、成长积分宝箱、系统等级、成长之路节点四族独立默认关Policy/Evidence/Decision；需配置账本明确已知、明确未领、无pending、当前值达正阈值且目标正/索引合法；等级CurrentLevel明确且不得超过客户端MaxLevel，节点优先显式road进度否则账号等级回退，未知拒。
