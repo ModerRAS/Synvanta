@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round354）resident-orders 提交尝试持久化链：`ResidentOrderSubmitAttemptRules` + Codec（严格 v1 JSON，7 字段）+ `ResidentOrderSubmitAttemptFileStore`（原子写/ExclusiveLease）+ `ResidentOrderSubmitAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `ResidentOrderSubmitAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, boxId, orderId) 至多一次尝试，补位新 orderId 可再尝试。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1505 通过/0 失败/0 跳过（1488+17）。仍不发送。
+>
 > 2026-12-28（round353）garden-land 浇水/播种/免费催熟尝试持久化链：`GardenLandActionAttemptRules`（Water/Plant/SpeedUpFree 三动作统一账本）+ Codec（严格 v1 JSON，8 字段）+ `GardenLandActionAttemptFileStore`（原子写/ExclusiveLease）+ `GardenLandActionAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `GardenLandActionAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, action, landId) 至多一次尝试。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1488 通过/0 失败/0 跳过（1471+17）。仍不发送。
 >
 > 2026-12-28（round352）weekly-and-growth-rewards 领取尝试持久化链：`WeeklyRewardClaimAttemptRules`（四族统一账本）+ Codec（严格 v1 JSON，7 字段）+ `WeeklyRewardClaimAttemptFileStore`（原子写/ExclusiveLease）+ `WeeklyRewardClaimAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `WeeklyRewardClaimAttemptHostComposition`（仅配置与存储单例）；每 (weekKey, claimKey) 至多一次尝试。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1471 通过/0 失败/0 跳过（1454+17）。仍不发送。

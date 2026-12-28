@@ -99,6 +99,10 @@
 | A-11 | 配置门槛改为非默认值时，可领判定随配置变化而不依赖写死的 15/30/45/60 | R-11 |
 | A-12 | 日志不得出现 Cookie、token、账号 ID、昵称、真实 boxId 隐私映射；测试夹具全用占位符 | 任务隐私要求 |
 
+## 8.2 提交尝试持久化链（round354）
+
+- `MyGardenWorld.Rules/ResidentOrders/ResidentOrderSubmitAttemptRules`（Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 (dayKey, boxId, orderId) 至多一次尝试，拒绝/未知锁定不重交当日订单实例，补位后新 orderId 可再尝试；严格递增 ID、dayKey/orderId 非空、boxId>0、sent>=0；保留 500）+ `ResidentOrderSubmitAttemptCodec`（严格 v1 JSON，7 字段）+ `MyGardenWorld.Game/ResidentOrders/ResidentOrderSubmitAttemptFileStore`（原子写/ExclusiveLease，错误 resident-order-submit-attempt-file-lock-busy/unavailable）+ `ResidentOrderSubmitAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `ResidentOrderSubmitAttemptHostComposition`（仅配置与存储单例）。17 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1505 通过/0 失败。满足 R-13/R-02 提交写前耐久意图；确认只接受调用方声明的权威订单板证据。仍不发送。
+
 ## 8.1 已落地纯规则（round333）
 
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderMilestoneRules.cs`：里程碑资格纯规则（R-10/R-11/R-12）：完成数按客户端映射 `cntMap[105] + max(cntMap[109]-1, 0) + max(cntMap[116]-1, 0)`；门槛仅取注入配置，`target=1..4`；未进入面板、计数未知、配置缺失/无效、已在 `recvIds`、未达门槛、单档 10 分钟失败冷却均阻断；每轮至多 4 次尝试并按剩余名额截断。
