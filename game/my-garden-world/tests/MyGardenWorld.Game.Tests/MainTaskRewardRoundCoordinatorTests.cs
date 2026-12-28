@@ -38,6 +38,20 @@ public sealed class MainTaskRewardRoundCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void Leased_cycle_applies_and_busy_lease_fails_closed()
+    {
+        var store = Store();
+        Assert.Equal(MainTaskRewardRoundCoordinator.CoordinatorOutcome.Applied, MainTaskRewardRoundCoordinator.Reserve(store, 77));
+        using var held = store.TryAcquireExclusiveLease(out var holdError);
+        Assert.NotNull(held); Assert.Null(holdError);
+        Assert.Equal(MainTaskRewardRoundCoordinator.CoordinatorOutcome.Unavailable, MainTaskRewardRoundCoordinator.MarkInFlight(store));
+        Assert.Equal(MainTaskRewardRoundCoordinator.CoordinatorOutcome.Unavailable, MainTaskRewardRoundCoordinator.Settle(store, MainTaskRewardRoundOutcome.Confirmed));
+        Assert.Equal(MainTaskRewardRoundCoordinator.CoordinatorOutcome.Unavailable, MainTaskRewardRoundCoordinator.RollToNextRound(store));
+        held.Dispose();
+        Assert.Equal(MainTaskRewardRoundCoordinator.CoordinatorOutcome.Applied, MainTaskRewardRoundCoordinator.MarkInFlight(store));
+    }
+
+    [Fact]
     public void Corrupt_store_is_unavailable_and_file_is_unchanged()
     {
         var store = Store();

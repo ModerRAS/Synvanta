@@ -42,6 +42,8 @@ public static class MainTaskRewardRoundCoordinator
 
     private static CoordinatorOutcome Apply(MainTaskRewardRoundFileStore store, Func<MainTaskRewardRoundState?, MainTaskRewardRoundTransition> transition)
     {
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == MainTaskRewardRoundFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var current = read.Status == MainTaskRewardRoundFileStatus.Valid ? read.State! : MainTaskRewardRoundRules.Empty;
