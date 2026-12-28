@@ -46,6 +46,15 @@ public sealed class ShareRewardCultivationCooldownFileStore
         }
     }
 
+    /// <summary>Reads the cooldown under the store's cooperative exclusive lease so a concurrent
+    /// update cannot interleave a write with the read; a busy lease reports the cooldown as invalid.</summary>
+    public ShareRewardCooldownFileRead ReadUnderLease()
+    {
+        using var lease = TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(ShareRewardCooldownFileStatus.Invalid, null, leaseError ?? "share-cooldown-lock-unavailable");
+        return Read();
+    }
+
     public void Write(ShareRewardCultivationCooldown cooldown)
     {
         ArgumentNullException.ThrowIfNull(cooldown);

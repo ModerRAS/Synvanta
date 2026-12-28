@@ -14,13 +14,21 @@ public sealed class ShareRewardAttemptCoordinator
 
     public ShareRewardAttemptCoordinator(ShareRewardAttemptFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
-    public ShareRewardAttemptOperation Read()
+    public ShareRewardAttemptOperation Read() => FromStoreRead(_store.Read());
+
+    /// <summary>Reads the ledger under the store's cooperative exclusive lease so a concurrent
+    /// coordinator cannot interleave a write with the read; a busy lease is not accepted.</summary>
+    public ShareRewardAttemptOperation ReadUnderLease()
     {
-        var read = _store.Read();
-        return read.Status == ShareRewardAttemptFileStatus.Invalid
+        using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return new(false, leaseError ?? "share-attempt-ledger-lock-unavailable", null);
+        return FromStoreRead(_store.Read());
+    }
+
+    private static ShareRewardAttemptOperation FromStoreRead(ShareRewardAttemptFileRead read) =>
+        read.Status == ShareRewardAttemptFileStatus.Invalid
             ? new(false, read.Error ?? "share-attempt-file-invalid", null)
             : new(true, read.Status == ShareRewardAttemptFileStatus.Missing ? "share-attempt-ledger-missing" : "share-attempt-ledger-valid", read.State);
-    }
 
     public ShareRewardAttemptOperation Reserve(ShareRewardKind kind, string dayKey, long targetId)
     {

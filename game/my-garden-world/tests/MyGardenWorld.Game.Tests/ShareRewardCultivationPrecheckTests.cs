@@ -29,6 +29,24 @@ public sealed class ShareRewardCultivationPrecheckTests
     }
 
     [Fact]
+    public void Leased_missing_ledger_and_cooldown_are_known_empty_and_busy_ledger_lease_fails_closed()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-share-precheck-leased-" + Guid.NewGuid().ToString("N")); var ledgerPath = Path.Combine(directory, "ledger.json"); var cooldownPath = Path.Combine(directory, "cooldown.json");
+        try
+        {
+            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath)); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath);
+            var eligible = ShareRewardCultivationPrecheck.EvaluateUnderLease(Enabled, Rows, 0, ledger, cooldown, Now, Utc8);
+            Assert.True(eligible.Eligible); Assert.Equal(10, eligible.CandidateTargetId); Assert.False(File.Exists(ledgerPath)); Assert.False(File.Exists(cooldownPath));
+            using var held = new ShareRewardAttemptFileStore(ledgerPath).TryAcquireExclusiveLease(out var holdError);
+            Assert.NotNull(held); Assert.Null(holdError);
+            Assert.Equal("share-cultivation-ledger-unavailable", ShareRewardCultivationPrecheck.EvaluateUnderLease(Enabled, Rows, 0, ledger, cooldown, Now, Utc8).Reason);
+            held.Dispose();
+            Assert.True(ShareRewardCultivationPrecheck.EvaluateUnderLease(Enabled, Rows, 0, ledger, cooldown, Now, Utc8).Eligible);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void Pending_blocks_and_business_rejection_consumes_targets_but_only_explicit_cooldown_file_blocks_until_deadline()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-share-precheck-flow-" + Guid.NewGuid().ToString("N")); var ledgerPath = Path.Combine(directory, "ledger.json"); var cooldownPath = Path.Combine(directory, "cooldown.json");

@@ -30,6 +30,24 @@ public sealed class ShareRewardLevelUpPrecheckTests
     }
 
     [Fact]
+    public void Leased_missing_ledger_is_empty_and_busy_ledger_lease_fails_closed()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-level-precheck-leased-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
+        try
+        {
+            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path));
+            var ok = ShareRewardLevelUpPrecheck.EvaluateUnderLease(Enabled, 5, 6, ledger, Now, Utc8);
+            Assert.True(ok.Eligible); Assert.Equal(6, ok.CandidateTargetId); Assert.False(File.Exists(path));
+            using var held = new ShareRewardAttemptFileStore(path).TryAcquireExclusiveLease(out var holdError);
+            Assert.NotNull(held); Assert.Null(holdError);
+            Assert.Equal("share-level-ledger-unavailable", ShareRewardLevelUpPrecheck.EvaluateUnderLease(Enabled, 5, 6, ledger, Now, Utc8).Reason);
+            held.Dispose();
+            Assert.True(ShareRewardLevelUpPrecheck.EvaluateUnderLease(Enabled, 5, 6, ledger, Now, Utc8).Eligible);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void Persisted_pending_and_confirmed_consumption_feed_real_eligibility_and_daily_limit()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-level-precheck-flow-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
