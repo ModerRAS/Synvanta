@@ -2285,3 +2285,4 @@
 > 2026-12-28（round332）：花艺首发分享持久化链：FlowerArtFirstShareCodec（严格 v1 JSON）+ FileStore（原子写/租约）+ Coordinator（预留→pending→确认，租约忙 Unavailable）+ Host 注册（仅配置与存储单例）。12 新测试；全量 1289 通过。仍无发送/实机确认。
 > 2026-12-28（round333）：居民订单里程碑纯规则：ResidentOrderMilestoneRules（R-10/R-11/R-12 客户端完成数映射、配置门槛、面板进入/未知/已领/冷却/每轮上限 4）+ ResidentOrderBoardRules（R-04/R-08 日目标默认 200 范围 0..1000、停止点 49/99）。11 新测试；全量 1302 通过。仍无发送/进入面板/实机确认。
 > 2026-12-28（round334）：居民订单补位 cdTime 候选门 ResidentOrderRefillRules（R-09：cdTime 仅取订单数据，cdTime 未到/未知均排除，重复/非正 boxId 阻断整批）。3 新测试；全量 1305 通过。仍无发送/实机确认。
+> 2026-12-28（round335）：居民订单里程碑发奖持久化链（R-13）：ResidentMilestoneAttemptRules（每档至多一次，预留→pending→确认）+ Codec（严格 v1 JSON）+ FileStore（原子写/租约）+ Coordinator（租约忙 Unavailable）+ Host 注册（仅配置与存储单例）。7 新测试；全量 1312 通过。仍无发送/实机确认。

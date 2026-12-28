@@ -104,6 +104,9 @@
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderMilestoneRules.cs`：里程碑资格纯规则（R-10/R-11/R-12）：完成数按客户端映射 `cntMap[105] + max(cntMap[109]-1, 0) + max(cntMap[116]-1, 0)`；门槛仅取注入配置，`target=1..4`；未进入面板、计数未知、配置缺失/无效、已在 `recvIds`、未达门槛、单档 10 分钟失败冷却均阻断；每轮至多 4 次尝试并按剩余名额截断。
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderBoardRules.cs`：日目标与订单板停止点纯门（R-04/R-08）：日目标默认 200、范围 0..1000（0 关闭），达标只停普通交花单；订单板计数 49/99 为停止点，推进动作阻断。
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderRefillRules.cs`：补位 `cdTime` 候选门（R-09）：`cdTime` 仅取订单数据、不写死补位秒数；`cdTime` 未到或未知均排除该 `boxId`，重复/非正 `boxId` 阻断整批。仅资格判定，不发送。
+- `MyGardenWorld.Rules/ResidentOrders/ResidentMilestoneAttemptRules.cs` + `ResidentMilestoneAttemptCodec.cs`：里程碑发奖尝试账本（R-13）：每档至多一次，预留→pending→确认三阶段（回包成功只进 pending），严格 v1 JSON 编解码。
+- `MyGardenWorld.Game/ResidentOrders/ResidentMilestoneAttemptFileStore.cs` + `ResidentMilestoneAttemptCoordinator.cs`：原子文件存储（租约化）与写意图优先协调器（租约忙/状态无效均 Unavailable，不写）。
+- `MyGardenWorld.Host/ResidentMilestoneHostComposition.cs`：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/发送；不发送。
 
 ## 9 未验证与待确认
 
