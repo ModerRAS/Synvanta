@@ -43,6 +43,27 @@ public sealed class CultivationCooldownReadOnlyPreflightTests
     }
 
     [Fact]
+    public void Leased_variants_fail_closed_under_held_lease_then_evaluate_after_release()
+    {
+        var dir = TempDir(); var path = Path.Combine(dir, "cooldowns.json");
+        try
+        {
+            var store = new CultivationCooldownFileStore(path);
+            using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+            Assert.NotNull(lease); Assert.Null(leaseError);
+            var busyStart = CultivationCooldownReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), store);
+            Assert.False(busyStart.Evaluated); Assert.Equal("cultivation-cooldown-lock-busy", busyStart.Error); Assert.Null(busyStart.Decision);
+            var busyRecv = CultivationCooldownReadOnlyPreflight.EvaluateRecvUnderLease(new(true), ReadyRecv(), store);
+            Assert.False(busyRecv.Evaluated); Assert.Equal("cultivation-cooldown-lock-busy", busyRecv.Error);
+            lease.Dispose();
+            var released = CultivationCooldownReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), store);
+            Assert.True(released.Evaluated); Assert.Null(released.Error); Assert.True(released.Decision!.Eligible);
+            Assert.True(CultivationCooldownReadOnlyPreflight.EvaluateRecvUnderLease(new(true), ReadyRecv(), store).Evaluated);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void Invalid_file_or_missing_store_or_evidence_fails_closed_without_overwriting()
     {
         var dir = TempDir(); var path = Path.Combine(dir, "cooldowns.json");

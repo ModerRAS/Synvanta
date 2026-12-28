@@ -28,9 +28,35 @@ public static class CultivationCooldownReadOnlyPreflight
         return new(true, null, CultivationChainKind.Recv, loaded.Cooldown, decision);
     }
 
+    public static CultivationCooldownPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationCooldownFileStore? store)
+    {
+        var loaded = LoadUnderLease(store, CultivationChainKind.Start);
+        if (loaded.Result is not null) return loaded.Result;
+        var decision = evidence is null ? CultivationStartEligibilityRules.Evaluate(policy, null)
+            : CultivationStartEligibilityRules.Evaluate(policy, evidence with { FailureBlockedUntilUnixMs = loaded.Cooldown!.BlockedUntilUnixMs });
+        return new(true, null, CultivationChainKind.Start, loaded.Cooldown, decision);
+    }
+
+    public static CultivationCooldownPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationCooldownFileStore? store)
+    {
+        var loaded = LoadUnderLease(store, CultivationChainKind.Recv);
+        if (loaded.Result is not null) return loaded.Result;
+        var decision = evidence is null ? CultivationRecvEligibilityRules.Evaluate(policy, null)
+            : CultivationRecvEligibilityRules.Evaluate(policy, evidence with { FailureBlockedUntilUnixMs = loaded.Cooldown!.BlockedUntilUnixMs });
+        return new(true, null, CultivationChainKind.Recv, loaded.Cooldown, decision);
+    }
+
     private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) Load(CultivationCooldownFileStore? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-cooldown-store-missing", chain, null, null), null);
+        return LoadFromRead(store.Read(), chain);
+    }
+
+    private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) LoadUnderLease(CultivationCooldownFileStore? store, CultivationChainKind chain)
+    {
+        if (store is null) return (new(false, "cultivation-cooldown-store-missing", chain, null, null), null);
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null) return (new(false, leaseError ?? "cultivation-cooldown-lock-unavailable", chain, null, null), null);
         return LoadFromRead(store.Read(), chain);
     }
 
