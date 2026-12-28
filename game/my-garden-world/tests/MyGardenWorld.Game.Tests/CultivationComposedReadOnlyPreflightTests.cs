@@ -59,4 +59,49 @@ public sealed class CultivationComposedReadOnlyPreflightTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
+
+    [Fact]
+    public void UnderLease_missing_files_evaluate_and_busy_leases_fail_closed()
+    {
+        var dir = TempDir(); var attemptPath = Path.Combine(dir, "attempt.json"); var cooldownPath = Path.Combine(dir, "cooldowns.json");
+        try
+        {
+            var attemptStore = new CultivationAttemptFileStore(attemptPath); var cooldownStore = new CultivationCooldownFileStore(cooldownPath);
+            var enabled = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), attemptStore, cooldownStore);
+            Assert.True(enabled.Evaluated); Assert.Null(enabled.Error); Assert.True(enabled.Decision!.Eligible); Assert.Equal(CultivationAttemptRules.Empty(CultivationChainKind.Start), enabled.AttemptState);
+            using var cooldownLease = cooldownStore.TryAcquireExclusiveLease(out var _); Assert.NotNull(cooldownLease);
+            var busyCooldown = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), attemptStore, cooldownStore);
+            Assert.False(busyCooldown.Evaluated); Assert.Equal("cultivation-cooldown-lock-busy", busyCooldown.Error); Assert.Null(busyCooldown.Decision);
+            cooldownLease.Dispose();
+            using var attemptLease = attemptStore.TryAcquireExclusiveLease(out var _); Assert.NotNull(attemptLease);
+            var busyAttempt = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), attemptStore, cooldownStore);
+            Assert.False(busyAttempt.Evaluated); Assert.Equal("cultivation-attempt-lock-busy", busyAttempt.Error);
+            attemptLease.Dispose();
+            var ok = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), attemptStore, cooldownStore); Assert.True(ok.Evaluated); Assert.True(ok.Decision!.Eligible);
+            var recv = CultivationComposedReadOnlyPreflight.EvaluateRecvUnderLease(new(true), ReadyRecv(), attemptStore, cooldownStore); Assert.True(recv.Evaluated); Assert.True(recv.Decision!.Eligible);
+            Assert.False(File.Exists(cooldownPath + ".lock")); Assert.False(File.Exists(attemptPath + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void UnderLease_persisted_cooldown_and_attempt_counts_compose()
+    {
+        var dir = TempDir(); var attemptPath = Path.Combine(dir, "attempt.json"); var cooldownPath = Path.Combine(dir, "cooldowns.json");
+        try
+        {
+            var attemptStore = new CultivationAttemptFileStore(attemptPath); var cooldownStore = new CultivationCooldownFileStore(cooldownPath);
+            new CultivationCooldownCoordinator(cooldownStore).RecordBusinessRejection(CultivationChainKind.Start, 999_000);
+            var blocked = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart() with { FailureBlockedUntilUnixMs = null }, attemptStore, cooldownStore);
+            Assert.Equal(2_799_000, blocked.EffectiveCooldown!.BlockedUntilUnixMs); Assert.Equal("cultivation-start-failure-cooldown", blocked.Decision!.Reason); Assert.False(blocked.Decision.Eligible);
+            var attemptCoord = new CultivationAttemptCoordinator(attemptStore); attemptCoord.Reserve(CultivationChainKind.Start, 801); attemptCoord.MarkInFlight(CultivationChainKind.Start); attemptCoord.Settle(CultivationChainKind.Start, CultivationAttemptOutcome.Confirmed);
+            var blockedByRound = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart() with { NowUnixMs = 2_800_000, FailureBlockedUntilUnixMs = null, AttemptsThisRound = 0, AttemptsToday = 0 }, attemptStore, cooldownStore);
+            Assert.Equal("cultivation-start-round-limit", blockedByRound.Decision!.Reason); Assert.Equal(2_799_000, blockedByRound.EffectiveCooldown!.BlockedUntilUnixMs); Assert.Equal(CultivationAttemptPhase.Confirmed, blockedByRound.AttemptState!.Phase);
+            attemptCoord.RollRound(CultivationChainKind.Start);
+            var afterRoll = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart() with { NowUnixMs = 2_800_000, AttemptsToday = 0 }, attemptStore, cooldownStore);
+            Assert.True(afterRoll.Decision!.Eligible); Assert.Equal(1, afterRoll.AttemptState!.AttemptsToday); Assert.Equal(0, afterRoll.AttemptState.AttemptsThisRound);
+            Assert.False(File.Exists(cooldownPath + ".lock")); Assert.False(File.Exists(attemptPath + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
 }

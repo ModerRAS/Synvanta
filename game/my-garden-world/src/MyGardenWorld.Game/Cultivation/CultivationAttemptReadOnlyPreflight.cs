@@ -41,7 +41,11 @@ public static class CultivationAttemptReadOnlyPreflight
     private static (CultivationAttemptPreflightResult? Result, CultivationAttemptState? State) Load(CultivationAttemptFileStore? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-attempt-store-missing", chain, null, null), null);
-        var read = store.Read();
+        return LoadFromRead(store.Read(), chain);
+    }
+
+    internal static (CultivationAttemptPreflightResult? Result, CultivationAttemptState? State) LoadFromRead(CultivationAttemptFileRead read, CultivationChainKind chain)
+    {
         if (read.Status == CultivationAttemptFileStatus.Invalid) return (new(false, read.Error ?? "cultivation-attempt-file-invalid", chain, null, null), null);
         var state = read.Status == CultivationAttemptFileStatus.Missing ? CultivationAttemptRules.Empty(chain) : read.State;
         if (!CultivationAttemptRules.IsValid(state)) return (new(false, "cultivation-attempt-state-invalid", chain, null, null), null);

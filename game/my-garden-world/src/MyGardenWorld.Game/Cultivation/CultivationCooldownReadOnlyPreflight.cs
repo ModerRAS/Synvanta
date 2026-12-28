@@ -31,7 +31,11 @@ public static class CultivationCooldownReadOnlyPreflight
     private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) Load(CultivationCooldownFileStore? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-cooldown-store-missing", chain, null, null), null);
-        var read = store.Read();
+        return LoadFromRead(store.Read(), chain);
+    }
+
+    internal static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) LoadFromRead(CultivationCooldownFileRead read, CultivationChainKind chain)
+    {
         if (read.Status == CultivationCooldownFileStatus.Invalid) return (new(false, read.Error ?? "cultivation-cooldown-file-invalid", chain, null, null), null);
         var ledger = read.Status == CultivationCooldownFileStatus.Missing
             ? new CultivationCooldownLedger(CultivationFailureCooldownRules.Empty, CultivationFailureCooldownRules.Empty) : read.Ledger;

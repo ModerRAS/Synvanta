@@ -67,4 +67,58 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
+
+    [Fact]
+    public void UnderLease_missing_files_evaluate_all_four_families_and_leave_no_lock_files()
+    {
+        var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
+        try
+        {
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var a = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown); Assert.True(a.Evaluated); Assert.Null(a.Error); Assert.Equal(WeeklyRewardRoundBudgetRules.Empty, a.Budget); Assert.True(a.Admission!.Admissible);
+            var b = WeeklyRewardAdmissionFilePreflight.EvaluateScoreBoxUnderLease(new(true), Box(), B(), 1000, budget, cooldown); Assert.True(b.Admission!.Admissible);
+            var c = WeeklyRewardAdmissionFilePreflight.EvaluateSysLevelUnderLease(new(true), Level(), C(), 1000, budget, cooldown); Assert.True(c.Admission!.Admissible);
+            var d = WeeklyRewardAdmissionFilePreflight.EvaluateRoadNodeUnderLease(new(true), Node(), D(), 1000, budget, cooldown); Assert.True(d.Admission!.Admissible);
+            Assert.False(File.Exists(budgetPath)); Assert.False(File.Exists(cooldownPath)); Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void UnderLease_busy_lease_is_not_evaluated_and_first_lease_is_released_when_second_is_busy()
+    {
+        var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
+        try
+        {
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            using var budgetLease = budget.TryAcquireExclusiveLease(out var _); Assert.NotNull(budgetLease);
+            var busyBudget = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown);
+            Assert.False(busyBudget.Evaluated); Assert.Equal("weekly-round-file-lock-busy", busyBudget.Error); Assert.Null(busyBudget.Admission);
+            budgetLease.Dispose();
+            using var cooldownLease = cooldown.TryAcquireExclusiveLease(out var _); Assert.NotNull(cooldownLease);
+            var busyCooldown = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown);
+            Assert.False(busyCooldown.Evaluated); Assert.Equal("weekly-cooldown-file-lock-busy", busyCooldown.Error);
+            using var reacquired = budget.TryAcquireExclusiveLease(out var _); Assert.NotNull(reacquired);
+            reacquired.Dispose();
+            cooldownLease.Dispose();
+            var ok = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown); Assert.True(ok.Evaluated); Assert.True(ok.Admission!.Admissible);
+            Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void UnderLease_bad_budget_file_is_not_evaluated_and_not_overwritten()
+    {
+        var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
+        try
+        {
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            Directory.CreateDirectory(dir); var badBudget = "{\"version\":2,\"attemptsStarted\":0,\"phase\":0,\"activeAction\":null}"; File.WriteAllText(budgetPath, badBudget);
+            var bad = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown);
+            Assert.False(bad.Evaluated); Assert.Equal("weekly-round-version-unsupported", bad.Error); Assert.Null(bad.Admission);
+            Assert.Equal(badBudget, File.ReadAllText(budgetPath)); Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
 }
