@@ -22,6 +22,22 @@ public sealed class MailReceiptEvaluatorTests : IDisposable
     }
 
     [Fact]
+    public void Held_lease_makes_granted_receipt_indeterminate_and_release_recovers()
+    {
+        var store = Store();
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 1, 42, 0));
+        var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        var granted = MailReceiptRules.SerializeReceipt(new MailReceiptRules.MailReceipt(42, 0, MailReceiptRules.GrantedOutcome, "r-1"));
+        var busy = MailReceiptEvaluator.Evaluate(store, granted);
+        Assert.Equal(MailReceiptRules.ReceiptEvaluation.Indeterminate, busy.Verdict);
+        Assert.Equal("mail-attempt-file-lock-busy", busy.Error);
+        Assert.NotNull(busy.Receipt);
+        held.Dispose();
+        Assert.Equal(MailReceiptRules.ReceiptEvaluation.Confirmed, MailReceiptEvaluator.Evaluate(store, granted).Verdict);
+    }
+
+    [Fact]
     public void Rejected_fails_and_missing_store_is_indeterminate_and_bad_json_is_invalid()
     {
         var store = Store();

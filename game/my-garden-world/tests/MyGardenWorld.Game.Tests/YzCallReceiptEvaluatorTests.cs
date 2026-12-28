@@ -24,6 +24,21 @@ public sealed class YzCallReceiptEvaluatorTests : IDisposable
     }
 
     [Fact]
+    public void Held_lease_makes_granted_receipt_indeterminate_and_release_recovers()
+    {
+        var store = Store();
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 1, 11001, Period));
+        var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        var busy = YzCallReceiptEvaluator.Evaluate(store, ReceiptJson(YzCallReceiptRules.GrantedOutcome));
+        Assert.Equal(YzCallReceiptRules.ReceiptEvaluation.Indeterminate, busy.Verdict);
+        Assert.Equal("yzcall-attempt-file-lock-busy", busy.Error);
+        Assert.NotNull(busy.Receipt);
+        held.Dispose();
+        Assert.Equal(YzCallReceiptRules.ReceiptEvaluation.Confirmed, YzCallReceiptEvaluator.Evaluate(store, ReceiptJson(YzCallReceiptRules.GrantedOutcome)).Verdict);
+    }
+
+    [Fact]
     public void Rejected_receipt_fails_and_missing_store_is_indeterminate()
     {
         var store = Store();
