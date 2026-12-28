@@ -99,6 +99,11 @@
 | A-11 | 配置门槛改为非默认值时，可领判定随配置变化而不依赖写死的 15/30/45/60 | R-11 |
 | A-12 | 日志不得出现 Cookie、token、账号 ID、昵称、真实 boxId 隐私映射；测试夹具全用占位符 | 任务隐私要求 |
 
+## 8.1 已落地纯规则（round333）
+
+- `MyGardenWorld.Rules/ResidentOrders/ResidentOrderMilestoneRules.cs`：里程碑资格纯规则（R-10/R-11/R-12）：完成数按客户端映射 `cntMap[105] + max(cntMap[109]-1, 0) + max(cntMap[116]-1, 0)`；门槛仅取注入配置，`target=1..4`；未进入面板、计数未知、配置缺失/无效、已在 `recvIds`、未达门槛、单档 10 分钟失败冷却均阻断；每轮至多 4 次尝试并按剩余名额截断。
+- `MyGardenWorld.Rules/ResidentOrders/ResidentOrderBoardRules.cs`：日目标与订单板停止点纯门（R-04/R-08）：日目标默认 200、范围 0..1000（0 关闭），达标只停普通交花单；订单板计数 49/99 为停止点，推进动作阻断。
+
 ## 9 未验证与待确认
 
 - **【待实机确认】视频奖励合规性与服务端校验**：旧注释称 PC 端广告失败、`gs.usr.share` 可直接提交且不校验 `ext.token`（`work/order-constants.mjs`）。这是明显绕过激励广告的风险点，新实现不得直接继承；必须确认官方客户端正常领奖链路与授权边界，未确认前永久关闭。

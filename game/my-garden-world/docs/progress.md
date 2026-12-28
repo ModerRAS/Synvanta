@@ -2283,3 +2283,4 @@
 > 2026-12-28（round330）：花架制作回执纯规则 FlowerRackMakeReceiptRules（R-12：每种花材按配方精确扣减且花艺品库存增加才确认，其余待确认；业务失败唯一明确失败判定）。7 新测试；全量 1270 通过。仍无花架状态读取/接口参数/发送/实机确认。
 > 2026-12-28（round331）：花艺首发分享账本纯规则 FlowerArtFirstShareRules（R-15/R-16/R-17：按日+花艺去重、日上限 5、每轮至多 1、预留→pending→确认三阶段，保留上限 500）。7 新测试；全量 1277 通过。仍无持久化/协调器/Host/发送/实机确认。
 > 2026-12-28（round332）：花艺首发分享持久化链：FlowerArtFirstShareCodec（严格 v1 JSON）+ FileStore（原子写/租约）+ Coordinator（预留→pending→确认，租约忙 Unavailable）+ Host 注册（仅配置与存储单例）。12 新测试；全量 1289 通过。仍无发送/实机确认。
+> 2026-12-28（round333）：居民订单里程碑纯规则：ResidentOrderMilestoneRules（R-10/R-11/R-12 客户端完成数映射、配置门槛、面板进入/未知/已领/冷却/每轮上限 4）+ ResidentOrderBoardRules（R-04/R-08 日目标默认 200 范围 0..1000、停止点 49/99）。11 新测试；全量 1302 通过。仍无发送/进入面板/实机确认。
