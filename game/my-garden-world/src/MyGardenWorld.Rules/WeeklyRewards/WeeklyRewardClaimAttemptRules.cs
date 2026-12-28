@@ -80,7 +80,9 @@ public static class WeeklyRewardClaimAttemptRules
     public static bool IsValid(WeeklyRewardClaimAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<(string, string)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -90,6 +92,7 @@ public static class WeeklyRewardClaimAttemptRules
                 || (entry.Phase == WeeklyRewardClaimAttemptPhase.Rejected
                     ? entry.Rejection is < (int)WeeklyRewardClaimRejectionCategory.ServerRejected or > (int)WeeklyRewardClaimRejectionCategory.GuardBlocked
                     : entry.Rejection != NoRejection)) return false;
+            if (!seenKeys.Add((entry.WeekKey, entry.ClaimKey))) return false;
             previousId = entry.AttemptId;
         }
         return true;

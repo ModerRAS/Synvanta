@@ -55,7 +55,9 @@ public static class FreeWaterAttemptRules
     public static bool IsValid(FreeWaterAttemptLedger? ledger)
     {
         if (ledger is null || ledger.Entries.IsDefault) return false;
+        if (ledger.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<(string, long)>();
         foreach (var entry in ledger.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || string.IsNullOrWhiteSpace(entry.DayKey)
@@ -65,6 +67,7 @@ public static class FreeWaterAttemptRules
                 if (entry.Rejection < 0 || entry.Rejection > (int)FreeWaterRejectionCategory.AlreadyReceived) return false;
             }
             else if (entry.Rejection != -1) return false;
+            if (!seenKeys.Add((entry.DayKey, entry.SlotIndex))) return false;
             previousId = entry.AttemptId;
         }
         return true;

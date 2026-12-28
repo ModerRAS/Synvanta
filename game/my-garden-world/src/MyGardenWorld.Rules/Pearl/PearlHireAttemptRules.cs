@@ -64,9 +64,12 @@ public enum PearlHireCycleAttemptState
 /// </summary>
 public static class PearlHireAttemptRules
 {
+    public const int MaxKeptAttempts = 500;
+
     public static bool IsValid(PearlHireAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var cycles = new HashSet<long>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -82,6 +85,7 @@ public static class PearlHireAttemptRules
     public static PearlHireAttemptTransition Reserve(PearlHireAttemptLedger? state, long attemptId, long cycleId, long candidateUid)
     {
         if (!IsValid(state)) return Rejected(state, "pearl-hire-attempt-state-invalid");
+        if (state!.Entries.Length >= MaxKeptAttempts) return Rejected(state, "pearl-hire-attempt-ledger-full");
         if (attemptId <= 0) return Rejected(state, "pearl-hire-attempt-id-invalid");
         if (cycleId <= 0) return Rejected(state, "pearl-hire-attempt-cycle-invalid");
         if (candidateUid <= 0) return Rejected(state, "pearl-hire-attempt-candidate-invalid");

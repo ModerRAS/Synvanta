@@ -71,7 +71,9 @@ public static class MaterialShopPurchaseAttemptRules
     public static bool IsValid(MaterialShopPurchaseAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<(string, long)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -80,6 +82,7 @@ public static class MaterialShopPurchaseAttemptRules
                 || (entry.Phase == MaterialShopPurchaseAttemptPhase.Rejected
                     ? entry.Rejection is < (int)MaterialShopPurchaseRejectionCategory.ServerRejected or > (int)MaterialShopPurchaseRejectionCategory.RowUnavailable
                     : entry.Rejection != NoRejection)) return false;
+            if (!seenKeys.Add((entry.DayKey, entry.ShopId))) return false;
             previousId = entry.AttemptId;
         }
         return true;

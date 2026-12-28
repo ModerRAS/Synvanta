@@ -52,9 +52,12 @@ public sealed record SpecialOrderHandinAttemptTransition(bool Accepted, string R
 /// </summary>
 public static class SpecialOrderHandinAttemptRules
 {
+    public const int MaxKeptAttempts = 500;
+
     public static bool IsValid(SpecialOrderHandinAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var unresolved = 0;
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -76,6 +79,7 @@ public static class SpecialOrderHandinAttemptRules
     public static SpecialOrderHandinAttemptTransition Reserve(SpecialOrderHandinAttemptLedger? state, long attemptId, SpecialOrderKind kind, SpecialOrderFingerprint? fingerprint)
     {
         if (!IsValid(state)) return Rejected(state, "special-handin-attempt-state-invalid");
+        if (state!.Entries.Length >= MaxKeptAttempts) return Rejected(state, "special-handin-attempt-ledger-full");
         if (attemptId <= 0) return Rejected(state, "special-handin-attempt-id-invalid");
         if (!Enum.IsDefined(kind)) return Rejected(state, "special-handin-attempt-kind-invalid");
         if (!SpecialOrderStockFreezeRules.IsValidFingerprint(fingerprint)) return Rejected(state, "special-handin-attempt-fingerprint-invalid");

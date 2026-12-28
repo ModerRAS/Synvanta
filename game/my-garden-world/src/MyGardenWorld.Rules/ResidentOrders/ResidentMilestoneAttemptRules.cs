@@ -70,7 +70,9 @@ public static class ResidentMilestoneAttemptRules
     public static bool IsValid(ResidentMilestoneAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<(string, int)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -80,6 +82,7 @@ public static class ResidentMilestoneAttemptRules
                 || (entry.Phase == ResidentMilestoneAttemptPhase.Rejected
                     ? entry.Rejection is < (int)ResidentMilestoneRejectionCategory.AlreadyReceived or > (int)ResidentMilestoneRejectionCategory.Unknown
                     : entry.Rejection != NoRejection)) return false;
+            if (entry.Phase != ResidentMilestoneAttemptPhase.Rejected && !seenKeys.Add((entry.DayKey, entry.Target))) return false;
             previousId = entry.AttemptId;
         }
         return true;

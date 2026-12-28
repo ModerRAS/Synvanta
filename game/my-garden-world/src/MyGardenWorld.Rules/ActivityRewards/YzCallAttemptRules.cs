@@ -54,9 +54,12 @@ public sealed record YzCallAttemptTransition(bool Accepted, string Reason, YzCal
 /// </summary>
 public static class YzCallAttemptRules
 {
+    public const int MaxKeptAttempts = 500;
+
     public static bool IsValid(YzCallAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var keys = new HashSet<YzCallAttemptKey>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -74,6 +77,7 @@ public static class YzCallAttemptRules
     public static YzCallAttemptTransition Reserve(YzCallAttemptLedger? state, long attemptId, YzCallAttemptKey? key)
     {
         if (!IsValid(state)) return Rejected(state, "yzcall-attempt-state-invalid");
+        if (state!.Entries.Length >= MaxKeptAttempts) return Rejected(state, "yzcall-attempt-ledger-full");
         if (attemptId <= 0) return Rejected(state, "yzcall-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "yzcall-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "yzcall-attempt-id-already-recorded");

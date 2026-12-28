@@ -43,4 +43,23 @@ public sealed class FlowerArtFirstShareCoordinatorTests : IDisposable
 
     [Fact]
     public void blank_path_rejected() => Assert.Throws<ArgumentException>(() => new FlowerArtFirstShareFileStore("  "));
+
+    [Fact]
+    public void pending_can_lock_unknown_or_reject_and_persist_across_instances()
+    {
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Reserved, FlowerArtFirstShareCoordinator.Reserve(_store, 1, "2026-12-28", 301722, 0));
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Pending, FlowerArtFirstShareCoordinator.MarkPending(_store, 1));
+        var reopened = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"));
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.LockedUnknown, FlowerArtFirstShareCoordinator.MarkLockedUnknown(reopened, 1));
+        var read = reopened.Read();
+        Assert.Equal(MyGardenWorld.Rules.FlowerRack.FlowerArtFirstSharePhase.LockedUnknown, read.Ledger!.Entries[0].Phase);
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.NotPending, FlowerArtFirstShareCoordinator.MarkRejected(reopened, 1, MyGardenWorld.Rules.FlowerRack.FlowerArtFirstShareRejectionCategory.ServerRejected));
+
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Reserved, FlowerArtFirstShareCoordinator.Reserve(_store, 2, "2026-12-29", 301723, 0));
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Pending, FlowerArtFirstShareCoordinator.MarkPending(_store, 2));
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Rejected, FlowerArtFirstShareCoordinator.MarkRejected(_store, 2, MyGardenWorld.Rules.FlowerRack.FlowerArtFirstShareRejectionCategory.AlreadyReceived));
+        var final = _store.Read();
+        Assert.Equal(MyGardenWorld.Rules.FlowerRack.FlowerArtFirstSharePhase.Rejected, final.Ledger!.Entries[1].Phase);
+        Assert.Equal(2, final.Ledger.Entries[1].Rejection);
+    }
 }

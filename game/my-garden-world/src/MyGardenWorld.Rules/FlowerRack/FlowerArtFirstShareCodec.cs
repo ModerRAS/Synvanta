@@ -20,7 +20,8 @@ public static class FlowerArtFirstShareCodec
             sb.Append("{\"attemptId\":").Append(entry.AttemptId.ToString(CultureInfo.InvariantCulture))
               .Append(",\"dayKey\":").Append(JsonSerializer.Serialize(entry.DayKey))
               .Append(",\"flowerArtId\":").Append(entry.FlowerArtId.ToString(CultureInfo.InvariantCulture))
-              .Append(",\"phase\":").Append(((int)entry.Phase).ToString(CultureInfo.InvariantCulture)).Append('}');
+              .Append(",\"phase\":").Append(((int)entry.Phase).ToString(CultureInfo.InvariantCulture))
+              .Append(",\"rejection\":").Append(entry.Rejection.ToString(CultureInfo.InvariantCulture)).Append('}');
         }
         return sb.Append("]}").ToString();
     }
@@ -63,7 +64,7 @@ public static class FlowerArtFirstShareCodec
     {
         entry = null;
         if (item.ValueKind != JsonValueKind.Object) return false;
-        var names = new HashSet<string>(StringComparer.Ordinal); int count = 0, phase = 0; long attemptId = 0, flowerArtId = 0; string? dayKey = null;
+        var names = new HashSet<string>(StringComparer.Ordinal); int count = 0, phase = 0, rejection = -1; long attemptId = 0, flowerArtId = 0; string? dayKey = null;
         foreach (var p in item.EnumerateObject())
         {
             count++; if (!names.Add(p.Name)) return false;
@@ -73,11 +74,12 @@ public static class FlowerArtFirstShareCodec
                 case "dayKey": if (p.Value.ValueKind != JsonValueKind.String) return false; dayKey = p.Value.GetString(); break;
                 case "flowerArtId": if (!TryLong(p.Value, out flowerArtId)) return false; break;
                 case "phase": if (!TryInt(p.Value, out phase)) return false; break;
+                case "rejection": if (!TryInt(p.Value, out rejection)) return false; break;
                 default: return false;
             }
         }
-        if (count != 4 || dayKey is null) return false;
-        entry = new(attemptId, dayKey, flowerArtId, (FlowerArtFirstSharePhase)phase);
+        if (count != 5 || dayKey is null) return false;
+        entry = new(attemptId, dayKey, flowerArtId, (FlowerArtFirstSharePhase)phase, rejection);
         return true;
     }
 

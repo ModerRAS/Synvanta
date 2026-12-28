@@ -72,4 +72,61 @@ public sealed class FlowerArtFirstShareRulesTests
         Assert.False(FlowerArtFirstShareRules.Reserve(FlowerArtFirstShareLedger.Empty, 1, " ", 301722, 0).Accepted);
         Assert.False(FlowerArtFirstShareRules.Reserve(FlowerArtFirstShareLedger.Empty, 1, "2026-12-28", 0, 0).Accepted);
     }
+
+    [Fact]
+    public void pending_can_lock_unknown_and_terminal_blocks_duplicate()
+    {
+        var r = FlowerArtFirstShareRules.Reserve(FlowerArtFirstShareLedger.Empty, 1, "2026-12-28", 301722, 0);
+        var locked = FlowerArtFirstShareRules.MarkLockedUnknown(r.State, 1);
+        Assert.False(locked.Accepted); Assert.Equal("flower-art-first-share-not-pending", locked.Reason);
+        var p = FlowerArtFirstShareRules.MarkPending(r.State, 1);
+        var l = FlowerArtFirstShareRules.MarkLockedUnknown(p.State, 1);
+        Assert.True(l.Accepted); Assert.Equal(FlowerArtFirstSharePhase.LockedUnknown, l.State.Entries[0].Phase);
+        Assert.Equal(-1, l.State.Entries[0].Rejection);
+        Assert.False(FlowerArtFirstShareRules.MarkConfirmed(l.State, 1).Accepted);
+        var dup = FlowerArtFirstShareRules.Reserve(l.State, 2, "2026-12-28", 301722, 0);
+        Assert.False(dup.Accepted); Assert.Equal("flower-art-first-share-already-recorded", dup.Reason);
+    }
+
+    [Fact]
+    public void pending_can_be_rejected_with_category_and_requires_pending()
+    {
+        var r = FlowerArtFirstShareRules.Reserve(FlowerArtFirstShareLedger.Empty, 1, "2026-12-28", 301722, 0);
+        var early = FlowerArtFirstShareRules.MarkRejected(r.State, 1, FlowerArtFirstShareRejectionCategory.ServerRejected);
+        Assert.False(early.Accepted); Assert.Equal("flower-art-first-share-not-pending", early.Reason);
+        var p = FlowerArtFirstShareRules.MarkPending(r.State, 1);
+        var rej = FlowerArtFirstShareRules.MarkRejected(p.State, 1, FlowerArtFirstShareRejectionCategory.EvidenceInsufficient);
+        Assert.True(rej.Accepted);
+        Assert.Equal(FlowerArtFirstSharePhase.Rejected, rej.State.Entries[0].Phase);
+        Assert.Equal((int)FlowerArtFirstShareRejectionCategory.EvidenceInsufficient, rej.State.Entries[0].Rejection);
+        var badCategory = FlowerArtFirstShareRules.MarkRejected(p.State, 1, (FlowerArtFirstShareRejectionCategory)99);
+        Assert.False(badCategory.Accepted); Assert.Equal("flower-art-first-share-rejection-category-invalid", badCategory.Reason);
+    }
+
+    [Fact]
+    public void rejection_field_must_match_phase()
+    {
+        var rejectedNoCategory = new FlowerArtFirstShareLedger(ImmutableArray.Create(new FlowerArtFirstShareEntry(1, "2026-12-28", 301722, FlowerArtFirstSharePhase.Rejected)));
+        Assert.False(FlowerArtFirstShareRules.IsValid(rejectedNoCategory));
+        var pendingWithCategory = new FlowerArtFirstShareLedger(ImmutableArray.Create(new FlowerArtFirstShareEntry(1, "2026-12-28", 301722, FlowerArtFirstSharePhase.Pending, 0)));
+        Assert.False(FlowerArtFirstShareRules.IsValid(pendingWithCategory));
+        var rejectedOk = new FlowerArtFirstShareLedger(ImmutableArray.Create(new FlowerArtFirstShareEntry(1, "2026-12-28", 301722, FlowerArtFirstSharePhase.Rejected, 2)));
+        Assert.True(FlowerArtFirstShareRules.IsValid(rejectedOk));
+    }
+
+    [Fact]
+    public void full_ledger_rejects_new_reserve_and_keeps_locked_unknown()
+    {
+        var state = FlowerArtFirstShareLedger.Empty;
+        for (var i = 1; i <= FlowerArtFirstShareRules.MaxKeptAttempts; i++)
+        {
+            var r = FlowerArtFirstShareRules.Reserve(state, i, $"2026-12-{1 + (i - 1) / 5:D2}", 300000 + i, 0);
+            Assert.True(r.Accepted); state = r.State;
+        }
+        var over = FlowerArtFirstShareRules.Reserve(state, FlowerArtFirstShareRules.MaxKeptAttempts + 1, "2027-01-01", 400001, 0);
+        Assert.False(over.Accepted); Assert.Equal("flower-art-first-share-ledger-full", over.Reason);
+        Assert.Equal(state, over.State);
+        var locked = FlowerArtFirstShareRules.MarkLockedUnknown(state, FlowerArtFirstShareRules.MaxKeptAttempts);
+        Assert.False(locked.Accepted); Assert.Equal("flower-art-first-share-not-pending", locked.Reason);
+    }
 }

@@ -53,9 +53,12 @@ public sealed record CyclicStoryAttemptTransition(bool Accepted, string Reason, 
 /// </summary>
 public static class CyclicStoryAttemptRules
 {
+    public const int MaxKeptAttempts = 500;
+
     public static bool IsValid(CyclicStoryAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var unresolved = 0; var keys = new HashSet<CyclicStoryAttemptKey>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -75,6 +78,7 @@ public static class CyclicStoryAttemptRules
     public static CyclicStoryAttemptTransition Reserve(CyclicStoryAttemptLedger? state, long attemptId, CyclicStoryAttemptKey? key)
     {
         if (!IsValid(state)) return Rejected(state, "cyclic-story-attempt-state-invalid");
+        if (state!.Entries.Length >= MaxKeptAttempts) return Rejected(state, "cyclic-story-attempt-ledger-full");
         if (attemptId <= 0) return Rejected(state, "cyclic-story-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "cyclic-story-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "cyclic-story-attempt-id-already-recorded");

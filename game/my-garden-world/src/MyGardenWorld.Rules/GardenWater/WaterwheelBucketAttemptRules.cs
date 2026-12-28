@@ -53,6 +53,7 @@ public static class WaterwheelBucketAttemptRules
     public static bool IsValid(WaterwheelBucketAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxRetainedEntries) return false;
         var seen = new HashSet<long>();
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in state.Entries)

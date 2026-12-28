@@ -7,9 +7,18 @@ public enum FlowerArtFirstSharePhase
     Reserved = 0,
     Pending = 1,
     Confirmed = 2,
+    LockedUnknown = 3,
+    Rejected = 4,
 }
 
-public sealed record FlowerArtFirstShareEntry(long AttemptId, string DayKey, long FlowerArtId, FlowerArtFirstSharePhase Phase);
+public enum FlowerArtFirstShareRejectionCategory
+{
+    ServerRejected = 0,
+    EvidenceInsufficient = 1,
+    AlreadyReceived = 2,
+}
+
+public sealed record FlowerArtFirstShareEntry(long AttemptId, string DayKey, long FlowerArtId, FlowerArtFirstSharePhase Phase, int Rejection = -1);
 
 /// <summary>Content equality for the immutable ordered first-share attempt ledger.</summary>
 public sealed record FlowerArtFirstShareLedger(ImmutableArray<FlowerArtFirstShareEntry> Entries)
@@ -25,7 +34,7 @@ public sealed record FlowerArtFirstShareLedger(ImmutableArray<FlowerArtFirstShar
         {
             var a = Entries[i]; var b = other.Entries[i];
             if (a is null || b is null || a.AttemptId != b.AttemptId || a.DayKey != b.DayKey
-                || a.FlowerArtId != b.FlowerArtId || a.Phase != b.Phase) return false;
+                || a.FlowerArtId != b.FlowerArtId || a.Phase != b.Phase || a.Rejection != b.Rejection) return false;
         }
         return true;
     }
@@ -39,6 +48,7 @@ public sealed record FlowerArtFirstShareLedger(ImmutableArray<FlowerArtFirstShar
             {
                 if (entry is null) continue;
                 hash.Add(entry.AttemptId); hash.Add(entry.DayKey); hash.Add(entry.FlowerArtId); hash.Add(entry.Phase);
+                hash.Add(entry.Rejection);
             }
         }
         return hash.ToHashCode();
@@ -62,13 +72,17 @@ public static class FlowerArtFirstShareRules
     public static bool IsValid(FlowerArtFirstShareLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var keys = new HashSet<(string, long)>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
             var entry = state.Entries[i];
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.FlowerArtId <= 0
                 || string.IsNullOrWhiteSpace(entry.DayKey)
-                || entry.Phase is < FlowerArtFirstSharePhase.Reserved or > FlowerArtFirstSharePhase.Confirmed
+                || entry.Phase is < FlowerArtFirstSharePhase.Reserved or > FlowerArtFirstSharePhase.Rejected
+                || (entry.Phase == FlowerArtFirstSharePhase.Rejected
+                    ? entry.Rejection is < 0 or > (int)FlowerArtFirstShareRejectionCategory.AlreadyReceived
+                    : entry.Rejection != -1)
                 || !keys.Add((entry.DayKey, entry.FlowerArtId))) return false;
             previousId = entry.AttemptId;
         }
@@ -90,7 +104,9 @@ public static class FlowerArtFirstShareRules
             return Rejected(state, "flower-art-first-share-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, flowerArtId, FlowerArtFirstSharePhase.Reserved))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        return new(true, "flower-art-first-share-reserved", state with { Entries = entries });
+        var next = state with { Entries = entries };
+        if (!IsValid(next)) return Rejected(state, "flower-art-first-share-state-invalid");
+        return new(true, "flower-art-first-share-reserved", next);
     }
 
     public static FlowerArtFirstShareTransition MarkPending(FlowerArtFirstShareLedger? state, long attemptId)
@@ -109,6 +125,25 @@ public static class FlowerArtFirstShareRules
         var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "flower-art-first-share-not-found");
         if (state!.Entries[i].Phase != FlowerArtFirstSharePhase.Pending) return Rejected(state, "flower-art-first-share-not-pending");
         return new(true, "flower-art-first-share-marked-confirmed", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = FlowerArtFirstSharePhase.Confirmed }) });
+    }
+
+    public static FlowerArtFirstShareTransition MarkLockedUnknown(FlowerArtFirstShareLedger? state, long attemptId)
+    {
+        if (!IsValid(state)) return Rejected(state, "flower-art-first-share-state-invalid");
+        if (attemptId <= 0) return Rejected(state, "flower-art-first-share-input-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "flower-art-first-share-not-found");
+        if (state!.Entries[i].Phase != FlowerArtFirstSharePhase.Pending) return Rejected(state, "flower-art-first-share-not-pending");
+        return new(true, "flower-art-first-share-marked-locked-unknown", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = FlowerArtFirstSharePhase.LockedUnknown }) });
+    }
+
+    public static FlowerArtFirstShareTransition MarkRejected(FlowerArtFirstShareLedger? state, long attemptId, FlowerArtFirstShareRejectionCategory category)
+    {
+        if (!Enum.IsDefined(category)) return Rejected(state, "flower-art-first-share-rejection-category-invalid");
+        if (!IsValid(state)) return Rejected(state, "flower-art-first-share-state-invalid");
+        if (attemptId <= 0) return Rejected(state, "flower-art-first-share-input-invalid");
+        var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "flower-art-first-share-not-found");
+        if (state!.Entries[i].Phase != FlowerArtFirstSharePhase.Pending) return Rejected(state, "flower-art-first-share-not-pending");
+        return new(true, "flower-art-first-share-marked-rejected", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = FlowerArtFirstSharePhase.Rejected, Rejection = (int)category }) });
     }
 
     private static int Find(FlowerArtFirstShareLedger state, long attemptId)

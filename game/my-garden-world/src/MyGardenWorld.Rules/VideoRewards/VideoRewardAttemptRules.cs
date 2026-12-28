@@ -63,7 +63,9 @@ public static class VideoRewardAttemptRules
     public static bool IsValid(VideoRewardAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var dailyCounts = new Dictionary<(string, int), int>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -73,6 +75,13 @@ public static class VideoRewardAttemptRules
                 || (entry.Phase == VideoRewardAttemptPhase.Rejected
                     ? entry.Rejection is < (int)VideoRejectionCategory.AlreadyClaimed or > (int)VideoRejectionCategory.Unknown
                     : entry.Rejection != NoRejection)) return false;
+            if (entry.Phase != VideoRewardAttemptPhase.Rejected)
+            {
+                var dayShareKey = (entry.DayKey, entry.ShareId);
+                var count = dailyCounts.TryGetValue(dayShareKey, out var existing) ? existing + 1 : 1;
+                if (count > (VideoRewardCatalogRules.Entries.FirstOrDefault(e => e.ShareId == entry.ShareId)?.DailyLimit ?? 0)) return false;
+                dailyCounts[dayShareKey] = count;
+            }
             previousId = entry.AttemptId;
         }
         return true;

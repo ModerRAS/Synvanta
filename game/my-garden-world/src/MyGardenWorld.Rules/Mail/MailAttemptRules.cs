@@ -61,9 +61,12 @@ public sealed record MailAttemptTransition(bool Accepted, string Reason, MailAtt
 /// </summary>
 public static class MailAttemptRules
 {
+    public const int MaxKeptAttempts = 500;
+
     public static bool IsValid(MailAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var keys = new HashSet<MailAttemptKey>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -81,6 +84,7 @@ public static class MailAttemptRules
     public static MailAttemptTransition Reserve(MailAttemptLedger? state, long attemptId, MailAttemptKey? key)
     {
         if (!IsValid(state)) return Rejected(state, "mail-attempt-state-invalid");
+        if (state!.Entries.Length >= MaxKeptAttempts) return Rejected(state, "mail-attempt-ledger-full");
         if (attemptId <= 0) return Rejected(state, "mail-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "mail-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "mail-attempt-id-already-recorded");

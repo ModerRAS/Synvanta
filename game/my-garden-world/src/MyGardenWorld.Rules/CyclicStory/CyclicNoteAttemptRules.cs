@@ -53,9 +53,12 @@ public sealed record CyclicNoteAttemptTransition(bool Accepted, string Reason, C
 /// </summary>
 public static class CyclicNoteAttemptRules
 {
+    public const int MaxKeptAttempts = 500;
+
     public static bool IsValid(CyclicNoteAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var unresolved = 0; var keys = new HashSet<CyclicNoteAttemptKey>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -75,6 +78,7 @@ public static class CyclicNoteAttemptRules
     public static CyclicNoteAttemptTransition Reserve(CyclicNoteAttemptLedger? state, long attemptId, CyclicNoteAttemptKey? key)
     {
         if (!IsValid(state)) return Rejected(state, "cyclic-note-attempt-state-invalid");
+        if (state!.Entries.Length >= MaxKeptAttempts) return Rejected(state, "cyclic-note-attempt-ledger-full");
         if (attemptId <= 0) return Rejected(state, "cyclic-note-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "cyclic-note-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "cyclic-note-attempt-id-already-recorded");

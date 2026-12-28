@@ -69,7 +69,9 @@ public static class TeamOrderPaidRenewAttemptRules
     public static bool IsValid(TeamOrderPaidRenewAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<string>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -78,6 +80,7 @@ public static class TeamOrderPaidRenewAttemptRules
                 || (entry.Phase == TeamOrderPaidRenewAttemptPhase.Rejected
                     ? entry.Rejection is < (int)TeamOrderPaidRenewRejectionCategory.ServerRejected or > (int)TeamOrderPaidRenewRejectionCategory.ServerRejected
                     : entry.Rejection != NoRejection)) return false;
+            if (!seenKeys.Add(entry.ChallengeKey)) return false;
             previousId = entry.AttemptId;
         }
         return true;

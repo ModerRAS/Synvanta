@@ -72,7 +72,9 @@ public static class FlowerRackSellAttemptRules
     public static bool IsValid(FlowerRackSellAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<(string, string)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -81,6 +83,7 @@ public static class FlowerRackSellAttemptRules
                 || (entry.Phase == FlowerRackSellAttemptPhase.Rejected
                     ? entry.Rejection is < (int)FlowerRackSellRejectionCategory.ServerRejected or > (int)FlowerRackSellRejectionCategory.SnapshotUnknown
                     : entry.Rejection != NoRejection)) return false;
+            if (!seenKeys.Add((entry.DayKey, entry.SellKey))) return false;
             previousId = entry.AttemptId;
         }
         return true;

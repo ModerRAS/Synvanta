@@ -49,6 +49,7 @@ public static class CustomerOrderSubmitAttemptRules
     public static bool IsValid(CustomerOrderSubmitAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxRetainedEntries) return false;
         var seen = new HashSet<long>();
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in state.Entries)
