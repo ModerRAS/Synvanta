@@ -55,7 +55,7 @@ public static class MailAttemptCoordinator
     private static bool TryWriteAndVerify(MailAttemptFileStore store, MailAttemptLedger next)
     {
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
         var read = store.Read();
         return read.Status == MailAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Equals(next);
     }

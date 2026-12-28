@@ -399,7 +399,7 @@ public sealed class CyclicNoteAttemptCoordinator
                 return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
                     "cyclic-note-evidence-archive-unverified", ledger, evidence);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             return new(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed,
                 "cyclic-note-evidence-archive-failed", ledger, evidence);
@@ -436,7 +436,7 @@ public sealed class CyclicNoteAttemptCoordinator
         var next = change.State;
         if (next.Equals(current)) return new(CyclicNoteAttemptCoordinatorStatus.Applied, change.Reason, current);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(CyclicNoteAttemptCoordinatorStatus.PersistenceFailed, "cyclic-note-attempt-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != CyclicNoteAttemptFileStatus.Valid || verify.Ledger is null || !verify.Ledger.Equals(next))

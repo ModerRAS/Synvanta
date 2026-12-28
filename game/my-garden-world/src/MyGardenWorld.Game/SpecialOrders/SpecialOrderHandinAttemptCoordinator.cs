@@ -95,7 +95,7 @@ public sealed class SpecialOrderHandinAttemptCoordinator
         var next = change.State;
         if (next.Equals(current)) return new(SpecialOrderHandinAttemptCoordinatorStatus.Applied, change.Reason, current);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(SpecialOrderHandinAttemptCoordinatorStatus.PersistenceFailed, "special-handin-attempt-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != SpecialOrderHandinAttemptFileStatus.Valid || verify.Ledger is null || !verify.Ledger.Equals(next))

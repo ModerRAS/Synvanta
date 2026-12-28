@@ -29,7 +29,7 @@ public static class PalaceOrderShortageCoordinator
         var record = PalaceOrderShortageRecoveryRules.TryRecordShortage(orderId, inventoryAtShortage);
         if (record is null) return CoordinatorOutcome.Rejected;
         try { store.Write(record); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var verify = store.Read();
         return verify.Status == PalaceOrderShortageFileStatus.Valid && verify.Record is not null && verify.Record.Equals(record)
             ? CoordinatorOutcome.Applied

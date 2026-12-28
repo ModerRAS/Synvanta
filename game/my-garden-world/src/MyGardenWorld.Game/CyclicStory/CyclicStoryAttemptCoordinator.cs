@@ -305,7 +305,7 @@ public sealed class CyclicStoryAttemptCoordinator
         var next = change.State;
         if (next.Equals(current)) return new(CyclicStoryAttemptCoordinatorStatus.Applied, change.Reason, current);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(CyclicStoryAttemptCoordinatorStatus.PersistenceFailed, "cyclic-story-attempt-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != CyclicStoryAttemptFileStatus.Valid || verify.Ledger is null || !verify.Ledger.Equals(next))

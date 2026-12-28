@@ -58,7 +58,7 @@ public sealed class ShareRewardAttemptCoordinator
         catch (ArgumentOutOfRangeException) { return new(false, "share-attempt-ledger-invalid", null); }
         if (!result.Accepted) return ToOperation(result);
         try { _store.Write(result.State!); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             return new(false, "share-attempt-ledger-write-failed", null);
         }

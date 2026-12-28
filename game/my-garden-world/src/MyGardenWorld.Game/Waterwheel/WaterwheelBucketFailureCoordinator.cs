@@ -40,7 +40,7 @@ public static class WaterwheelBucketFailureCoordinator
         if (!replaced) next.Add(recording.State);
         var nextArray = next.ToImmutableArray();
         try { store.Write(nextArray); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var verify = store.Read();
         return verify.Status == WaterwheelBucketFailureFileStatus.Valid && verify.Entries.SequenceEqual(nextArray)
             ? CoordinatorOutcome.Recorded

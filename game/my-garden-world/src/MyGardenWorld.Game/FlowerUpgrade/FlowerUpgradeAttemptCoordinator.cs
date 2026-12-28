@@ -74,7 +74,7 @@ public static class FlowerUpgradeAttemptCoordinator
         if (!transition.Accepted) return CoordinatorOutcome.Rejected;
         if (transition.State is null) return CoordinatorOutcome.Rejected;
         try { store.Write(transition.State); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var verify = store.Read();
         return verify.Status == FlowerUpgradeAttemptFileStatus.Valid && verify.Attempt is not null && verify.Attempt.Equals(transition.State)
             ? CoordinatorOutcome.Applied

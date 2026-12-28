@@ -33,7 +33,7 @@ public static class WaterwheelBucketGenerationCoordinator
         if (!plan.Valid) return new(plan, CoordinatorOutcome.Unavailable);
         if (!plan.Changed) return new(plan, CoordinatorOutcome.Unchanged);
         try { store.Write(plan.State!); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(plan, CoordinatorOutcome.Unavailable); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return new(plan, CoordinatorOutcome.Unavailable); }
         var verify = store.Read();
         return verify.Status == WaterwheelBucketGenerationFileStatus.Valid && verify.State is not null && verify.State.Equals(plan.State)
             ? new(plan, CoordinatorOutcome.Applied)

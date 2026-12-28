@@ -70,7 +70,7 @@ public static class PearlHireAttemptCoordinator
     private static bool TryWriteAndVerify(PearlHireAttemptFileStore store, PearlHireAttemptLedger next)
     {
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
         var read = store.Read();
         return read.Status == PearlHireAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Equals(next);
     }

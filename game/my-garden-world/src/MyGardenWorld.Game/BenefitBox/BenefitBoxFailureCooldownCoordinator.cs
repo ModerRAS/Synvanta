@@ -42,7 +42,7 @@ public static class BenefitBoxFailureCooldownCoordinator
     {
         if (next.Equals(current)) return CoordinatorOutcome.Unchanged;
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var read = store.Read();
         return read.Status == BenefitBoxFailureCooldownFileStatus.Valid && read.Cooldown is not null && read.Cooldown.Equals(next)
             ? CoordinatorOutcome.Applied

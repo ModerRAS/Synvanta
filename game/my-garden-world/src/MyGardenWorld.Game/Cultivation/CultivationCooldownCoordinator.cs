@@ -41,7 +41,7 @@ public sealed class CultivationCooldownCoordinator
             : new CultivationCooldownLedger(ledger.Start, changed.State);
         if (Equals(next, ledger)) return new(CultivationCooldownCoordinatorStatus.Applied, changed.Reason, next);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(CultivationCooldownCoordinatorStatus.PersistenceFailed, "cultivation-cooldown-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != CultivationCooldownFileStatus.Valid || !Equals(verify.Ledger, next))

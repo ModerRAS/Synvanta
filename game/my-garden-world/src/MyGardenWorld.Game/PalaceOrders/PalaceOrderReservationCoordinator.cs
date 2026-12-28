@@ -30,7 +30,7 @@ public static class PalaceOrderReservationCoordinator
         var reservation = PalaceOrderInventoryReservationRules.TryReserve(orderId, requiredQuantity, inventoryQuantity, inventoryVersion);
         if (reservation is null) return CoordinatorOutcome.Rejected;
         try { store.Write(reservation); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var verify = store.Read();
         return verify.Status == PalaceOrderReservationFileStatus.Valid && verify.Reservation is not null && verify.Reservation.Equals(reservation)
             ? CoordinatorOutcome.Applied

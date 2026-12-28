@@ -55,7 +55,7 @@ public static class YzCallAttemptCoordinator
     private static bool TryWriteAndVerify(YzCallAttemptFileStore store, YzCallAttemptLedger next)
     {
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
         var read = store.Read();
         return read.Status == YzCallAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Equals(next);
     }

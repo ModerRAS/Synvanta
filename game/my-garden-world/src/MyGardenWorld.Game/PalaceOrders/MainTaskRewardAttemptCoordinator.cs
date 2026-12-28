@@ -32,7 +32,7 @@ public sealed class MainTaskRewardAttemptCoordinator
         if (!next.Accepted) return new(MainTaskAttemptCoordinatorStatus.Rejected, next.Reason, state);
         if (Equals(next.State, state)) return new(MainTaskAttemptCoordinatorStatus.Applied, next.Reason, state);
         try { _store.Write(next.State); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(MainTaskAttemptCoordinatorStatus.PersistenceFailed, "main-task-attempt-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != MainTaskAttemptLedgerFileStatus.Valid || !Equals(verify.State, next.State))

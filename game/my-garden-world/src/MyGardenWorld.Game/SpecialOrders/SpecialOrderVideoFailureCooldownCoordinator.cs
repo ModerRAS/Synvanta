@@ -59,7 +59,7 @@ public sealed class SpecialOrderVideoFailureCooldownCoordinator
         var next = update.Failures!;
         if (Same(next, state)) return new(SpecialOrderVideoCooldownCoordinatorStatus.Applied, update.Reason, state, null, null);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(SpecialOrderVideoCooldownCoordinatorStatus.PersistenceFailed, "special-video-cooldown-persist-failed", null, null, null); }
         var verify = _store.Read();
         if (verify.Status != SpecialOrderVideoFailureCooldownFileStatus.Valid || verify.Failures is null || !Same(verify.Failures, next))

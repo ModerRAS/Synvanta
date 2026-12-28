@@ -102,7 +102,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
     private static bool TryWriteAndVerify(TeamOrderPaidRenewAttemptFileStore store, TeamOrderPaidRenewAttemptLedger next)
     {
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
         var read = store.Read();
         return read.Status == TeamOrderPaidRenewAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Equals(next);
     }

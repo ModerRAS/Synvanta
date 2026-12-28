@@ -31,7 +31,7 @@ public sealed class MonthFlowerAttemptCoordinator
         var next = transition(before);
         if (!next.Accepted) return new(MonthFlowerAttemptCoordinatorStatus.Rejected, next.Reason, before);
         try { _store.Write(next.State); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(MonthFlowerAttemptCoordinatorStatus.PersistenceFailed, "month-flower-attempt-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != MonthFlowerAttemptFileStatus.Valid || !Equals(verify.State, next.State))

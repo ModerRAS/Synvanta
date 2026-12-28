@@ -59,7 +59,7 @@ public sealed class CustomerOrderRejectCooldownCoordinator
         var next = update.Snapshot;
         if (Same(next, current)) return new(CustomerOrderRejectCooldownCoordinatorStatus.Applied, update.Reason, current, null);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(CustomerOrderRejectCooldownCoordinatorStatus.PersistenceFailed, "customer-order-reject-cooldown-persist-failed", null, null); }
         var verify = _store.Read();
         if (verify.Status != CustomerOrderRejectCooldownFileStatus.Valid || verify.Snapshot is null || !Same(verify.Snapshot, next))

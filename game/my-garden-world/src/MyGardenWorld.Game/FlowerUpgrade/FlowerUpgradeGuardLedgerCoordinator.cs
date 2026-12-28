@@ -92,7 +92,7 @@ public sealed class FlowerUpgradeGuardLedgerCoordinator
     private FlowerUpgradeLedgerOperation Persist(FlowerUpgradeLedgerTransition transition)
     {
         try { _store.Write(transition.State!); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             return new(false, "flower-upgrade-ledger-write-failed", null);
         }

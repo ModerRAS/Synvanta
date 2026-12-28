@@ -50,7 +50,7 @@ public static class ExperienceGuardFollowStateCoordinator
     private static bool TryWriteAndVerify(ExperienceGuardFollowStateStore store, ExperienceGuardFollowState next)
     {
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
         var read = store.Read();
         return read.Status == ExperienceGuardFollowStateFileStatus.Valid && read.State is not null && read.State.Equals(next);
     }

@@ -50,7 +50,7 @@ public static class MainTaskRewardRoundCoordinator
         var next = transition(current);
         if (!next.Accepted) return CoordinatorOutcome.Rejected;
         try { store.Write(next.State); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var verify = store.Read();
         return verify.Status == MainTaskRewardRoundFileStatus.Valid && verify.State is not null && verify.State.Equals(next.State)
             ? CoordinatorOutcome.Applied

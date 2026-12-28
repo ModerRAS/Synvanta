@@ -29,7 +29,7 @@ public static class SpecialOrderStockFreezeCoordinator
         var freeze = SpecialOrderStockFreezeRules.TryRecordShortage(fingerprint, missingFlowerId, observedInventoryAtError);
         if (freeze is null) return CoordinatorOutcome.Rejected;
         try { store.Write(freeze); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return CoordinatorOutcome.Unavailable; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return CoordinatorOutcome.Unavailable; }
         var verify = store.Read();
         return verify.Status == SpecialOrderStockFreezeFileStatus.Valid && verify.Freeze is not null
             && SpecialOrderStockFreezeRules.Matches(verify.Freeze.Fingerprint, freeze.Fingerprint)

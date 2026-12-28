@@ -32,7 +32,7 @@ public sealed class WeeklyRewardRoundBudgetCoordinator
         if (!next.Accepted) return new(WeeklyRewardBudgetCoordinatorStatus.Rejected, next.Reason, state);
         if (Equals(next.State, state)) return new(WeeklyRewardBudgetCoordinatorStatus.Applied, next.Reason, state);
         try { _store.Write(next.State); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(WeeklyRewardBudgetCoordinatorStatus.PersistenceFailed, "weekly-round-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != WeeklyRewardRoundBudgetFileStatus.Valid || !Equals(verify.State, next.State))

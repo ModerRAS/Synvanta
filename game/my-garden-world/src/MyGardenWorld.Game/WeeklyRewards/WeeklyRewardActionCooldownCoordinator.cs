@@ -38,7 +38,7 @@ public sealed class WeeklyRewardActionCooldownCoordinator
         var next = changed.State!;
         if (Equals(next, cooldown)) return new(WeeklyRewardCooldownCoordinatorStatus.Applied, changed.Reason, cooldown);
         try { _store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return new(WeeklyRewardCooldownCoordinatorStatus.PersistenceFailed, "weekly-cooldown-persist-failed", null); }
         var verify = _store.Read();
         if (verify.Status != WeeklyRewardActionCooldownFileStatus.Valid || !Equals(verify.Cooldown, next))

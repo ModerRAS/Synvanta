@@ -90,7 +90,7 @@ public static class ResidentMilestoneAttemptCoordinator
     private static bool TryWriteAndVerify(ResidentMilestoneAttemptFileStore store, ResidentMilestoneAttemptLedger next)
     {
         try { store.Write(next); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }
         var read = store.Read();
         return read.Status == ResidentMilestoneAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Equals(next);
     }
