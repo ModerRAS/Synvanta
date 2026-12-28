@@ -33,6 +33,26 @@ public sealed class FlowerUpgradeLedgerLeaseTests
     }
 
     [Fact]
+    public void Held_lease_rejects_coordinator_read_then_release_allows_read()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-lease-read-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "ledger.json");
+        try
+        {
+            var first = new FlowerUpgradeGuardLedgerFileStore(path);
+            using (var lease = first.TryAcquireExclusiveLease(out var error))
+            {
+                Assert.NotNull(lease); Assert.Null(error);
+                var blocked = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Read(T0, Utc8);
+                Assert.False(blocked.Accepted); Assert.Equal("flower-upgrade-ledger-lock-busy", blocked.Reason); Assert.Null(blocked.State);
+            }
+            var read = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Read(T0, Utc8);
+            Assert.True(read.Accepted); Assert.Equal("flower-upgrade-ledger-empty-day", read.Reason);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public async Task Concurrent_coordinators_commit_at_most_one_reservation_and_final_file_agrees()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-lease-race-" + Guid.NewGuid().ToString("N"));

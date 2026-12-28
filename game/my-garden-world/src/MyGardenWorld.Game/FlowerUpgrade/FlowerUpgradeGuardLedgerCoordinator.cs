@@ -22,6 +22,8 @@ public sealed class FlowerUpgradeGuardLedgerCoordinator
         ArgumentNullException.ThrowIfNull(timeZone);
         lock (_gate)
         {
+            using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+            if (lease is null) return new(false, leaseError ?? "flower-upgrade-ledger-lock-unavailable", null);
             var file = _store.Read();
             if (file.Status == FlowerUpgradeLedgerFileStatus.Invalid)
                 return new(false, file.Error ?? "flower-upgrade-ledger-file-invalid", null);

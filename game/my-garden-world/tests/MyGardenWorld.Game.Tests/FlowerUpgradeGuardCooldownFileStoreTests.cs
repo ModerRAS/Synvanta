@@ -49,6 +49,24 @@ public sealed class FlowerUpgradeGuardCooldownFileStoreTests
     }
 
     [Fact]
+    public void Held_os_lease_makes_cooldown_reader_throw_then_release_allows_read()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-cooldown-read-lock-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            Assert.True(new FlowerUpgradeGuardCooldownFileStore(path).RecordBusinessRejection(T0, 300_000).Accepted);
+            using (var held = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose))
+            {
+                var ex = Assert.Throws<InvalidOperationException>(() => new FlowerUpgradeGuardCooldownFileStore(path).AsReader().Read());
+                Assert.Equal("flower-upgrade-cooldown-lock-busy", ex.Message);
+            }
+            Assert.Equal(T0 + 300_000, new FlowerUpgradeGuardCooldownFileStore(path).AsReader().Read().BlockedUntilUnixMs);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void Held_os_lease_makes_explicit_cooldown_recording_fail_without_touching_or_creating_target()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-cooldown-lock-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");

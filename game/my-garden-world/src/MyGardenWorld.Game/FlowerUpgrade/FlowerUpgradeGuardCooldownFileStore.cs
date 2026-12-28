@@ -93,6 +93,8 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
         internal FlowerUpgradeGuardRejectionCooldownReader(FlowerUpgradeGuardCooldownFileStore store) => _store = store;
         public FlowerUpgradeRejectionCooldown Read()
         {
+            using var lease = _store.TryAcquireExclusiveLease(out var leaseError);
+            if (lease is null) throw new InvalidOperationException(leaseError ?? "flower-upgrade-cooldown-lock-unavailable");
             var read = _store.Read();
             if (read.Status == FlowerUpgradeCooldownFileStatus.Invalid || read.Error is not null)
                 throw new InvalidOperationException(read.Error ?? "flower-upgrade-cooldown-invalid");
