@@ -2233,3 +2233,4 @@
 
 > 2026-12-28（round282）水车桶失败退避持久化（不分类失败/不发送）：Game/Waterwheel 新增 WaterwheelBucketFailureCodec（严格 v1 JSON：entries 按 (dayKey,bucketNo) 唯一、逐条 IsValidState 校验）、WaterwheelBucketFailureStore（原子写）与 WaterwheelBucketFailureCoordinator（RecordFailure 仅写纯规则退避结果+读回 SequenceEqual 校验；IsPending 只读；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1068 通过（1065+3）。
 > 2026-12-28（round283）：主线轮次预算持久化（Game/PalaceOrders：MainTaskRewardRoundCodec 严格 v1 JSON 含 IsValid 校验、MainTaskRewardRoundFileStore 原子写、MainTaskRewardRoundCoordinator 仅 Accepted 转换写+读回校验，Invalid/Unavailable 不写，不发送/不确认奖励）。3 新测试；全量 1071 通过（1068+3）。
+> 2026-12-28（round284）：特殊订单缺货冻结持久化（Game/SpecialOrders：SpecialOrderStockFreezeCodec 严格 v1 JSON（含指纹+缺货花+错误时库存，IsValid 校验）、原子 FileStore、Coordinator RecordShortage 仅经 TryRecordShortage 且读回 Matches 逐字段校验、EvaluateFreeze 只读且存储不可用时保守冻结，不提交订单/不确认交花）。3 新测试；全量 1074 通过（1071+3）。
