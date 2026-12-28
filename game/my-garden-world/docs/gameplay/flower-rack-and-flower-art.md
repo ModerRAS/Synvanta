@@ -99,6 +99,7 @@
 
 - `MyGardenWorld.Rules/FlowerRack/FlowerRackMakeEligibilityRules.cs`：制作门（R-02/R-03/R-04）：目标须在受控清单、配方非空、订单需求已知；支付配方后每种花材剩余须覆盖未来订单**全额**需求（库存恰等于全额需求即拦截，缺口口径不放行）；库存不足/重复配方/负数输入均阻断；不构造、不发送请求。
 - `MyGardenWorld.Rules/FlowerRack/FlowerRackDoubleGoldWindowRules.cs`：双倍窗口门（R-08）：需显式开关开启、时间可信、剩余不少于 `60000` ms，否则回落普通路径；不发送。
+- `MyGardenWorld.Rules/FlowerRack/FlowerRackGoldCollectRules.cs`：成熟金币收取门（R-10）+ 收取回执评估（R-11）：默认禁用，仅服务端成熟金币 `> 0` 规划至多一次收取；确认需金币权威数量增加且成熟金币减少双证据，单证据/未知/反向均不确认。
 
 ## 9. 未验证与待确认
 
