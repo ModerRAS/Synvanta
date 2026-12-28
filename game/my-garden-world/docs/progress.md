@@ -2218,3 +2218,5 @@
 > 2026-12-28（round276）经验保护 follow 状态持久化（不观察/不发送）：Game/ExperienceGuard 新增 ExperienceGuardFollowStateCodec（严格 v1 JSON：6 字段、可空整数/十进制/原因、breached 须有原因）、ExperienceGuardFollowStateStore（原子写）与 ExperienceGuardFollowStateCoordinator（仅状态变化时写+读回校验；Missing→Initial；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1034 通过（1031+3）。
 
 > 2026-12-28（round277）Cyclic 评价-only 独立安全边界复核：生产代码无缺口（Host 仅注册 normalizer/catalog/precondition/verifier；verifier/normalizer/precondition 为纯函数），新增 CyclicEvaluationSafetyBoundaryTests 7 个：Story/Note Host 无 IStrategy/IActionExecutor/IExternalSystemAdapter、catalog 仅认识 evaluate、跨动作回执不确认、快照-only 变化不确认、Story 前置条件纯函数可重复且投影不变。全量 1041 通过（1034+7）。
+
+> 2026-12-28（round278）邮件本地持久尝试账本（不发送/不写意图/不确认到账）：Rules/Mail 新增 MailAttemptRules（键 MailAttemptKey(MsId, AllId)、Reserved/Attempted、IsValid/Reserve/MarkAttempted/Lookup 预留即阻止重规划）与严格 v1 MailAttemptCodec；Game/Mail 新增 MailAttemptFileStore（原子写）与 MailAttemptCoordinator（Invalid Unavailable 不写、重复 AlreadyRecorded）。5 Rules + 3 Game 新测试，全量 1049 通过（1041+8）。
