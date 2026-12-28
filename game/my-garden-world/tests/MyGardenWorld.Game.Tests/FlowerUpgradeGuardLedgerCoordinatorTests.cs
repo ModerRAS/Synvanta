@@ -52,6 +52,25 @@ public sealed class FlowerUpgradeGuardLedgerCoordinatorTests
     }
 
     [Fact]
+    public void Held_lease_blocks_read_and_reserve_with_lock_busy_and_release_recovers()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-coord-lease-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
+        try
+        {
+            var store = new FlowerUpgradeGuardLedgerFileStore(path);
+            var held = store.TryAcquireExclusiveLease(out _);
+            Assert.NotNull(held);
+            var c = new FlowerUpgradeGuardLedgerCoordinator(store);
+            var busyRead = c.Read(T0, Utc8); Assert.False(busyRead.Accepted); Assert.Equal("flower-upgrade-ledger-lock-busy", busyRead.Reason); Assert.Null(busyRead.State);
+            var busyReserve = c.Reserve(T0, Utc8, Cost); Assert.False(busyReserve.Accepted); Assert.Equal("flower-upgrade-ledger-lock-busy", busyReserve.Reason);
+            Assert.False(File.Exists(path));
+            held.Dispose();
+            Assert.True(c.Read(T0, Utc8).Accepted);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void Write_failure_is_reported_without_a_durable_state_and_cleans_temporary_file()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-coord-fail-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");

@@ -32,6 +32,19 @@ public sealed class YzCallAttemptCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void Held_lease_makes_reserve_and_mark_unavailable_without_writing()
+    {
+        var store = Store();
+        var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Unavailable, YzCallAttemptCoordinator.Reserve(store, 1, 5801, Period));
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Unavailable, YzCallAttemptCoordinator.MarkAttempted(store, 1));
+        Assert.False(File.Exists(store.FullPath));
+        held.Dispose();
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 1, 5801, Period));
+    }
+
+    [Fact]
     public void Invalid_stored_state_is_unavailable_and_untouched()
     {
         Directory.CreateDirectory(_directory);

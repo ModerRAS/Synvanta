@@ -2269,3 +2269,4 @@
 > 2026-12-28（round316）：花升级只读路径补租约：FlowerUpgradeGuardLedgerCoordinator.Read 读前取单租约（忙时 lock-busy 拒绝），FlowerUpgradeGuardCooldownFileStore.AsReader().Read 读前取单租约（忙时抛 lock-busy）。2 新测试；全量 1178 通过（1176+2）。仍无发送/真实到账确认。
 > 2026-12-28（round317）：FlowerUpgradeGuardFileStateSource 租约忙失败关闭覆盖（持有账本租约时评估 Unknown/FlowerUpgradeGuardRuntimeStateInvalid，释放后恢复 Satisfied）+ 修正过时文档（持久化拒绝冷却读取器已存在）。1 新测试；全量 1179 通过（1178+1）。仍无发送/真实到账确认。
 > 2026-12-28（round318）：YzCall/Mail 回执评估器租约忙失败关闭覆盖（持有租约时 Granted 回执 Indeterminate + *-attempt-file-lock-busy，释放后恢复 Confirmed；评估器不写文件）。2 新测试；全量 1181 通过（1179+2）。仍无发送/真实到账确认。
+> 2026-12-28（round318）：补协调器租约忙失败关闭测试（YzCallAttemptCoordinator/MailAttemptCoordinator/FlowerUpgradeGuardLedgerCoordinator：持有租约时 Reserve/MarkAttempted/Read/Reserve 均失败关闭且不写文件，释放后恢复）。3 新测试；全量 1184 通过（1181+3）。仍无发送/真实到账确认。

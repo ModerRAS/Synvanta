@@ -33,6 +33,19 @@ public sealed class MailAttemptCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void Held_lease_makes_reserve_and_mark_unavailable_without_writing()
+    {
+        var store = Store();
+        var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Unavailable, MailAttemptCoordinator.Reserve(store, 1, 42, 0));
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Unavailable, MailAttemptCoordinator.MarkAttempted(store, 1));
+        Assert.False(File.Exists(store.FullPath));
+        held.Dispose();
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 1, 42, 0));
+    }
+
+    [Fact]
     public void Corrupt_store_is_unavailable_and_file_is_unchanged()
     {
         var store = Store();
