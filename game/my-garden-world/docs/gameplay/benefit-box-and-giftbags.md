@@ -101,6 +101,7 @@
 - round33 新增 `MyGardenWorld.Game/BenefitBox/` 最小全快照状态/归一化、唯一 `mygarden.benefitbox.draw {}` 目录、策略/注入时钟前置/关联快照 verifier 与 Host 独立配置/注册/构建工厂。每 tick 最多一个，仅原始 drawCnt>0 发起（不从纯累积量发起）；4适配器+3真实引擎 SQLite测试通过：确认一次重启不重发、默认禁用零派发、Accepted无证据在途跨重启不重发。
 - 回执是保守模型假设：同 ActionId 完整快照需 drawCnt 恰减1且 reset 不回退才确认；尚未有真实服务端证据。
 - 未实现：持久每接口失败冷却接线、剩余量/刷新后连续多次成功流程的完整验证、重试/错误停止分类、经验保护/奖励库存估值、真实传输/回执实证或统一宿主；现代视频礼包与旧免费礼包均未开始。
+- round362 新增宝箱领取尝试持久化链（不发送）：`BenefitBoxDrawAttemptRules`（每 (dayKey, drawNo) 至多一次尝试；Reserved→Pending→Confirmed/LockedUnknown/Rejected；拒绝分类 ServerRejected/EvidenceInsufficient/ExperienceGuard，经验守卫为停止信号而非失败冷却；满 500 失败关闭不截断）+ `BenefitBoxDrawAttemptCodec`（严格 v1 JSON，6 字段）+ `BenefitBoxDrawAttemptFileStore`（原子写/ExclusiveLease）+ `BenefitBoxDrawAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，Missing 按 Empty，租约忙 Unavailable，写后回读验证）+ Host 组合 `BenefitBoxDrawAttemptHostComposition`（仅配置与存储单例，不注册执行器/传输）。17 新测试，全量 1642 通过。确认仅接受调用方声明的权威证据。
 
 ## 9 未验证与待确认
 

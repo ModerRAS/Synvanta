@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round362）福利宝箱 draw 领取尝试持久化链：`BenefitBoxDrawAttemptRules` + `BenefitBoxDrawAttemptCodec`（严格 v1 JSON，6 字段）+ `BenefitBoxDrawAttemptFileStore`（原子写/ExclusiveLease）+ `BenefitBoxDrawAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙 Unavailable，写后回读验证）+ Host 组合 `BenefitBoxDrawAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, drawNo) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1642 通过/0 失败。仍不发送。
+>
 > 2026-12-28（round361）pearl 每日免费领取尝试持久化链：`PearlDailyFreeAttemptRules` + `PearlDailyFreeAttemptCodec`（严格 v1 JSON，5 字段）+ `PearlDailyFreeAttemptFileStore`（原子写/ExclusiveLease）+ `PearlDailyFreeAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙 Unavailable，写后回读验证）+ Host 组合 `PearlDailyFreeAttemptHostComposition`（仅配置与存储单例）；每 dayKey 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。16 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1625 通过/0 失败。仍不发送。
 >
 > 2026-12-28（round360）waterwheel 收桶尝试持久化链：`WaterwheelBucketAttemptRules` + `WaterwheelBucketAttemptCodec`（严格 v1 JSON，6 字段）+ `WaterwheelBucketAttemptFileStore`（原子写/ExclusiveLease）+ `WaterwheelBucketAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `WaterwheelBucketAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, bucketNo) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1609 通过/0 失败。仍不发送。
