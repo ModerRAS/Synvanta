@@ -55,6 +55,21 @@ public sealed class WaterwheelBucketFailureStoreTests : IDisposable
         Assert.Equal(@"{""version"":1,""entries"":[{""dayKey"":""not-a-date"",""bucketNo"":1,""failureCount"":1,""retryAfterUnixMs"":100}]}", File.ReadAllText(store.FullPath));
     }
 
+    [Fact]
+    public void Record_failure_and_is_pending_under_held_lease_fail_closed_then_apply_after_release()
+    {
+        var store = Store();
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        Assert.NotNull(lease);
+        Assert.Null(leaseError);
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
+        Assert.False(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon, Utc));
+        Assert.False(File.Exists(store.FullPath));
+        lease.Dispose();
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
+        Assert.True(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 30_000, Utc));
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); }

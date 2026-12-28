@@ -20,6 +20,8 @@ public static class WaterwheelBucketFailureCoordinator
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         ArgumentNullException.ThrowIfNull(timeZone);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == WaterwheelBucketFailureFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var entries = read.Status == WaterwheelBucketFailureFileStatus.Valid ? read.Entries : ImmutableArray<WaterwheelBucketFailureState>.Empty;
@@ -49,6 +51,8 @@ public static class WaterwheelBucketFailureCoordinator
     {
         if (store is null) return false;
         ArgumentNullException.ThrowIfNull(timeZone);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return false;
         var read = store.Read();
         if (read.Status != WaterwheelBucketFailureFileStatus.Valid) return false;
         foreach (var entry in read.Entries)
