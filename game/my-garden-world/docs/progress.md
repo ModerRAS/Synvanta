@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round349）为紫打call尝试 Host 组合：`YzCallAttemptHostComposition` 仅注册配置与 `YzCallAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1434 通过/0 失败/0 跳过（1432+2）。仍不发送。
+>
 > 2026-12-28（round348）主线任务奖励尝试 Host 组合：`MainTaskRewardAttemptHostComposition` 仅注册配置与 `MainTaskRewardAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1432 通过/0 失败/0 跳过（1430+2）。仍不发送。
 >
 > 2026-12-28（round347）培育尝试 Host 组合：`CultivationAttemptHostComposition` 仅注册配置与 `CultivationAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1430 通过/0 失败/0 跳过（1428+2）。仍不发送。

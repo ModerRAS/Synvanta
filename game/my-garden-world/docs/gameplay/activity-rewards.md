@@ -99,6 +99,10 @@
 
 7. 如果产品未来主张“默认开为紫打call”，单独验收新程序实机领取与跨进程不重发；未通过前保持默认关，不以旧默认表替代验收。
 
+## 8.1 已落地（round349）
+
+- `MyGardenWorld.Host/YzCallAttemptHostComposition.cs`：为紫打call尝试账本 Host 组合，仅注册配置与 `YzCallAttemptFileStore` 单例；不注册 IStrategy/执行器/传输/回执发送，不发送。
+
 ## 9 未验证与待确认
 
 - `dailyRecv` 的完整回包、成功字段、3 个道具 1034 的到账方式仅见旧注释/手册，未实机确认；奖励可能随活动版本变化。
