@@ -484,3 +484,8 @@
 
 - 无生产变更；normalizer既有Fact补过深未知extra四层数组→false/null/invalid（深度先于白名单）断言，浅extra仍unexpected-field，其余边界/合法规范化保持。Game仍278。
 - 本轮实际完整游戏解决方案Release重建Rules/Game/Host/Cli零警告错误，全测试947通过0失败0跳过。仍本地惰性codec结构/错误传播，不证明真实协议/授权，无Host/RPC/发送/到账。
+
+## 当前实现进度（round263）
+
+- 新增评价-only Host 接线 `MyGardenWorld.Game.CyclicStory` + `MyGardenWorld.Host.CyclicStoryEvaluationHostComposition`：严格 canonical 账本整快照 Schema/Mapper、canonical JSON 载荷 Normalizer、仅 `mygarden.cyclicstory.ledger.evaluate` 的 Catalog、基于当前投影账本与注入 policy/read model/periodKey 的 PreconditionEvaluator、永不 Confirmed 的 Verifier。Host 组合仅注册配置/Schema/Normalizer/Catalog/Precondition/Verifier，**不注册 IStrategy、执行器、传输、协调器或文件存储**。
+- 5 新 Host/Game 测试覆盖注册无策略、null/空白配置拒绝、Normalizer canonical 拒绝、Precondition 候选/禁用、Verifier 账本变化仍 NeedMoreEvidence。完整游戏解决方案 Release 构建 0 警告 0 错误，全测试 952 通过/0 失败/0 跳过（947+5）。仅评价接线，不发送、不写账本、不确认奖励；无真实传输/会话/回执/到账证据。

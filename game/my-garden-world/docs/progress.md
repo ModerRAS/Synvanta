@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round263）CyclicStory 评价-only Host 接线：Game 新增 CyclicStoryEvaluationContracts/Values/State/ObservationNormalizer/ActionCatalog/PreconditionEvaluator/Verifier，Host 新增 CyclicStoryEvaluationHostComposition 仅注册 Schema/Normalizer/Catalog/Precondition/Verifier（无 IStrategy/执行器/传输/协调器/文件存储）；5 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 952 通过/0 失败/0 跳过。Verifier 永不 Confirmed，本地账本变化非权威回执。
+>
 > 2026-12-28（round251）当前HEAD e5ad240重新构建与947全测复核：无源码变更，实际dotnet build MyGardenWorld.slnx -c Release --no-restore --no-incremental完整Rules/Game/Host/Cli成功0警告0错误约6.84秒；从新产物dotnet test同解决方案-c Release --no-build两测试程序集通过汇总947成功/0失败/0跳过约7.49秒。工作树仅本轮文档记录。仍仅本地游戏级验证，真实Host/RPC/发送/授权/到账及其他玩法缺口未完成，goal active。
 
 | 范围 | 位置 | 实际验证 | 未完成 |
