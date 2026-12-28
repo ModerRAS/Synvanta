@@ -95,6 +95,10 @@
 | A-11 | `order-flower-art` 汇总只读；调用它不产生任何网关写调用，且缺失配置时不崩溃、输出未知状态 | 第 1 节、第 4 节 |
 | A-12 | 任何构建或配置均无法在正式运行中启用 `bypassSpecialOrderDailyLimit`；测试专用注入不出现在发布配置 schema | S-14 |
 
+## 8.1 已落地（round343）
+
+- `MyGardenWorld.Host/SpecialOrderHandinAttemptHostComposition.cs`：特价单非视频交花尝试账本 Host 组合，仅注册配置与 `SpecialOrderHandinAttemptFileStore` 单例；不注册 IStrategy/执行器/传输/回执发送，不发送。
+
 ## 9 未验证与待确认
 
 - **【待实机确认】“特价订单”术语**：旧源码未发现独立 `special-price`/`特价订单` 模块；若线上 UI 有超值/打折单，很可能复用丝绸/建材/普通单字段。需核对官方客户端文本与协议后再命名，本文只以旧 `special-order*` 源码为边界。
