@@ -31,6 +31,11 @@ if (args.Length >= 1 && args[0] == "serve")
         Console.Error.Write(Usage);
         return 1;
     }
+    if (await LedgerStatusWebServer.IsOurServerRunningAsync(port))
+    {
+        Console.Error.WriteLine($"already running at http://127.0.0.1:{port}/ (single instance)");
+        return 1;
+    }
     using var server = new LedgerStatusWebServer(args[1], port);
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };

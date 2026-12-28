@@ -71,6 +71,23 @@ public sealed class LedgerStatusWebServerTests : IDisposable
         await run;
     }
 
+    [Fact]
+    public async Task Probe_ReportsTrueOnlyWhenOurServerOwnsPort()
+    {
+        var port = PickFreePort();
+        Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
+        using var server = new LedgerStatusWebServer(_directory, port);
+        using var cts = new CancellationTokenSource();
+        var run = Task.Run(() => server.Run(cts.Token), cts.Token);
+        using var client = new HttpClient();
+        using var warm = await WaitForServerAsync(client, server.Url, cts.Token);
+        Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+        Assert.True(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
+        cts.Cancel();
+        await run;
+        Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
+    }
+
     private static async Task<HttpResponseMessage> WaitForServerAsync(HttpClient client, string url, CancellationToken cancellationToken)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(10);

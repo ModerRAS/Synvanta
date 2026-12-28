@@ -136,6 +136,31 @@ public sealed class LedgerStatusWebServer : IDisposable
 
     public string Url => $"http://127.0.0.1:{_port.ToString(CultureInfo.InvariantCulture)}/";
 
+    /// <summary>
+    /// Probes whether a status server of this build already owns the loopback port (C-02 single
+    /// instance). Ownership is confirmed by a 200 response from <c>/api/status</c> carrying a
+    /// <c>summary</c> object; any other listener, error or timeout is reported as not ours.
+    /// </summary>
+    public static async Task<bool> IsOurServerRunningAsync(int port, CancellationToken cancellationToken = default)
+    {
+        if (port is < 1 or > 65535) return false;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(1));
+        try
+        {
+            using var client = new HttpClient();
+            using var response = await client.GetAsync($"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}/api/status", timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return false;
+            var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("summary", out _);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return false;
+        }
+    }
+
     public void Run(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
