@@ -500,3 +500,8 @@
 - 权威回执证据模型（评价-only）：`CyclicStoryRewardReceipt`/`CyclicNoteRewardReceipt` 把回执建模为引擎 `EventUpdate`（事件 `mygarden.cyclicstory.ledger.reward-receipt` / `mygarden.cyclicnote.ledger.reward-receipt`，合同 v1）。Payload 恰 6 个唯一字段：`batchId`（>0）、`periodKey`（非空白）、`taskId`（便签，>0）或 `orderIdx`（故事，≥0）、`outcome`（`granted`/`rejected`）、`receiptId`（非空白）、`ledgerJson`（canonical 账本），且必须与被评价动作参数逐项一致。
 - Verifier 判定：仅同 `ActionId`、观测 `Applied`/`AppliedNoChange` 的严格回执可确认；`granted` 须回执账本等于当前账本且已离开基线 → `Confirmed` + `AuthoritativeSuccess` proof；`rejected` 须回执账本等于基线且等于当前账本 → `Failed` + `AuthoritativeRejection` proof。畸形/冲突（granted 与 rejected 并存）/陈旧（回执账本不等于当前）/未关联/隔离的回执均不确认；本地账本变化仍只是 `NeedMoreEvidence`。`UnexpectedlyChangedPaths` 非空时回执不确认。
 - 20 新测试（聚焦 CyclicNote/CyclicStory 30 通过），完整游戏解决方案 Release 构建 0 警告 0 错误，全测试 977 通过/0 失败/0 跳过（957+20）。**回执只是观测内事件证据，不是真实服务器回包**：仍无传输、会话、发送、账本写回或真实奖励到账；不注册 IStrategy/执行器。
+
+## 当前实现进度（round266）
+
+- 回执原始 JSON 归一化（评价-only）：`CyclicStoryReceiptNormalizer`/`CyclicNoteReceiptNormalizer` 实现 `IObservationNormalizer`（`ReceiptNormalizer` 引用 v1），把原始回执 JSON 归一化为单条严格 `EventUpdate`：要求 `application/json`、严格 UTF-8、JSON 对象恰 6 个唯一字段（`batchId`/`periodKey`/`orderIdx` 或 `taskId`/`outcome`/`receiptId`/`ledgerJson`），整数字段须为 JSON 整数、字符串字段须为 JSON 字符串，再经 `CreateEventUpdate` 复核 outcome 与 canonical `ledgerJson`；畸形 JSON、重复/缺失/额外字段、坏 outcome、非 canonical 账本一律抛 `NormalizationException`，不做修复。归一化输出可直接进入 round265 Verifier 的回执判定。
+- 18 新测试，完整游戏解决方案 Release 构建 0 警告 0 错误，全测试 995 通过/0 失败/0 跳过（977+18）。仍仅评价-only：真实服务器回包形状未实机验证；归一化不发送、不写账本、不注册执行器/传输。

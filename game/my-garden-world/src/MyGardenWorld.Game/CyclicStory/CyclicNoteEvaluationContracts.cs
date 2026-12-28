@@ -16,6 +16,7 @@ public static class CyclicNoteEvaluationContracts
     public static readonly SourceId Source = new("my-garden-world");
     public static readonly StateSchemaRef StateSchema = new(new StateSchemaId("mygarden.cyclicnote.ledger"), 1);
     public static readonly NormalizerRef Normalizer = new("mygarden.cyclicnote.ledger.normalizer", 1);
+    public static readonly NormalizerRef ReceiptNormalizer = new("mygarden.cyclicnote.receipt.normalizer", 1);
     public static readonly DomainContractRef ArgumentContract = new("mygarden.cyclicnote.ledger.arguments", 1);
     public static readonly DomainContractRef PreconditionContract = new("mygarden.cyclicnote.ledger.eligible", 1);
     public static readonly DomainContractRef EffectContract = new("mygarden.cyclicnote.ledger.effects", 1);
