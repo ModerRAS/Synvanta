@@ -2208,3 +2208,5 @@
 > 2026-12-28（round271）YzCall 只读预检接账本：Game 新增 YzCallDailyPreflight.Evaluate（读 YzCallAttemptFileStore：Missing→按 Empty、Invalid→Unknown 并报告 StoreError；唯一活跃时以账本 Lookup 供给 Planner 的 attemptState；永不写预留/发送/确认到账）。3 新测试（全新账本规划单请求且不写文件；已预留→already-attempted-today；禁用策略→yzcall-daily-claim-disabled）；全量 1022 通过（1019+3）。仍需显式 Reserve 后才可能进入未来派发决策。
 
 > 2026-12-28（round272）YzCall 回执评价纯规则（不发送）：Rules 新增 YzCallReceiptRules（严格 v1 回执 JSON：version/batchId/period/outcome/receiptId 恰 5 字段、outcome 仅 granted/rejected、period 严格 yyyy-MM-dd；Serialize 往返）；Evaluate 仅对账本已记录 (batchId,period) 评价：granted→Confirmed、rejected→Failed，未记录→Indeterminate、账本/回执无效→Invalid。3 新测试，全量 1025 通过（1022+3）。回执形状未实机验证；仍不发送、不 MarkAttempted。
+
+> 2026-12-28（round273）YzCall 回执评价器：Game 新增 YzCallReceiptEvaluator（只读：解码回执→读账本文件→YzCallReceiptRules.Evaluate；Missing→按 Empty 评价、Invalid 存储→Indeterminate 并带错误；永不写/不 MarkAttempted/不发送）。2 新测试（granted 确认且文件内容不变、rejected Failed、新存储 Indeterminate、坏 JSON Invalid）；全量 1027 通过（1025+2）。仍不发送、不确认真实到账。
