@@ -55,6 +55,25 @@ public sealed class WaterwheelBucketGenerationCoordinatorTests : IDisposable
         Assert.Equal("{not-json", File.ReadAllText(store.FullPath));
     }
 
+    [Fact]
+    public void Plan_and_persist_under_held_lease_is_unavailable_then_applies_after_release()
+    {
+        var store = Store();
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        Assert.NotNull(lease);
+        Assert.Null(leaseError);
+        var busy = WaterwheelBucketGenerationCoordinator.PlanAndPersist(store, 8, Config, Noon, Utc);
+        Assert.Equal(WaterwheelBucketGenerationCoordinator.CoordinatorOutcome.Unavailable, busy.Outcome);
+        Assert.False(busy.Plan.Valid);
+        Assert.Equal("waterwheel-generation-ledger-lock-unavailable", busy.Plan.Reason);
+        Assert.False(File.Exists(store.FullPath));
+        lease.Dispose();
+        var applied = WaterwheelBucketGenerationCoordinator.PlanAndPersist(store, 8, Config, Noon, Utc);
+        Assert.Equal(WaterwheelBucketGenerationCoordinator.CoordinatorOutcome.Applied, applied.Outcome);
+        Assert.True(applied.Plan.Valid);
+        Assert.Equal(new WaterwheelBucketGenerationState("2026-12-28", 0, Noon + 60_000, Noon), store.Read().State);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); }

@@ -23,6 +23,9 @@ public static class WaterwheelBucketGenerationCoordinator
     {
         if (store is null || timeZone is null)
             return new(new WaterwheelBucketGenerationPlan(false, false, "waterwheel-generation-arguments-invalid", null, 0, 0, false), CoordinatorOutcome.Unavailable);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null)
+            return new(new WaterwheelBucketGenerationPlan(false, false, "waterwheel-generation-ledger-lock-unavailable", null, 0, 0, false), CoordinatorOutcome.Unavailable);
         var read = store.Read();
         if (read.Status == WaterwheelBucketGenerationFileStatus.Invalid)
             return new(new WaterwheelBucketGenerationPlan(false, false, "waterwheel-generation-state-invalid", null, 0, 0, false), CoordinatorOutcome.Unavailable);
