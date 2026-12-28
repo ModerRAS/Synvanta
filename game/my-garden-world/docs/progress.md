@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round357）flower-rack 出售尝试持久化链：`FlowerRackSellAttemptRules` + Codec（严格 v1 JSON，7 字段）+ `FlowerRackSellAttemptFileStore`（原子写/ExclusiveLease）+ `FlowerRackSellAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `FlowerRackSellAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, sellKey) 至多一次尝试，拒绝/未知锁定不重试当日。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1556 通过/0 失败/0 跳过（1539+17）。仍不发送。
+>
 > 2026-12-28（round356）flower-rack 金币收取尝试持久化链：`FlowerRackGoldCollectAttemptRules` + Codec（严格 v1 JSON，7 字段）+ `FlowerRackGoldCollectAttemptFileStore`（原子写/ExclusiveLease）+ `FlowerRackGoldCollectAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `FlowerRackGoldCollectAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, collectKey) 至多一次尝试，拒绝/未知锁定不重试当日。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1539 通过/0 失败/0 跳过（1522+17）。仍不发送。
 >
 > 2026-12-28（round355）flower-rack make 尝试持久化链：`FlowerRackMakeAttemptRules` + Codec（严格 v1 JSON，6 字段）+ `FlowerRackMakeAttemptFileStore`（原子写/ExclusiveLease）+ `FlowerRackMakeAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `FlowerRackMakeAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, artId) 至多一次尝试，拒绝/未知锁定不重试当日。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1522 通过/0 失败/0 跳过（1505+17）。仍不发送。

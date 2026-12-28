@@ -1,0 +1,53 @@
+using MyGardenWorld.Game.FlowerRack;
+using MyGardenWorld.Rules.FlowerRack;
+using Xunit;
+
+namespace MyGardenWorld.Game.Tests;
+
+public sealed class FlowerRackSellAttemptCoordinatorTests
+{
+    private static FlowerRackSellAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "flower-rack-sell-attempts.json"));
+
+    [Fact]
+    public void reserve_pending_confirm_persists_across_instances()
+    {
+        var store = NewStore();
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackSellAttemptCoordinator.Reserve(store, 1, "2026-12-28", "sell-batch-1", 3, 1000));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Pending, FlowerRackSellAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Confirmed, FlowerRackSellAttemptCoordinator.MarkConfirmed(store, 1));
+        var reopened = new FlowerRackSellAttemptFileStore(store.FullPath);
+        var read = reopened.Read();
+        Assert.Equal(FlowerRackSellAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(FlowerRackSellAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
+    }
+
+    [Fact]
+    public void duplicate_collect_day_is_already_attempted()
+    {
+        var store = NewStore();
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackSellAttemptCoordinator.Reserve(store, 1, "2026-12-28", "sell-batch-1", 3, 1000));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.SellDayAlreadyAttempted, FlowerRackSellAttemptCoordinator.Reserve(store, 2, "2026-12-28", "sell-batch-1", 3, 1001));
+    }
+
+    [Fact]
+    public void held_lease_makes_reserve_unavailable()
+    {
+        var store = NewStore();
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable, FlowerRackSellAttemptCoordinator.Reserve(store, 1, "2026-12-28", "sell-batch-1", 3, 1000));
+    }
+
+    [Fact]
+    public void rejected_and_locked_unknown_terminal_states()
+    {
+        var store = NewStore();
+        FlowerRackSellAttemptCoordinator.Reserve(store, 1, "2026-12-28", "sell-batch-1", 3, 1000);
+        FlowerRackSellAttemptCoordinator.Reserve(store, 2, "2026-12-28", "sell-batch-2", 1, 1000);
+        FlowerRackSellAttemptCoordinator.MarkPending(store, 1);
+        FlowerRackSellAttemptCoordinator.MarkPending(store, 2);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Rejected, FlowerRackSellAttemptCoordinator.MarkRejected(store, 1, FlowerRackSellRejectionCategory.NoMatureItem));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.LockedUnknown, FlowerRackSellAttemptCoordinator.MarkLockedUnknown(store, 2));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.NotPending, FlowerRackSellAttemptCoordinator.MarkConfirmed(store, 1));
+    }
+}
