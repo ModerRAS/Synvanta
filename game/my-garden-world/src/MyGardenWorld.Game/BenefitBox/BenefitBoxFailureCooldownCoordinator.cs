@@ -19,6 +19,8 @@ public static class BenefitBoxFailureCooldownCoordinator
     public static CoordinatorOutcome RecordOrdinaryFailure(BenefitBoxFailureCooldownStore store, long nowUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == BenefitBoxFailureCooldownFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var current = read.Status == BenefitBoxFailureCooldownFileStatus.Valid ? read.Cooldown! : BenefitBoxFailureCooldown.Empty;
@@ -28,6 +30,8 @@ public static class BenefitBoxFailureCooldownCoordinator
     public static CoordinatorOutcome RecordAuthoritativeSuccess(BenefitBoxFailureCooldownStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == BenefitBoxFailureCooldownFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var current = read.Status == BenefitBoxFailureCooldownFileStatus.Valid ? read.Cooldown! : BenefitBoxFailureCooldown.Empty;

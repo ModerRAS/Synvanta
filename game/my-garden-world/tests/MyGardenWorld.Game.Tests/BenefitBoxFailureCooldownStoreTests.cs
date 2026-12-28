@@ -50,6 +50,21 @@ public sealed class BenefitBoxFailureCooldownStoreTests : IDisposable
         Assert.Equal(@"{""version"":1,""blockedUntilUnixMs"":""soon""}", File.ReadAllText(store.FullPath));
     }
 
+    [Fact]
+    public void Record_methods_under_held_lease_are_unavailable_then_apply_after_release()
+    {
+        var store = Store();
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        Assert.NotNull(lease);
+        Assert.Null(leaseError);
+        Assert.Equal(BenefitBoxFailureCooldownCoordinator.CoordinatorOutcome.Unavailable, BenefitBoxFailureCooldownCoordinator.RecordOrdinaryFailure(store, 1_700_000_000_000L));
+        Assert.Equal(BenefitBoxFailureCooldownCoordinator.CoordinatorOutcome.Unavailable, BenefitBoxFailureCooldownCoordinator.RecordAuthoritativeSuccess(store));
+        Assert.False(File.Exists(store.FullPath));
+        lease.Dispose();
+        Assert.Equal(BenefitBoxFailureCooldownCoordinator.CoordinatorOutcome.Applied, BenefitBoxFailureCooldownCoordinator.RecordOrdinaryFailure(store, 1_700_000_000_000L));
+        Assert.Equal(1_700_000_600_000L, store.Read().Cooldown!.BlockedUntilUnixMs);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); }
