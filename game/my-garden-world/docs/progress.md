@@ -2255,3 +2255,4 @@
 > 2026-12-28（round302）：Cyclic 尝试账本 Host 注册（Host/CyclicAttemptHostComposition：仅注册配置与 CyclicStoryAttemptFileStore/CyclicNoteAttemptFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1149 通过（1147+2）。仍无发送/真实到账确认。
 > 2026-12-28（round303）：双文件组合预检单租约变体（WeeklyRewardAdmissionFilePreflight 新增四族 Evaluate*UnderLease：固定顺序取预算+冷却双租约后读两文件，租约忙不评估；CultivationComposedReadOnlyPreflight 新增 EvaluateStart/RecvUnderLease：固定顺序取冷却+尝试双租约后读两文件，子预检抽取 LoadFromRead 共享校验）。5 新测试（缺失评估/租约忙关停/首租约释放/坏文件不覆写/持久化组合）；全量 1154 通过（1149+5）。仍只读、不发送、不确认真实到账。
 > 2026-12-28（round304）：MonthFlowerPurchaseFilePreflight 与 MailClaimPreflight 补 EvaluateUnderLease：租约内读，共享 FinishFromRead 尾；租约忙时不评估/失败关闭（邮件丢弃全部提案）。6 新测试；全量 1160 通过（1154+6）。仍无发送/真实到账确认。
+> 2026-12-28（round305）：YzCall 每日预检租约变体（YzCallDailyPreflight.EvaluateUnderLease：租约内读取尝试账本，与 Evaluate 共享 FinishFromRead；租约忙时尝试状态 Unknown、报告 yzcall-attempt-file-lock-busy，规划自然阻塞）。3 新测试；全量 1163 通过（1160+3）。仍无发送/真实到账确认。

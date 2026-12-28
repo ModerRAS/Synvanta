@@ -6,7 +6,9 @@ namespace MyGardenWorld.Game.ActivityRewards;
 /// <summary>
 /// Read-only preflight that supplies the planner's durable attempt state from the local attempt file store.
 /// It never writes a reservation, sends a request or confirms a reward; a caller must explicitly reserve
-/// through YzCallAttemptCoordinator before any future dispatch decision.
+/// through YzCallAttemptCoordinator before any future dispatch decision. EvaluateUnderLease reads under the
+/// store's cooperative exclusive lease so a concurrent coordinator cannot interleave a write with the read;
+/// a busy lease reports the lock error with an unknown attempt state, which blocks planning.
 /// </summary>
 public static class YzCallDailyPreflight
 {
@@ -16,7 +18,25 @@ public static class YzCallDailyPreflight
         DateOnly? trustedPeriod, YzCallDailyPolicy? policy)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var read = store.Read();
+        return FinishFromRead(store.Read(), syncValue, nowUnixMs, trustedPeriod, policy);
+    }
+
+    public static PreflightResult EvaluateUnderLease(YzCallAttemptFileStore store, JsonNode? syncValue, long nowUnixMs,
+        DateOnly? trustedPeriod, YzCallDailyPolicy? policy)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null)
+        {
+            var decision = YzCallDailyPlanner.Plan(syncValue, nowUnixMs, trustedPeriod, YzCallAttemptState.Unknown, policy);
+            return new(decision, YzCallAttemptState.Unknown, leaseError ?? "yzcall-attempt-file-lock-unavailable");
+        }
+        return FinishFromRead(store.Read(), syncValue, nowUnixMs, trustedPeriod, policy);
+    }
+
+    private static PreflightResult FinishFromRead(YzCallAttemptFileRead read, JsonNode? syncValue, long nowUnixMs,
+        DateOnly? trustedPeriod, YzCallDailyPolicy? policy)
+    {
         var attemptState = YzCallAttemptState.Unknown;
         if (read.Status != YzCallAttemptFileStatus.Invalid && trustedPeriod is not null)
         {
