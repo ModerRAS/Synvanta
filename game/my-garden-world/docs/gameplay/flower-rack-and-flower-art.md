@@ -101,6 +101,7 @@
 - `MyGardenWorld.Rules/FlowerRack/FlowerRackDoubleGoldWindowRules.cs`：双倍窗口门（R-08）：需显式开关开启、时间可信、剩余不少于 `60000` ms，否则回落普通路径；不发送。
 - `MyGardenWorld.Rules/FlowerRack/FlowerRackGoldCollectRules.cs`：成熟金币收取门（R-10）+ 收取回执评估（R-11）：默认禁用，仅服务端成熟金币 `> 0` 规划至多一次收取；确认需金币权威数量增加且成熟金币减少双证据，单证据/未知/反向均不确认。
 - `MyGardenWorld.Rules/FlowerRack/FlowerRackMakeReceiptRules.cs`：制作回执评估（R-12）：仅每种花材按配方精确扣减且目标花艺品库存增加才确认；单证据/部分扣减/未知均待确认（不重发）；业务失败为唯一明确失败判定。
+- `MyGardenWorld.Rules/FlowerRack/FlowerArtFirstShareRules.cs`：首发分享尝试账本纯规则（R-15/R-16/R-17）：按（日、花艺）去重；日上限 5、每轮至多 1 次；预留→pending→确认三阶段，回包成功只进 pending 不确认奖励；保留上限 500 只限存储；不发送。持久化/协调器/Host 尚未落地。
 
 ## 9. 未验证与待确认
 
