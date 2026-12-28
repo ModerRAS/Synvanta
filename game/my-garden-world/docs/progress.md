@@ -2202,3 +2202,5 @@
 - 本轮只更新交接说明，无代码/测试变更、未重跑测试，不把文档提交当新功能或真实接入。已实现范围仍是本地纯Rules/Game规则、账本、只读资格与JSON视图/Codec、证据归档保护、协作租约和人工隔离等；尚未实现真实账号会话传输与同步证据、CyclicStory/CyclicNote Host/RPC真实动作接线、服务器权威回执与跨重启对账、库存额度奖励到账确认、故事奖励回执证据及其他玩法缺口。
 - 后续接续须先读gameplay专题/实现文档及源码事实；默认禁用、不登录真实账号、不发送真实请求、不把本地Ready/Confirmed/Archived当真实授权或到账。若仍允许继续当前本地安全范围，优先实际引擎Host接线设计评审和权威证据模型，而不是继续声称全部完成。
 > 2026-12-28（round269）回执采纳持久化：Game 新增 CyclicStoryReceiptAdoptionStore/CyclicNoteReceiptAdoptionStore（仅本地账簿）：读文件账本（Missing 按 Empty；Invalid 或 IO 失败 → Unavailable 不写），经 round268 决策 Adopt 时原子写回并读回内容校验（成功 Adopted），相等 AlreadyAdopted、拒收 Rejected，均不写。6 新真实临时目录测试，全测试 1011 通过（1005+6）。仍不发送、不执行、不接传输/会话。
+
+> 2026-12-28（round270）为紫打 call 耐久尝试账本（默认禁用、不发送）：Rules 新增 YzCallAttemptRules（(batchId,period) 键至多记录一次、严格递增 attemptId；Reserve 占位、MarkAttempted 仅 Reserved→Attempted；Lookup 无效/缺失→Unknown、已记录→Attempted 阻止重规划）+ 严格 v1 canonical Codec；Game 新增 YzCallAttemptFileStore（原子写）与 YzCallAttemptCoordinator（先写意图：读→Reserve→写回校验，重复 AlreadyRecorded，坏状态/IO 失败 Unavailable 不写；MarkAttempted 仅 Reserved）。8 新测试，全测试 1019 通过（1011+8）。不发送、不确认到账；Planner 的 attemptState 现可由 Lookup 供给。

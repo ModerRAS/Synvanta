@@ -1,0 +1,71 @@
+using System.Text;
+using MyGardenWorld.Rules.ActivityRewards;
+
+namespace MyGardenWorld.Game.ActivityRewards;
+
+public enum YzCallAttemptFileStatus { Missing = 0, Valid = 1, Invalid = 2 }
+
+public sealed record YzCallAttemptFileRead(YzCallAttemptFileStatus Status, YzCallAttemptLedger? Ledger, string? Error);
+
+/// <summary>
+/// Explicit-path atomic file storage for the pure YzCall attempt ledger. Never sends a request, observes a
+/// receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
+/// </summary>
+public sealed class YzCallAttemptFileStore
+{
+    private readonly string _path;
+    private readonly object _gate = new();
+
+    public YzCallAttemptFileStore(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit YzCall attempt path is required.", nameof(path));
+        _path = Path.GetFullPath(path);
+    }
+
+    public string FullPath => _path;
+
+    public YzCallAttemptFileRead Read()
+    {
+        lock (_gate)
+        {
+            if (Directory.Exists(_path)) return new(YzCallAttemptFileStatus.Invalid, null, "yzcall-attempt-file-read-failed");
+            if (!File.Exists(_path)) return new(YzCallAttemptFileStatus.Missing, null, null);
+            try
+            {
+                var text = File.ReadAllText(_path, Encoding.UTF8);
+                return YzCallAttemptCodec.TryDeserialize(text, out var ledger, out var error)
+                    ? new(YzCallAttemptFileStatus.Valid, ledger, null)
+                    : new(YzCallAttemptFileStatus.Invalid, null, error ?? "yzcall-attempt-file-invalid");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { return new(YzCallAttemptFileStatus.Invalid, null, "yzcall-attempt-file-read-failed"); }
+        }
+    }
+
+    public void Write(YzCallAttemptLedger ledger)
+    {
+        ArgumentNullException.ThrowIfNull(ledger);
+        var json = YzCallAttemptCodec.Serialize(ledger);
+        lock (_gate)
+        {
+            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("YzCall attempt path has no parent directory.");
+            Directory.CreateDirectory(directory);
+            var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(temporary, _path, overwrite: true);
+            }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+}
