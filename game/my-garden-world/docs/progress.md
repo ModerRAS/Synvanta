@@ -2288,3 +2288,4 @@
 > 2026-12-28（round335）：居民订单里程碑发奖持久化链（R-13）：ResidentMilestoneAttemptRules（每档至多一次，预留→pending→确认）+ Codec（严格 v1 JSON）+ FileStore（原子写/租约）+ Coordinator（租约忙 Unavailable）+ Host 注册（仅配置与存储单例）。7 新测试；全量 1312 通过。仍无发送/实机确认。
 > 2026-12-28（round336）：视频奖励纯规则（不派发）：VideoRewardCatalogRules（V01/V03 七入口目录+额度门、V06 双倍金币续期门）+ VideoRewardThrottleRules（V04 60 秒节流、V07 拒绝分类终态/未知 10 分钟冷却）。11 新测试；全量 1323 通过。仍无广告凭证/发送/实机确认。
 > 2026-12-28（round337）：组队订单纯规则：TeamOrderTriggerGuardRules（TO-02~TO-05 触发守卫+倍数归一化+TO-07 冷启动八项）+ TeamOrderPaidRenewRules（TO-09~TO-13 续期门+确认证据）+ TeamOrderSubmitGateRules（TO-14/TO-15 提交门与上限）。19 新测试；全量 1342 通过。仅判定不发送；状态机/发送/实机未做。
+> 2026-12-28（round338）：会话与同步纯规则 SessionSyncRules（S-01 区服索引门无全局默认、S-02 登录+全量同步后才写、快照账号/区服/代号绑定、S-08 发送结果三分与未知在途阻断）+ LazySyncMergeRules 合并审计（按路径合并、缺失不覆盖、未知字段与 null 只跳过告警、旧 epoch/身份不符整批丢弃）。17 新测试；全量 1359 通过。仅判定不连接/不发送。
