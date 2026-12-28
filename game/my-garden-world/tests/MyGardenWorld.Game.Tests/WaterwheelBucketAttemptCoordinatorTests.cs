@@ -1,0 +1,53 @@
+using MyGardenWorld.Game.GardenWater;
+using MyGardenWorld.Rules.GardenWater;
+using Xunit;
+
+namespace MyGardenWorld.Game.Tests;
+
+public sealed class WaterwheelBucketAttemptCoordinatorTests
+{
+    private static WaterwheelBucketAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "waterwheel-bucket-attempts.json"));
+
+    [Fact]
+    public void reserve_pending_confirm_persists_across_instances()
+    {
+        var store = NewStore();
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 1, "2026-12-28", 4, 1000));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Pending, WaterwheelBucketAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Confirmed, WaterwheelBucketAttemptCoordinator.MarkConfirmed(store, 1));
+        var reopened = new WaterwheelBucketAttemptFileStore(store.FullPath);
+        var read = reopened.Read();
+        Assert.Equal(WaterwheelBucketAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(WaterwheelBucketAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
+    }
+
+    [Fact]
+    public void duplicate_bucket_day_is_already_attempted()
+    {
+        var store = NewStore();
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 1, "2026-12-28", 4, 1000));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.BucketDayAlreadyAttempted, WaterwheelBucketAttemptCoordinator.Reserve(store, 2, "2026-12-28", 4, 1001));
+    }
+
+    [Fact]
+    public void held_lease_makes_reserve_unavailable()
+    {
+        var store = NewStore();
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketAttemptCoordinator.Reserve(store, 1, "2026-12-28", 4, 1000));
+    }
+
+    [Fact]
+    public void rejected_and_locked_unknown_terminal_states()
+    {
+        var store = NewStore();
+        WaterwheelBucketAttemptCoordinator.Reserve(store, 1, "2026-12-28", 4, 1000);
+        WaterwheelBucketAttemptCoordinator.Reserve(store, 2, "2026-12-28", 5, 1000);
+        WaterwheelBucketAttemptCoordinator.MarkPending(store, 1);
+        WaterwheelBucketAttemptCoordinator.MarkPending(store, 2);
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Rejected, WaterwheelBucketAttemptCoordinator.MarkRejected(store, 1, WaterwheelBucketRejectionCategory.ServerRejected));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.LockedUnknown, WaterwheelBucketAttemptCoordinator.MarkLockedUnknown(store, 2));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.NotPending, WaterwheelBucketAttemptCoordinator.MarkConfirmed(store, 1));
+    }
+}

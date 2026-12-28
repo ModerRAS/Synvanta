@@ -117,6 +117,10 @@
 - round58 预检增加每轮尝试上限：策略MaxReceivesPerCycle默认8、FlushMinimumReceivesPerCycle默认60，Plan接受显式attemptsTakenThisCycle；普通用Max，显式午夜活动用max(Max,FlushMin)，attempts>=上限阻断cycle-receive-limit-reached。0/负配置或负计数fail-closed；计数仅调用方提供无状态检查，不自动递增/不持久化/不区分失败，并非耐久预算。1综合测试，Rules315+Game63=378通过。
 - 未实现：快照新鲜度时效/来源验证、动作后自动失效接线、刷新节流/补领、免费奖励额度精确校验、真实参数发送/请求传输/线上关联、统一耐久意图与持久到账确认、本地生成状态持久化/重载/服务端对账、奖励随机选择与实际到账额度、视频桶凭证与skip、enter及视频强制清桶、持久循环预算对象/在途锁、Game/Host/统一宿主或实机。
 
+## 当前实现进度（round360）
+
+- 水车收桶尝试持久化链：`WaterwheelBucketAttemptRules`（每 (dayKey, bucketNo) 至多一次尝试；Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；拒绝分类 ServerRejected/EvidenceInsufficient/BackoffExhausted；达上限 500 时 Reserve 失败关闭拒绝 `waterwheel-bucket-attempt-ledger-full`，不截断丢锁）+ `WaterwheelBucketAttemptCodec`（严格 v1 JSON，6 字段）+ `WaterwheelBucketAttemptFileStore`（原子写/ExclusiveLease，错误 waterwheel-bucket-attempt-file-lock-busy/unavailable）+ `WaterwheelBucketAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读序列化等值验证）+ Host 组合 `WaterwheelBucketAttemptHostComposition`（仅配置与存储单例，不注册 IStrategy/执行器/传输/发送）。17 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1609 通过/0 失败。仍不发送，确认只接受调用方声明的权威水滴证据。
+
 ## 9. 未验证与待确认
 
 - **免费水滴的时段/数量配置**：`[[11,14],[17,21]]` 与 `30` 只是旧代码回退常量；实际线上值来自 `c_gameCfg`（`$freeWaterTime`、`$freeWaterNum`），版本 541.0.24 的真实值与是否有额外限制【待实机确认】。
