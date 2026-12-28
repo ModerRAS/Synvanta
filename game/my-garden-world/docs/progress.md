@@ -2214,3 +2214,5 @@
 > 2026-12-28（round274）YzCall 本地全链路集成测试：预检（全新→eligible 单请求）→Reserve→预检 already-attempted→MarkAttempted→granted 回执 Confirmed；rejected 回执 Failed。2 新测试，全量 1029 通过（1027+2）。纯本地、无发送、无真实到账确认。
 
 > 2026-12-28（round275）YzCall Host 注册：Host 新增 YzCallActivityHostComposition（仅注册 YzCallAttemptFileStore 单例（显式路径）与配置；不注册 IStrategy/执行器/传输/发送器）。2 新测试（DI 解析存储与配置→预检规划单请求、IStrategy 空；null/空白路径拒绝且不添加服务）；全量 1031 通过（1029+2）。仍不发送、不确认真实到账。
+
+> 2026-12-28（round276）经验保护 follow 状态持久化（不观察/不发送）：Game/ExperienceGuard 新增 ExperienceGuardFollowStateCodec（严格 v1 JSON：6 字段、可空整数/十进制/原因、breached 须有原因）、ExperienceGuardFollowStateStore（原子写）与 ExperienceGuardFollowStateCoordinator（仅状态变化时写+读回校验；Missing→Initial；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1034 通过（1031+3）。
