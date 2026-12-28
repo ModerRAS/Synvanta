@@ -2260,3 +2260,4 @@
 > 2026-12-28（round307）：Palace 订单库存预留租约（PalaceOrderReservationFileStore 新增 TryAcquireExclusiveLease；PalaceOrderReservationCoordinator 的 Reserve/Evaluate 单租约，租约忙 Unavailable/StoreUnavailable）。1 新测试；全量 1167 通过（1166+1）。仍不扣库存/不提交订单。
 > 2026-12-28（round308）：Palace 订单缺货记录租约（PalaceOrderShortageFileStore 新增 TryAcquireExclusiveLease；PalaceOrderShortageCoordinator 的 RecordShortage/Evaluate 单租约，租约忙 Unavailable/保守失败关闭）。1 新测试；全量 1168 通过（1167+1）。仍不提交订单/不重试。
 > 2026-12-28（round309）：主任务奖励轮次预算租约（MainTaskRewardRoundFileStore 新增 TryAcquireExclusiveLease；MainTaskRewardRoundCoordinator 的 Apply 单租约覆盖 Reserve/MarkInFlight/Settle/RollToNextRound，租约忙 Unavailable）。1 新测试；全量 1169 通过（1168+1）。仍不发送领取/不确认奖励。
+> 2026-12-28（round310）：花升级尝试租约（FlowerUpgradeAttemptFileStore 新增 TryAcquireExclusiveLease；FlowerUpgradeAttemptCoordinator 的 Create/MarkDispatched/MarkOutcomeUnknown/RecordBusinessRejection/Observe 单租约覆盖读→写→读回，租约忙 Unavailable）。1 新测试；全量 1170 通过（1169+1）。仍不派发/不观察/不确认升级。

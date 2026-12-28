@@ -20,6 +20,8 @@ public static class FlowerUpgradeAttemptCoordinator
     public static CoordinatorOutcome Create(FlowerUpgradeAttemptFileStore store, long attemptId, long flowerId, int fromLevel, FlowerUpgradeCostRow? cost)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == FlowerUpgradeAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         if (read.Attempt is not null) return CoordinatorOutcome.Rejected;
@@ -30,6 +32,8 @@ public static class FlowerUpgradeAttemptCoordinator
     public static CoordinatorOutcome MarkDispatched(FlowerUpgradeAttemptFileStore store, long nowUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == FlowerUpgradeAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         return Apply(store, FlowerUpgradeAttemptRules.MarkDispatched(read.Attempt, nowUnixMs));
@@ -38,6 +42,8 @@ public static class FlowerUpgradeAttemptCoordinator
     public static CoordinatorOutcome MarkOutcomeUnknown(FlowerUpgradeAttemptFileStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == FlowerUpgradeAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         return Apply(store, FlowerUpgradeAttemptRules.MarkOutcomeUnknown(read.Attempt));
@@ -46,6 +52,8 @@ public static class FlowerUpgradeAttemptCoordinator
     public static CoordinatorOutcome RecordBusinessRejection(FlowerUpgradeAttemptFileStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == FlowerUpgradeAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         return Apply(store, FlowerUpgradeAttemptRules.RecordBusinessRejection(read.Attempt));
@@ -54,6 +62,8 @@ public static class FlowerUpgradeAttemptCoordinator
     public static CoordinatorOutcome Observe(FlowerUpgradeAttemptFileStore store, FlowerUpgradeEvidence? evidence)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == FlowerUpgradeAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         return Apply(store, FlowerUpgradeAttemptRules.Observe(read.Attempt, evidence));

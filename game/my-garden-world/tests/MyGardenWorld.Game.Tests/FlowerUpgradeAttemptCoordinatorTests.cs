@@ -59,6 +59,23 @@ public sealed class FlowerUpgradeAttemptCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void Leased_create_and_dispatch_work_and_busy_lease_fails_closed()
+    {
+        var store = NewStore();
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Applied,
+            FlowerUpgradeAttemptCoordinator.Create(store, 1, 42, 3, Cost()));
+        using var held = store.TryAcquireExclusiveLease(out var holdError);
+        Assert.NotNull(held); Assert.Null(holdError);
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            FlowerUpgradeAttemptCoordinator.MarkDispatched(store, 1000));
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            FlowerUpgradeAttemptCoordinator.Observe(store, null));
+        held.Dispose();
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Applied,
+            FlowerUpgradeAttemptCoordinator.MarkDispatched(store, 1000));
+    }
+
+    [Fact]
     public void Corrupt_store_is_unavailable_and_file_is_unchanged()
     {
         var store = NewStore();

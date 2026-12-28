@@ -65,4 +65,30 @@ public sealed class FlowerUpgradeAttemptFileStore
             }
         }
     }
+
+    public FlowerUpgradeAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    {
+        lock (_gate)
+        {
+            FileStream? stream = null;
+            try
+            {
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Flower upgrade attempt path has no parent directory.");
+                Directory.CreateDirectory(directory);
+                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                error = null;
+                return new FlowerUpgradeAttemptFileLease(stream);
+            }
+            catch (IOException) { stream?.Dispose(); error = "flower-upgrade-attempt-ledger-lock-busy"; return null; }
+            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "flower-upgrade-attempt-ledger-lock-unavailable"; return null; }
+        }
+    }
+}
+
+/// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
+public sealed class FlowerUpgradeAttemptFileLease : IDisposable
+{
+    private FileStream? _stream;
+    internal FlowerUpgradeAttemptFileLease(FileStream stream) => _stream = stream;
+    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
 }
