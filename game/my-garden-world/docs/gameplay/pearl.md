@@ -100,6 +100,10 @@
 - `MyGardenWorld.Rules/Pearl/PearlHireBudgetRules.cs`：雇佣预算纯门（PL-07~PL-09）：保留数默认 `5`、每轮上限默认 `4`；库存未知一律阻断，库存 `<=` 保留数阻断，已规划数达到上限阻断，负数或超规划输入无效。只决定是否可规划一次雇佣，不读快照、不派发、不本地扣书。
 - `MyGardenWorld.Rules/Pearl/PearlHireCandidateRules.cs`：雇佣候选过滤纯规则（PL-05/PL-06）：仅以传入的推荐列表 UID 为候选；雇佣中、休息期（上一雇佣结束时间加休息秒数仍晚于当前）或状态未知者排除，重复 UID 只计一次；本地时间不可信（`nowUnixSeconds` 缺失/负数）或休息秒数负数时阻断；只选第一个可用候选，不拉取推荐列表、不构造 UID、不派发。
 - `MyGardenWorld.Rules/Pearl/PearlHireReceiptRules.cs`：雇佣回执纯评估（PL-10/PL-11/PL-13）：仅 `laborUid` 匹配规划 UID 且结束时间正，或权威账本扣书恰好 −1 且进入雇佣，才确认；不足信号、不匹配、未进入、计数未知或非恰好 −1 均不确认且停止本轮；不发送、不本地扣书、不重试。
+- `MyGardenWorld.Rules/Pearl/PearlHireAttemptRules.cs` / `PearlHireAttemptCodec.cs`：雇佣尝试账本纯规则与严格 v1 JSON（每周期至多一条、Reserved→Attempted→Confirmed；Lookup 按周期报阶段）。
+- `MyGardenWorld.Game/Pearl/PearlHireAttemptFileStore.cs`：显式路径原子写 + 租约（`.lock`/FileShare.None/DeleteOnClose）。
+- `MyGardenWorld.Game/Pearl/PearlHireAttemptCoordinator.cs`：租约内 Reserve/MarkAttempted/MarkConfirmed，写后回读校验；租约忙/状态无效 Unavailable，不写。
+- `MyGardenWorld.Host/PearlHireHostComposition.cs`：仅注册配置与 `PearlHireAttemptFileStore` 单例，不注册 IStrategy/执行器/传输；空白路径拒绝。
 - `MyGardenWorld.Rules/Pearl/PearlHirePlanner.cs`：雇佣单次规划串联（PL-04 式默认禁用思路、PL-10）：先看显式开关，再预算门，再候选门；预算失败不评估候选，开关关闭不评估任何门；最多规划一次雇佣，不派发、不扣书、不拉取推荐列表。
 - round28/29 已新增 `MyGardenWorld.Game/Pearl/` 最小 recvDailyDate 状态投影、唯一 `mygarden.pearl.dailyfree {}` 目录、策略/注入时钟前置、关联快照 verifier，以及 Host 独立配置/注册/构建工厂。4 项 Game 适配测试与 3 项真实引擎 Host SQLite 测试通过：确认一次重启不重发、默认禁用零派发、Accepted 无证据在途跨重启不重发；均为本机内存测试世界，不是实机。
 - 未实现或未验证：独立耐久尝试/冷却、奖励库存核对、配对 lazySync 拉取、真实传输与控制台、统一多玩法宿主与所有其他珍珠线；引擎既有耐久意图/动作账本用于状态机，不表示新增了每日免费专属持久账。

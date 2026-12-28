@@ -1,0 +1,51 @@
+using MyGardenWorld.Game.Pearl;
+using MyGardenWorld.Rules.Pearl;
+using Xunit;
+
+namespace MyGardenWorld.Game.Tests;
+
+public sealed class PearlHireAttemptCoordinatorTests
+{
+    private static string TempPath() => Path.Combine(Path.GetTempPath(), "pearl-hire-" + Guid.NewGuid().ToString("N") + ".json");
+
+    [Fact]
+    public void Reserve_records_once_per_cycle_and_advances_phases()
+    {
+        var store = new PearlHireAttemptFileStore(TempPath());
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Reserved,
+            PearlHireAttemptCoordinator.Reserve(store, 1, 10, 77));
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.AlreadyRecorded,
+            PearlHireAttemptCoordinator.Reserve(store, 2, 10, 88));
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Attempted,
+            PearlHireAttemptCoordinator.MarkAttempted(store, 1));
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Confirmed,
+            PearlHireAttemptCoordinator.MarkConfirmed(store, 1));
+        var read = store.Read();
+        Assert.Equal(PearlHireAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(PearlHireAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
+        Assert.Equal(PearlHireCycleAttemptState.Confirmed, PearlHireAttemptRules.Lookup(read.Ledger, 10));
+    }
+
+    [Fact]
+    public void MarkConfirmed_before_attempted_is_not_attempted()
+    {
+        var store = new PearlHireAttemptFileStore(TempPath());
+        PearlHireAttemptCoordinator.Reserve(store, 1, 10, 77);
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.NotAttempted,
+            PearlHireAttemptCoordinator.MarkConfirmed(store, 1));
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            PearlHireAttemptCoordinator.MarkAttempted(store, 99));
+    }
+
+    [Fact]
+    public void Reserve_is_unavailable_while_another_lease_is_held()
+    {
+        var store = new PearlHireAttemptFileStore(TempPath());
+        using var held = store.TryAcquireExclusiveLease(out var holdError);
+        Assert.NotNull(held);
+        Assert.Null(holdError);
+        Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            PearlHireAttemptCoordinator.Reserve(store, 1, 10, 77));
+        Assert.Equal(PearlHireAttemptFileStatus.Missing, store.Read().Status);
+    }
+}

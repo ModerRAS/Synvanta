@@ -2276,3 +2276,4 @@
 > 2026-12-28（round323）：珍珠雇佣候选过滤纯规则 PearlHireCandidateRules（PL-05/PL-06：仅推荐列表 UID 为候选；雇佣中/休息期/状态未知排除，重复 UID 只计一次；时间不可信或负数输入阻断；只选第一个可用候选，不拉取、不构造 UID、不派发）。7 新测试。仍无预算+候选串联规划/派发/回执确认/实机。
 > 2026-12-28（round324）：珍珠雇佣单次规划器 PearlHirePlanner（开关→预算门→候选门串联；预算失败不评估候选，关闭不评估任何门；最多规划一次，不派发、不扣书、不拉取）。7 新测试。仍无回执确认/发送/实机。
 > 2026-12-28（round325）：珍珠雇佣回执纯评估 PearlHireReceiptRules（PL-10/PL-11/PL-13：laborUid 匹配规划 UID 且结束时间正，或账本扣书恰好 -1 且进入雇佣才确认；不足/不匹配/未进入/计数未知/非恰好 -1 不确认且停止本轮；不发送、不本地扣书、不重试）。9 新测试。仍无发送/实机确认。
+> 2026-12-28（round326）：珍珠雇佣耐久尝试链：Rules PearlHireAttemptRules+Codec（每周期至多一条，Reserved/Attempted/Confirmed，Lookup 按周期）+ Game PearlHireAttemptFileStore（原子写+租约）+ PearlHireAttemptCoordinator（租约内 Reserve/MarkAttempted/MarkConfirmed，写后回读校验，忙时 Unavailable）+ Host PearlHireHostComposition（仅注册配置与存储单例，不注册 IStrategy/执行器/传输）。13 新测试；全量 1230 通过。仍无发送/派发/实机确认。
