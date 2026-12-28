@@ -5,8 +5,10 @@ using Synvanta.Automation.Contracts.Verification;
 namespace MyGardenWorld.Game.CyclicStory;
 
 /// <summary>Persists a verifier-confirmed receipt ledger into the local attempt file store.
-/// This is local bookkeeping only: it never sends a request, observes a receipt or executes an action.
-/// Invalid stored state or IO failures are reported without writing anything.
+/// Holds the store cooperative exclusive lease across read, evaluation and write/read-back so
+/// a concurrent adopter cannot interleave. This is local bookkeeping only: it never sends a
+/// request, observes a receipt or executes an action. Invalid stored state, a busy lease or
+/// IO failures are reported without writing anything.
 /// </summary>
 public static class CyclicNoteReceiptAdoptionStore
 {
@@ -22,6 +24,9 @@ public static class CyclicNoteReceiptAdoptionStore
         long batchId, string periodKey, long taskId)
     {
         if (store is null || result is null || receipt is null)
+            return AdoptionOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null)
             return AdoptionOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == CyclicNoteAttemptFileStatus.Invalid)

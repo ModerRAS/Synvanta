@@ -517,3 +517,9 @@
 ## 当前实现进度（round269）
 
 - 回执采纳持久化（仅本地账簿）：`CyclicStoryReceiptAdoptionStore`/`CyclicNoteReceiptAdoptionStore` 读文件账本（`Missing` 按 `Empty`；`Invalid` 或 IO 失败 → `Unavailable` 不写），经 round268 决策 `Adopt` 时经现有 `AttemptFileStore` 原子写回并读回内容校验（成功 `Adopted`），相等 `AlreadyAdopted`、拒收 `Rejected` 均不写。6 新真实临时目录测试，全测试 1011 通过/0 失败/0 跳过（1005+6）。仍不发送、不执行、不接传输/会话；不注册 IStrategy。
+
+## 当前实现进度（round301 整改）
+
+- 回执采纳整改（修正 round268/269 的采纳语义）：`CyclicStoryReceiptConfirmation`/`CyclicNoteReceiptConfirmation` 不再只看 `Confirmed` + 任一 `AuthoritativeSuccess` proof。新增 `ReceiptProofBinding`：证明须以版本化绑定串（`cyclic-receipt-binding:v1`，含 kind/批/周期/目标/receiptId/回执账本 SHA256 摘要）精确绑定被采纳回执，且 proof `ObservationIds` 非空并为结果 `SupportingObservationIds` 子集；契约类型不变，信任边界见 `ReceiptProofBinding` XML 文档。回执账本须为当前账本经 `SettleInFlight`/`ResolveUnknown` 到 `Confirmed` 的唯一合法转移（仅目标条目允许变化），相等账本仅当目标已 `Confirmed` 才 `AlreadyAdopted`，删除/回退/插条目/未确认相等/Pending 或 BusinessRejected 目标一律 `Reject`。
+- `CyclicStoryReceiptAdoptionStore`/`CyclicNoteReceiptAdoptionStore` 改为同一合作独占租约内读→评→写/读回，租约忙→`Unavailable` 不写；`YzCallAttemptCoordinator`/`MailAttemptCoordinator`/`ExperienceGuardFollowStateCoordinator` 与只读 `YzCallReceiptEvaluator`/`MailReceiptEvaluator` 同样持单租约，`YzCallAttemptFileStore`/`MailAttemptFileStore`/`ExperienceGuardFollowStateStore` 新增 `TryAcquireExclusiveLease`。租约忙只读评价→`Indeterminate`。
+- 独立负向测试 `CyclicReceiptRemediationNegativeTests` 35 个 + 4 个既有正向测试改写为绑定证明与 InFlight/Unknown 起点；Release 构建 0 警告 0 错误，全量 1147 通过（1110+37）。仍默认关、不发送、不确认真实到账。

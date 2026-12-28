@@ -22,6 +22,8 @@ public static class YzCallAttemptCoordinator
     public static CoordinatorOutcome Reserve(YzCallAttemptFileStore store, long attemptId, long batchId, DateOnly period)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == YzCallAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var current = read.Status == YzCallAttemptFileStatus.Valid ? read.Ledger! : YzCallAttemptLedger.Empty;
@@ -36,6 +38,8 @@ public static class YzCallAttemptCoordinator
     public static CoordinatorOutcome MarkAttempted(YzCallAttemptFileStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status != YzCallAttemptFileStatus.Valid || read.Ledger is null) return CoordinatorOutcome.Unavailable;
         var transition = YzCallAttemptRules.MarkAttempted(read.Ledger, attemptId);

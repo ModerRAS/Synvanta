@@ -22,6 +22,8 @@ public static class MailAttemptCoordinator
     public static CoordinatorOutcome Reserve(MailAttemptFileStore store, long attemptId, long msId, long allId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == MailAttemptFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var current = read.Status == MailAttemptFileStatus.Valid ? read.Ledger! : MailAttemptLedger.Empty;
@@ -36,6 +38,8 @@ public static class MailAttemptCoordinator
     public static CoordinatorOutcome MarkAttempted(MailAttemptFileStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status != MailAttemptFileStatus.Valid || read.Ledger is null) return CoordinatorOutcome.Unavailable;
         var transition = MailAttemptRules.MarkAttempted(read.Ledger, attemptId);

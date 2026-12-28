@@ -16,6 +16,9 @@ public static class YzCallReceiptEvaluator
         ArgumentNullException.ThrowIfNull(store);
         if (!YzCallReceiptRules.TryReadReceipt(receiptJson, out var receipt, out var error))
             return new(YzCallReceiptRules.ReceiptEvaluation.Invalid, null, error);
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null)
+            return new(YzCallReceiptRules.ReceiptEvaluation.Indeterminate, receipt, leaseError);
         var read = store.Read();
         if (read.Status == YzCallAttemptFileStatus.Invalid)
             return new(YzCallReceiptRules.ReceiptEvaluation.Indeterminate, receipt, read.Error);

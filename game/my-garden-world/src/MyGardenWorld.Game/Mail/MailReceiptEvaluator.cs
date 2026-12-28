@@ -17,6 +17,9 @@ public static class MailReceiptEvaluator
         ArgumentNullException.ThrowIfNull(store);
         if (!MailReceiptRules.TryReadReceipt(receiptJson, out var receipt, out var error))
             return new(MailReceiptRules.ReceiptEvaluation.Invalid, null, error);
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null)
+            return new(MailReceiptRules.ReceiptEvaluation.Indeterminate, receipt, leaseError);
         var read = store.Read();
         if (read.Status == MailAttemptFileStatus.Invalid)
             return new(MailReceiptRules.ReceiptEvaluation.Indeterminate, receipt, read.Error);

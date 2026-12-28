@@ -68,4 +68,29 @@ public sealed class MailAttemptFileStore
             }
         }
     }
+
+    public MailAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    {
+        lock (_gate)
+        {
+            FileStream? stream = null;
+            try
+            {
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Mail attempt path has no parent directory.");
+                Directory.CreateDirectory(directory);
+                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                error = null; return new MailAttemptFileLease(stream);
+            }
+            catch (IOException) { stream?.Dispose(); error = "mail-attempt-file-lock-busy"; return null; }
+            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "mail-attempt-file-lock-unavailable"; return null; }
+        }
+    }
+}
+
+/// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
+public sealed class MailAttemptFileLease : IDisposable
+{
+    private FileStream? _stream;
+    internal MailAttemptFileLease(FileStream stream) => _stream = stream;
+    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
 }

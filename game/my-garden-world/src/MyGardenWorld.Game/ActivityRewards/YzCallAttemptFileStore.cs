@@ -68,4 +68,29 @@ public sealed class YzCallAttemptFileStore
             }
         }
     }
+
+    public YzCallAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    {
+        lock (_gate)
+        {
+            FileStream? stream = null;
+            try
+            {
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("YzCall attempt path has no parent directory.");
+                Directory.CreateDirectory(directory);
+                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                error = null; return new YzCallAttemptFileLease(stream);
+            }
+            catch (IOException) { stream?.Dispose(); error = "yzcall-attempt-file-lock-busy"; return null; }
+            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "yzcall-attempt-file-lock-unavailable"; return null; }
+        }
+    }
+}
+
+/// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
+public sealed class YzCallAttemptFileLease : IDisposable
+{
+    private FileStream? _stream;
+    internal YzCallAttemptFileLease(FileStream stream) => _stream = stream;
+    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
 }

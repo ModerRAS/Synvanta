@@ -22,6 +22,8 @@ public static class ExperienceGuardFollowStateCoordinator
         ExperienceGuardFollowPolicy? policy = null)
     {
         if (store is null) return (CoordinatorOutcome.Unavailable, null);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return (CoordinatorOutcome.Unavailable, null);
         var read = store.Read();
         if (read.Status == ExperienceGuardFollowStateFileStatus.Invalid) return (CoordinatorOutcome.Unavailable, null);
         var current = read.Status == ExperienceGuardFollowStateFileStatus.Valid ? read.State! : ExperienceGuardFollowState.Initial();
@@ -35,6 +37,8 @@ public static class ExperienceGuardFollowStateCoordinator
         ExperienceGuardFollowStateStore store, bool confirmed, long ceilingLevel)
     {
         if (store is null) return (CoordinatorOutcome.Unavailable, null);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return (CoordinatorOutcome.Unavailable, null);
         var read = store.Read();
         if (read.Status == ExperienceGuardFollowStateFileStatus.Invalid) return (CoordinatorOutcome.Unavailable, null);
         var current = read.Status == ExperienceGuardFollowStateFileStatus.Valid ? read.State! : ExperienceGuardFollowState.Initial();
