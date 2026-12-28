@@ -2228,3 +2228,5 @@
 > 2026-12-28（round279）邮件回执评价纯规则与只读评价器（不发送/不确认到账）：Rules/Mail 新增 MailReceiptRules（MailReceipt(msId/allId/outcome/receiptId)、granted/rejected、严格 v1 JSON 恰 5 字段、身份至少一正；Evaluate：已记录 granted→Confirmed、rejected→Failed、未记录→Indeterminate、无效→Invalid）；Game/Mail 新增 MailReceiptEvaluator（解码→读存储→评价；Missing 按 Empty、Invalid→Indeterminate；永不写/不 MarkAttempted/不发送）。5 新测试（Rules 3 + Game 2），全量 1060 通过（1055+5）。
 
 > 2026-12-28（round280）邮件 Host 注册（仅本地存储与配置，不发送）：Host 新增 MailActivityHostComposition（MailActivityHostConfiguration：策略 + 显式尝试存储路径；仅注册配置单例与 MailAttemptFileStore 单例，不注册 IStrategy/执行器/传输/发送器；null/空白路径拒绝）。2 新测试：DI 解析存储与配置→预检规划 2 封且不写文件、GetServices<IStrategy> 为空；null/空白路径拒绝且 services 为空。全量 1062 通过（1060+2）。
+
+> 2026-12-28（round281）福利宝箱失败冷却持久化（不分类失败/不发送）：Game/BenefitBox 新增 BenefitBoxFailureCooldownCodec（严格 v1 JSON：2 字段、blockedUntilUnixMs 可空非负整数）、BenefitBoxFailureCooldownStore（原子写）与 BenefitBoxFailureCooldownCoordinator（RecordOrdinaryFailure/RecordAuthoritativeSuccess 仅状态变化时写+读回校验；Missing→Empty；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1063 通过（1060+3）。
