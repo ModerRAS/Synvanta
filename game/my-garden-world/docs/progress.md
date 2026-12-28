@@ -4,6 +4,10 @@
 
 ## 已落地
 
+> 2026-12-28（只读控制台）`MyGardenWorld.Console`（`status <state-directory>`，退出码 0/1/2，只读不写文件、不发请求）+ `MyGardenWorld.Host` 的 `LedgerStatusScanner`：43 条 Catalog 显式 `Name`/`FileName`，反射实例化后只调无参 `Read()`，无 `Read()` 的存储回退 `TryRead(out ledger)`（`Ok`→`Valid`、Missing/Invalid 直透），异常→`Error`。5 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1834 通过/0 失败。仍不发送。
+>
+> 2026-12-28（审计整改第四批）账本校验与容量下沉：20 个条目账本的 `IsValid` 下沉 `MaxKeptAttempts=500` 上限与业务键唯一校验，`Reserve` 满额失败关闭拒绝（`*attempt-ledger-full`），`CustomerOrderSubmit`/`WaterwheelBucket` 沿用 `MaxRetainedEntries` 仅补 `IsValid` 上限；`FlowerArtFirstShare` 补 `LockedUnknown`/`Rejected` 终态与 `Rejection` 分类字段（Codec 升 5 字段，`Reserve` 增 `IsValid(next)` 守卫，Coordinator 增终态方法）。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1820 通过/0 失败。仍不发送。
+
 > 2026-12-28（审计整改第一批）边界审计 P1/P2 修复：CyclicStory/CyclicNote verifier 改为与 Confirmation 共用唯一合法转移校验（当前账本 InFlight/Unknown→Confirmed、非法/删除/回退/插入/错目标 Indeterminate；冲突按 Outcome/ReceiptId/LedgerJson 判，同回执多观测确认）；TeamOrderPaidRenew 确认要求四计数/余额非负且 `balanceBefore>=cost && balanceBefore-cost==balanceAfter` 精确扣减；MaterialShopPurchase/ResidentOrderSubmit Reserve 拒绝非递增 ID 且 Append 后 IsValid 守卫；PearlHire 候选逐元素校验 null/uid<=0、重复冲突拒绝、Planner SelectedUid>0 防御；NormalizeMultiplier 有限超大 double 回落 2；ExperienceGuardFollowStateCodec 改 JsonDocument+HashSet 重复键拒绝；FlowerUpgradeGuardCooldownFileStore 目录→Invalid 且 Update 写后回读验证；E2E/HostComposition 测试改用一致的 InFlight 基线与当前投影。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1736 通过/0 失败。
 >
 > 2026-12-28（审计整改第二批）边界审计 P1/P2 修复：20 个 *AttemptRules 的 Reserve 拒绝非递增 attemptId 且 Append 后以 IsValid(next) 守卫，17 个 Coordinator 映射新增 IdNotIncreasing；FlowerRackGoldReceiptRules.Evaluate 先验所有计数 >=0，负值 Indeterminate；43 个 *FileStore 的 Read 改为打开优先（仅 FileNotFound/DirectoryNotFound→Missing，Unauthorized/IO→Invalid），Write 写后持锁回读验证、目录目标失败；WaterwheelBucketFailureCoordinator.CheckPending 三态（Pending/NotPending/Unavailable）；Host 9 对成对组合改用 RegisterFileStoreOnce（同路径 no-op、不同路径抛错）；并发 Reserve 测试按递增顺序门控。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1820 通过/0 失败。仍不发送。
