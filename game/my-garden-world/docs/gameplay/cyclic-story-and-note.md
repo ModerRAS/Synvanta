@@ -513,3 +513,7 @@
 ## 当前实现进度（round268）
 
 - 回执确认账本采纳决策（纯决策、无 IO）：`CyclicStoryReceiptConfirmation`/`CyclicNoteReceiptConfirmation` 仅在 Verifier 结果 `Confirmed` 且含 `AuthoritativeSuccess` proof、回执 `TryRead` 严格匹配被评价目标且 `outcome=granted` 时采纳回执账本：回执账本与当前账本内容相等 → `AlreadyAdopted`，否则 → `Adopt`；`Failed`/无 proof/`rejected`/目标不符一律 `Reject`。该决策不写文件、不改账本，持久化由调用方决定。8 新测试，全测试 1005 通过/0 失败/0 跳过（997+8）。
+
+## 当前实现进度（round269）
+
+- 回执采纳持久化（仅本地账簿）：`CyclicStoryReceiptAdoptionStore`/`CyclicNoteReceiptAdoptionStore` 读文件账本（`Missing` 按 `Empty`；`Invalid` 或 IO 失败 → `Unavailable` 不写），经 round268 决策 `Adopt` 时经现有 `AttemptFileStore` 原子写回并读回内容校验（成功 `Adopted`），相等 `AlreadyAdopted`、拒收 `Rejected` 均不写。6 新真实临时目录测试，全测试 1011 通过/0 失败/0 跳过（1005+6）。仍不发送、不执行、不接传输/会话；不注册 IStrategy。

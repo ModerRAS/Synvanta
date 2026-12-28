@@ -2201,3 +2201,4 @@
 - 截至本轮，最近真实验证提交为0e63d43（Round251）：在代码/测试同04a6555的e5ad240上实际执行完整MyGardenWorld.slnx Release免还原非增量构建0警告0错误；从新产物执行解决方案全测，两个测试程序集通过，947成功/0失败/0跳过。0e63d43和其后若仅文档的提交不改变代码/测试事实，仍以04a6555为最后源码测试改动基线。
 - 本轮只更新交接说明，无代码/测试变更、未重跑测试，不把文档提交当新功能或真实接入。已实现范围仍是本地纯Rules/Game规则、账本、只读资格与JSON视图/Codec、证据归档保护、协作租约和人工隔离等；尚未实现真实账号会话传输与同步证据、CyclicStory/CyclicNote Host/RPC真实动作接线、服务器权威回执与跨重启对账、库存额度奖励到账确认、故事奖励回执证据及其他玩法缺口。
 - 后续接续须先读gameplay专题/实现文档及源码事实；默认禁用、不登录真实账号、不发送真实请求、不把本地Ready/Confirmed/Archived当真实授权或到账。若仍允许继续当前本地安全范围，优先实际引擎Host接线设计评审和权威证据模型，而不是继续声称全部完成。
+> 2026-12-28（round269）回执采纳持久化：Game 新增 CyclicStoryReceiptAdoptionStore/CyclicNoteReceiptAdoptionStore（仅本地账簿）：读文件账本（Missing 按 Empty；Invalid 或 IO 失败 → Unavailable 不写），经 round268 决策 Adopt 时原子写回并读回内容校验（成功 Adopted），相等 AlreadyAdopted、拒收 Rejected，均不写。6 新真实临时目录测试，全测试 1011 通过（1005+6）。仍不发送、不执行、不接传输/会话。
