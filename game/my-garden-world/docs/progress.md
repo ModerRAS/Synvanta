@@ -2212,3 +2212,5 @@
 > 2026-12-28（round273）YzCall 回执评价器：Game 新增 YzCallReceiptEvaluator（只读：解码回执→读账本文件→YzCallReceiptRules.Evaluate；Missing→按 Empty 评价、Invalid 存储→Indeterminate 并带错误；永不写/不 MarkAttempted/不发送）。2 新测试（granted 确认且文件内容不变、rejected Failed、新存储 Indeterminate、坏 JSON Invalid）；全量 1027 通过（1025+2）。仍不发送、不确认真实到账。
 
 > 2026-12-28（round274）YzCall 本地全链路集成测试：预检（全新→eligible 单请求）→Reserve→预检 already-attempted→MarkAttempted→granted 回执 Confirmed；rejected 回执 Failed。2 新测试，全量 1029 通过（1027+2）。纯本地、无发送、无真实到账确认。
+
+> 2026-12-28（round275）YzCall Host 注册：Host 新增 YzCallActivityHostComposition（仅注册 YzCallAttemptFileStore 单例（显式路径）与配置；不注册 IStrategy/执行器/传输/发送器）。2 新测试（DI 解析存储与配置→预检规划单请求、IStrategy 空；null/空白路径拒绝且不添加服务）；全量 1031 通过（1029+2）。仍不发送、不确认真实到账。
