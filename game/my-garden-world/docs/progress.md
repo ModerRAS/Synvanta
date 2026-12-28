@@ -2206,3 +2206,5 @@
 > 2026-12-28（round270）为紫打 call 耐久尝试账本（默认禁用、不发送）：Rules 新增 YzCallAttemptRules（(batchId,period) 键至多记录一次、严格递增 attemptId；Reserve 占位、MarkAttempted 仅 Reserved→Attempted；Lookup 无效/缺失→Unknown、已记录→Attempted 阻止重规划）+ 严格 v1 canonical Codec；Game 新增 YzCallAttemptFileStore（原子写）与 YzCallAttemptCoordinator（先写意图：读→Reserve→写回校验，重复 AlreadyRecorded，坏状态/IO 失败 Unavailable 不写；MarkAttempted 仅 Reserved）。8 新测试，全测试 1019 通过（1011+8）。不发送、不确认到账；Planner 的 attemptState 现可由 Lookup 供给。
 
 > 2026-12-28（round271）YzCall 只读预检接账本：Game 新增 YzCallDailyPreflight.Evaluate（读 YzCallAttemptFileStore：Missing→按 Empty、Invalid→Unknown 并报告 StoreError；唯一活跃时以账本 Lookup 供给 Planner 的 attemptState；永不写预留/发送/确认到账）。3 新测试（全新账本规划单请求且不写文件；已预留→already-attempted-today；禁用策略→yzcall-daily-claim-disabled）；全量 1022 通过（1019+3）。仍需显式 Reserve 后才可能进入未来派发决策。
+
+> 2026-12-28（round272）YzCall 回执评价纯规则（不发送）：Rules 新增 YzCallReceiptRules（严格 v1 回执 JSON：version/batchId/period/outcome/receiptId 恰 5 字段、outcome 仅 granted/rejected、period 严格 yyyy-MM-dd；Serialize 往返）；Evaluate 仅对账本已记录 (batchId,period) 评价：granted→Confirmed、rejected→Failed，未记录→Indeterminate、账本/回执无效→Invalid。3 新测试，全量 1025 通过（1022+3）。回执形状未实机验证；仍不发送、不 MarkAttempted。
