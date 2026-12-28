@@ -37,6 +37,7 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
     {
         lock (_gate)
         {
+            if (Directory.Exists(_path)) return new(FlowerUpgradeCooldownFileStatus.Invalid, null, "flower-upgrade-cooldown-read-failed");
             if (!File.Exists(_path)) return new(FlowerUpgradeCooldownFileStatus.Missing, null, null);
             try
             {
@@ -56,6 +57,7 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
     {
         ArgumentNullException.ThrowIfNull(cooldown);
         var json = Serialize(cooldown);
+        if (Directory.Exists(_path)) throw new IOException("Cooldown path is a directory.");
         lock (_gate)
         {
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cooldown path has no parent directory.");
@@ -120,6 +122,14 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
             {
                 return new(false, "flower-upgrade-cooldown-write-failed", null);
             }
+            FlowerUpgradeCooldownFileRead verify;
+            try { verify = Read(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException or InvalidOperationException)
+            {
+                return new(false, "flower-upgrade-cooldown-write-failed", null);
+            }
+            if (verify.Status != FlowerUpgradeCooldownFileStatus.Valid || verify.Cooldown is null || verify.Cooldown != next)
+                return new(false, "flower-upgrade-cooldown-write-failed", null);
             return new(true, recordedReason, next);
         }
     }

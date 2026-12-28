@@ -22,6 +22,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(MaterialShopPurchaseAttemptFileStore store, long attemptId, string dayKey, long shopId, long goldCost, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
             return transition.Reason switch
             {
                 "material-shop-purchase-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "material-shop-purchase-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "material-shop-purchase-attempt-shop-day-already-attempted" => CoordinatorOutcome.ShopDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

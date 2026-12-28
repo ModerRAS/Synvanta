@@ -21,7 +21,19 @@ public static class TeamOrderTriggerGuardRules
     public static decimal NormalizeMultiplier(double? input)
     {
         if (input is null || double.IsNaN(input.Value) || double.IsInfinity(input.Value)) return DefaultMultiplier;
-        var d = (decimal)input.Value;
+        // Valid multipliers are 0..10, well inside decimal's range; reject out-of-domain
+        // values before conversion so huge doubles (1e30, double.MaxValue) fall back
+        // instead of throwing OverflowException on the (decimal) cast.
+        if (input.Value < 0d || input.Value > 10d) return DefaultMultiplier;
+        decimal d;
+        try
+        {
+            d = (decimal)input.Value;
+        }
+        catch (OverflowException)
+        {
+            return DefaultMultiplier;
+        }
         if (d < 0m || d > 10m || d != Math.Round(d, 2)) return DefaultMultiplier;
         return d;
     }

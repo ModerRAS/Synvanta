@@ -19,6 +19,22 @@ public sealed class MaterialShopPurchaseAttemptCodecTests
     }
 
     [Fact]
+    public void non_increasing_reserve_rejected_and_valid_ledger_round_trips()
+    {
+        var first = MaterialShopPurchaseAttemptRules.Reserve(MaterialShopPurchaseAttemptLedger.Empty, 5, "2026-12-28", 7, 100, 100);
+        Assert.True(first.Accepted);
+        Assert.False(MaterialShopPurchaseAttemptRules.Reserve(first.State, 2, "2026-12-28", 8, 50, 200).Accepted);
+        var next = MaterialShopPurchaseAttemptRules.Reserve(first.State, 6, "2026-12-28", 8, 50, 200);
+        Assert.True(next.Accepted);
+        Assert.True(MaterialShopPurchaseAttemptRules.IsValid(next.State));
+        var json = MaterialShopPurchaseAttemptCodec.Serialize(next.State);
+        Assert.True(MaterialShopPurchaseAttemptCodec.TryDeserialize(json, out var ledger, out var error));
+        Assert.Null(error);
+        Assert.NotNull(ledger);
+        Assert.True(ledger!.Equals(next.State));
+    }
+
+    [Fact]
     public void strict_rejects_extra_field_bad_version_and_empty()
     {
         var json = MaterialShopPurchaseAttemptCodec.Serialize(Sample());

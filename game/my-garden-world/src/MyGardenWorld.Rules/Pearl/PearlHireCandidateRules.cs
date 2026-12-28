@@ -51,7 +51,24 @@ public static class PearlHireCandidateRules
         {
             foreach (var state in hireStates)
             {
-                statesByUid.TryAdd(state.Uid, state);
+                if (state is null || state.Uid <= 0)
+                {
+                    return new(null, ReasonInvalidInput, [], []);
+                }
+
+                if (statesByUid.TryGetValue(state.Uid, out var existing))
+                {
+                    // Conflicting reports for the same UID must not depend on which
+                    // one arrives first; identical duplicates are harmless.
+                    if (!existing.Equals(state))
+                    {
+                        return new(null, ReasonInvalidInput, [], []);
+                    }
+
+                    continue;
+                }
+
+                statesByUid.Add(state.Uid, state);
             }
         }
 
@@ -60,6 +77,11 @@ public static class PearlHireCandidateRules
         var excluded = new List<long>();
         foreach (var uid in recommendedUids)
         {
+            if (uid <= 0)
+            {
+                return new(null, ReasonInvalidInput, [], []);
+            }
+
             if (!seen.Add(uid))
             {
                 continue;

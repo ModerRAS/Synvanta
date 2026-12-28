@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（审计整改第一批）边界审计 P1/P2 修复：CyclicStory/CyclicNote verifier 改为与 Confirmation 共用唯一合法转移校验（当前账本 InFlight/Unknown→Confirmed、非法/删除/回退/插入/错目标 Indeterminate；冲突按 Outcome/ReceiptId/LedgerJson 判，同回执多观测确认）；TeamOrderPaidRenew 确认要求四计数/余额非负且 `balanceBefore>=cost && balanceBefore-cost==balanceAfter` 精确扣减；MaterialShopPurchase/ResidentOrderSubmit Reserve 拒绝非递增 ID 且 Append 后 IsValid 守卫；PearlHire 候选逐元素校验 null/uid<=0、重复冲突拒绝、Planner SelectedUid>0 防御；NormalizeMultiplier 有限超大 double 回落 2；ExperienceGuardFollowStateCodec 改 JsonDocument+HashSet 重复键拒绝；FlowerUpgradeGuardCooldownFileStore 目录→Invalid 且 Update 写后回读验证；E2E/HostComposition 测试改用一致的 InFlight 基线与当前投影。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1736 通过/0 失败。
+>
 > 2026-12-28（round364）材料商店刷新尝试持久化链：`MaterialShopRefreshAttemptRules` + `MaterialShopRefreshAttemptCodec`（严格 v1 JSON，6 字段）+ `MaterialShopRefreshAttemptFileStore`（原子写/ExclusiveLease）+ `MaterialShopRefreshAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙/Invalid Unavailable，写后回读验证）+ Host 组合 `MaterialShopRefreshAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, refreshNo) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。25 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1681 通过/0 失败。仍不发送，确认只接受关联账本证据（MS-13）。
 >
 > 2026-12-28（round363）免费水滴领取尝试持久化链：`FreeWaterAttemptRules` + `FreeWaterAttemptCodec`（严格 v1 JSON，6 字段）+ `FreeWaterAttemptFileStore`（原子写/ExclusiveLease）+ `FreeWaterAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙/Invalid Unavailable，写后回读验证）+ Host 组合 `FreeWaterAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, slotIndex) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。14 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1656 通过/0 失败。仍不发送。

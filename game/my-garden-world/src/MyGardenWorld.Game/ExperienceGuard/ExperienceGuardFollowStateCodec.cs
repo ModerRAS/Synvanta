@@ -31,52 +31,76 @@ public static class ExperienceGuardFollowStateCodec
         state = null;
         error = null;
         if (string.IsNullOrWhiteSpace(json)) { error = "experience-guard-follow-json-empty"; return false; }
-        JsonNode? root;
-        try { root = JsonNode.Parse(json); }
-        catch (JsonException) { error = "experience-guard-follow-json-invalid"; return false; }
-        if (root is not JsonObject obj || obj.Count != 6) { error = "experience-guard-follow-schema-invalid"; return false; }
-        if (!obj.TryGetPropertyValue("version", out var versionNode) || versionNode is not JsonValue versionValue
-            || !versionValue.TryGetValue<long>(out var version) || version != 1)
-        { error = "experience-guard-follow-version-unsupported"; return false; }
-        if (!TryReadNullableLong(obj, "ceilingLevel", out var ceiling) || !TryReadNullableLong(obj, "lastAuthoritativeLevel", out var lastLevel)
-            || !TryReadNullableDecimal(obj, "lastAuthoritativeExp", out var lastExp)
-            || !TryReadNullableText(obj, "breachReason", out var breachReason)
-            || !obj.TryGetPropertyValue("breached", out var breachedNode) || breachedNode is not JsonValue breachedValue
-            || !breachedValue.TryGetValue<bool>(out var breached))
-        { error = "experience-guard-follow-schema-invalid"; return false; }
-        if (ceiling is < 0 || lastLevel is < 0 || lastExp is < 0m || (breached && string.IsNullOrWhiteSpace(breachReason)))
-        { error = "experience-guard-follow-state-invalid"; return false; }
-        state = new ExperienceGuardFollowState(ceiling, breached, breachReason, lastLevel, lastExp);
-        return true;
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) { error = "experience-guard-follow-schema-invalid"; return false; }
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            int count = 0;
+            JsonElement versionElement = default, ceilingElement = default, breachedElement = default,
+                breachReasonElement = default, lastLevelElement = default, lastExpElement = default;
+            bool versionSeen = false, ceilingSeen = false, breachedSeen = false, breachReasonSeen = false,
+                lastLevelSeen = false, lastExpSeen = false;
+            foreach (var property in root.EnumerateObject())
+            {
+                count++;
+                if (!names.Add(property.Name)) { error = "experience-guard-follow-schema-invalid"; return false; }
+                switch (property.Name)
+                {
+                    case "version": versionElement = property.Value; versionSeen = true; break;
+                    case "ceilingLevel": ceilingElement = property.Value; ceilingSeen = true; break;
+                    case "breached": breachedElement = property.Value; breachedSeen = true; break;
+                    case "breachReason": breachReasonElement = property.Value; breachReasonSeen = true; break;
+                    case "lastAuthoritativeLevel": lastLevelElement = property.Value; lastLevelSeen = true; break;
+                    case "lastAuthoritativeExp": lastExpElement = property.Value; lastExpSeen = true; break;
+                    default: error = "experience-guard-follow-schema-invalid"; return false;
+                }
+            }
+            if (!versionSeen || versionElement.ValueKind != JsonValueKind.Number
+                || !versionElement.TryGetInt64(out var version) || version != 1)
+            { error = "experience-guard-follow-version-unsupported"; return false; }
+            if (count != 6 || !ceilingSeen || !breachedSeen || !breachReasonSeen || !lastLevelSeen || !lastExpSeen)
+            { error = "experience-guard-follow-schema-invalid"; return false; }
+            if (!TryReadNullableLong(ceilingElement, out var ceiling) || !TryReadNullableLong(lastLevelElement, out var lastLevel)
+                || !TryReadNullableDecimal(lastExpElement, out var lastExp)
+                || !TryReadNullableText(breachReasonElement, out var breachReason)
+                || (breachedElement.ValueKind != JsonValueKind.True && breachedElement.ValueKind != JsonValueKind.False))
+            { error = "experience-guard-follow-schema-invalid"; return false; }
+            var breached = breachedElement.ValueKind == JsonValueKind.True;
+            if (ceiling is < 0 || lastLevel is < 0 || lastExp is < 0m || (breached && string.IsNullOrWhiteSpace(breachReason)))
+            { error = "experience-guard-follow-state-invalid"; return false; }
+            state = new ExperienceGuardFollowState(ceiling, breached, breachReason, lastLevel, lastExp);
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException or InvalidOperationException)
+        { error = "experience-guard-follow-json-invalid"; return false; }
     }
 
-    private static bool TryReadNullableLong(JsonObject obj, string name, out long? value)
+    private static bool TryReadNullableLong(JsonElement element, out long? value)
     {
         value = null;
-        if (!obj.TryGetPropertyValue(name, out var node)) return false;
-        if (node is null) return true;
-        if (node is not JsonValue jsonValue || !jsonValue.TryGetValue<long>(out var parsed)) return false;
+        if (element.ValueKind == JsonValueKind.Null) return true;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt64(out var parsed)) return false;
         value = parsed;
         return true;
     }
 
-    private static bool TryReadNullableDecimal(JsonObject obj, string name, out decimal? value)
+    private static bool TryReadNullableDecimal(JsonElement element, out decimal? value)
     {
         value = null;
-        if (!obj.TryGetPropertyValue(name, out var node)) return false;
-        if (node is null) return true;
-        if (node is not JsonValue jsonValue || !jsonValue.TryGetValue<decimal>(out var parsed)) return false;
+        if (element.ValueKind == JsonValueKind.Null) return true;
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDecimal(out var parsed)) return false;
         value = parsed;
         return true;
     }
 
-    private static bool TryReadNullableText(JsonObject obj, string name, out string? value)
+    private static bool TryReadNullableText(JsonElement element, out string? value)
     {
         value = null;
-        if (!obj.TryGetPropertyValue(name, out var node)) return false;
-        if (node is null) return true;
-        if (node is not JsonValue jsonValue || !jsonValue.TryGetValue<string>(out var parsed) || string.IsNullOrWhiteSpace(parsed)) return false;
-        value = parsed;
+        if (element.ValueKind == JsonValueKind.Null) return true;
+        if (element.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(element.GetString())) return false;
+        value = element.GetString();
         return true;
     }
 }

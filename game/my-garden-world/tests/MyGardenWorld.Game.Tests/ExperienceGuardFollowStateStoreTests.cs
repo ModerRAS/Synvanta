@@ -24,6 +24,33 @@ public sealed class ExperienceGuardFollowStateStoreTests : IDisposable
     }
 
     [Fact]
+    public void Duplicate_json_property_is_schema_invalid_not_thrown()
+    {
+        const string duplicateVersion = "{\"version\":1,\"version\":1,\"ceilingLevel\":null,\"breached\":false,\"breachReason\":null,\"lastAuthoritativeLevel\":null,\"lastAuthoritativeExp\":null}";
+        const string duplicateCeiling = "{\"version\":1,\"ceilingLevel\":12,\"ceilingLevel\":13,\"breached\":false,\"breachReason\":null,\"lastAuthoritativeLevel\":null,\"lastAuthoritativeExp\":null}";
+        Assert.False(ExperienceGuardFollowStateCodec.TryDeserialize(duplicateVersion, out var state, out var error));
+        Assert.Null(state); Assert.Equal("experience-guard-follow-schema-invalid", error);
+        Assert.False(ExperienceGuardFollowStateCodec.TryDeserialize(duplicateCeiling, out state, out error));
+        Assert.Null(state); Assert.Equal("experience-guard-follow-schema-invalid", error);
+    }
+
+    [Fact]
+    public void Duplicate_json_property_in_stored_state_is_invalid_and_coordinator_unavailable()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "follow-state.json");
+        const string duplicate = "{\"version\":1,\"version\":1,\"ceilingLevel\":null,\"breached\":false,\"breachReason\":null,\"lastAuthoritativeLevel\":null,\"lastAuthoritativeExp\":null}";
+        File.WriteAllText(path, duplicate);
+        var store = Store();
+        var read = store.Read();
+        Assert.Equal(ExperienceGuardFollowStateFileStatus.Invalid, read.Status);
+        var (outcome, transition) = ExperienceGuardFollowStateCoordinator.ApplyAuthoritativeObservation(store, 11, 5m, 100m, null, null);
+        Assert.Equal(ExperienceGuardFollowStateCoordinator.CoordinatorOutcome.Unavailable, outcome);
+        Assert.Null(transition);
+        Assert.Equal(duplicate, File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Coordinator_persists_followed_ceiling_advance_and_unchanged_observation_writes_nothing()
     {
         var store = Store();

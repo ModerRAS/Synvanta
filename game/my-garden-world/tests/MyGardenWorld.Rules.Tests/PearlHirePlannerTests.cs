@@ -111,4 +111,57 @@ public sealed class PearlHirePlannerTests
         Assert.Equal(PearlHireCandidateRules.ReasonTimeUntrusted, plan.Reason);
         Assert.True(plan.Budget!.Allowed);
     }
+
+    [Fact]
+    public void zero_recommendation_never_plans_an_invalid_uid()
+    {
+        var plan = Plan(recommendedUids: [0], hireStates: []);
+
+        Assert.False(plan.Allowed);
+        Assert.Null(plan.PlannedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, plan.Reason);
+        Assert.True(plan.Budget!.Allowed);
+        Assert.NotNull(plan.Candidate);
+        Assert.Null(plan.Candidate!.SelectedUid);
+    }
+
+    [Fact]
+    public void negative_recommendation_never_plans_an_invalid_uid()
+    {
+        var plan = Plan(recommendedUids: [-7], hireStates: []);
+
+        Assert.False(plan.Allowed);
+        Assert.Null(plan.PlannedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, plan.Reason);
+        Assert.NotNull(plan.Candidate);
+        Assert.Null(plan.Candidate!.SelectedUid);
+    }
+
+    [Fact]
+    public void null_hire_state_never_plans()
+    {
+        var plan = Plan(recommendedUids: [11], hireStates: [null!]);
+
+        Assert.False(plan.Allowed);
+        Assert.Null(plan.PlannedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, plan.Reason);
+        Assert.NotNull(plan.Candidate);
+        Assert.Null(plan.Candidate!.SelectedUid);
+    }
+
+    [Fact]
+    public void conflicting_duplicate_hire_states_never_plan_in_either_order()
+    {
+        var availableFirst = Plan(recommendedUids: [9], hireStates: [
+            new(9, false, null), new(9, true, null)]);
+        var hiredFirst = Plan(recommendedUids: [9], hireStates: [
+            new(9, true, null), new(9, false, null)]);
+
+        Assert.Equal(availableFirst.Reason, hiredFirst.Reason);
+        Assert.False(availableFirst.Allowed);
+        Assert.False(hiredFirst.Allowed);
+        Assert.Null(availableFirst.PlannedUid);
+        Assert.Null(hiredFirst.PlannedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, availableFirst.Reason);
+    }
 }

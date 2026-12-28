@@ -22,6 +22,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(ResidentOrderSubmitAttemptFileStore store, long attemptId, string dayKey, long boxId, string orderId, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
             return transition.Reason switch
             {
                 "resident-order-submit-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "resident-order-submit-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "resident-order-submit-attempt-order-day-already-attempted" => CoordinatorOutcome.OrderDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

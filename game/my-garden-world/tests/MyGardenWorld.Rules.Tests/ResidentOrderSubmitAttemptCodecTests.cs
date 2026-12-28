@@ -18,6 +18,22 @@ public sealed class ResidentOrderSubmitAttemptCodecTests
         Assert.True(Sample().Equals(ledger));
     }
 
+    [Fact]
+    public void non_increasing_reserve_rejected_and_valid_ledger_round_trips()
+    {
+        var first = ResidentOrderSubmitAttemptRules.Reserve(ResidentOrderSubmitAttemptLedger.Empty, 5, "2026-12-28", 3, "ord-9", 1000);
+        Assert.True(first.Accepted);
+        Assert.False(ResidentOrderSubmitAttemptRules.Reserve(first.State, 2, "2026-12-28", 3, "ord-10", 1001).Accepted);
+        var next = ResidentOrderSubmitAttemptRules.Reserve(first.State, 6, "2026-12-28", 3, "ord-10", 1001);
+        Assert.True(next.Accepted);
+        Assert.True(ResidentOrderSubmitAttemptRules.IsValid(next.State));
+        var json = ResidentOrderSubmitAttemptCodec.Serialize(next.State);
+        Assert.True(ResidentOrderSubmitAttemptCodec.TryDeserialize(json, out var ledger, out var error));
+        Assert.Null(error);
+        Assert.NotNull(ledger);
+        Assert.True(next.State.Equals(ledger));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("{}")]

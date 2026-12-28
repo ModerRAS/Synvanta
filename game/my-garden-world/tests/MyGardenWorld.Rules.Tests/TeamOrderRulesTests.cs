@@ -52,6 +52,9 @@ public sealed class TeamOrderRulesTests
     [InlineData(10.0, "10")]
     [InlineData(-1.0, "2")]
     [InlineData(10.01, "2")]
+    [InlineData(1e30, "2")]
+    [InlineData(double.MaxValue, "2")]
+    [InlineData(double.MinValue, "2")]
     [InlineData(2.005, "2")]
     public void multiplier_normalization(double input, string expected)
     {
@@ -63,6 +66,7 @@ public sealed class TeamOrderRulesTests
     {
         Assert.Equal(2m, TeamOrderTriggerGuardRules.NormalizeMultiplier(double.NaN));
         Assert.Equal(2m, TeamOrderTriggerGuardRules.NormalizeMultiplier(double.PositiveInfinity));
+        Assert.Equal(2m, TeamOrderTriggerGuardRules.NormalizeMultiplier(double.NegativeInfinity));
         Assert.Equal(2m, TeamOrderTriggerGuardRules.NormalizeMultiplier(null));
     }
 
@@ -104,6 +108,37 @@ public sealed class TeamOrderRulesTests
         Assert.Equal(TeamOrderRenewConfirmation.Failed, TeamOrderPaidRenewRules.EvaluateConfirmation(true, 2, 3, 2, 100, 100, 10));
         Assert.Equal("locked-unconfirmed", TeamOrderPaidRenewRules.AttemptState(true, false, true));
         Assert.Equal("confirmed-reset", TeamOrderPaidRenewRules.AttemptState(true, true, false));
+    }
+
+    [Fact]
+    public void renew_confirmation_rejects_negative_or_wrapping_evidence()
+    {
+        // Remaining count falling below zero is not a valid decrease.
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 0, -1, null, null, 10));
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, -1, -2, 100, 100, 10));
+        // A negative observation invalidates even otherwise-valid evidence.
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 0, -1, 100, 90, 10));
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 2, 100, -5, 10));
+        // Spending from an empty balance would go negative.
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 3, 0, -10, 10));
+        // Unchecked subtraction would wrap MinValue -> MaxValue into an apparent cost of 1.
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 3, long.MinValue, long.MaxValue, 1));
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 3, -10, -20, 10));
+    }
+
+    [Fact]
+    public void renew_confirmation_exact_deduction_boundaries()
+    {
+        // Normal deduction, including spending the balance down to zero.
+        Assert.Equal(TeamOrderRenewConfirmation.Confirmed, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 1, 0, 10, 0, 10));
+        Assert.Equal(TeamOrderRenewConfirmation.Confirmed, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 3, 2, 2, 10, 0, 10));
+        // Missing evidence on one channel does not block the other channel.
+        Assert.Equal(TeamOrderRenewConfirmation.Confirmed, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, null, null, 100, 90, 10));
+        Assert.Equal(TeamOrderRenewConfirmation.Confirmed, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 2, null, null, 10));
+        // Zero or negative cost can never confirm, even with a count decrease.
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 2, 100, 100, 0));
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 3, 100, 100, 0));
+        Assert.Equal(TeamOrderRenewConfirmation.Indeterminate, TeamOrderPaidRenewRules.EvaluateConfirmation(false, 2, 3, 2, 100, 100, -1));
     }
 
     [Fact]

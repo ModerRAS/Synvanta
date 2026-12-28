@@ -42,7 +42,9 @@ public static class PearlHirePlanner
 
         var candidate = PearlHireCandidateRules.Evaluate(
             recommendedUids, hireStates, restSeconds, nowUnixSeconds);
-        if (candidate.SelectedUid is null)
+        // Defense in depth: never plan a non-positive UID, matching
+        // PearlHireAttemptRules, even if the candidate filter changes.
+        if (candidate.SelectedUid is not > 0)
         {
             return new(false, null, candidate.Reason, budget, candidate);
         }

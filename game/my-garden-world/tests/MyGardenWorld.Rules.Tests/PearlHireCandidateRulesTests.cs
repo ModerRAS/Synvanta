@@ -76,4 +76,79 @@ public sealed class PearlHireCandidateRulesTests
         Assert.Equal([9L], decision.AvailableUids);
         Assert.Empty(decision.ExcludedUids);
     }
+
+    [Fact]
+    public void Null_hire_state_element_is_invalid_without_throwing()
+    {
+        var decision = PearlHireCandidateRules.Evaluate([5], [null!, State(5)], 0, 100);
+        Assert.Null(decision.SelectedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, decision.Reason);
+        Assert.Empty(decision.AvailableUids);
+        Assert.Empty(decision.ExcludedUids);
+    }
+
+    [Fact]
+    public void Non_positive_hire_state_uid_is_invalid()
+    {
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput,
+            PearlHireCandidateRules.Evaluate([5], [State(0)], 0, 100).Reason);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput,
+            PearlHireCandidateRules.Evaluate([5], [State(-7)], 0, 100).Reason);
+        // A non-positive state poisons the input even alongside a valid state.
+        var decision = PearlHireCandidateRules.Evaluate([5], [State(5), State(0)], 0, 100);
+        Assert.Null(decision.SelectedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, decision.Reason);
+    }
+
+    [Fact]
+    public void Zero_and_negative_recommendations_are_invalid_and_never_selected()
+    {
+        var zero = PearlHireCandidateRules.Evaluate([0], [], 0, 100);
+        Assert.Null(zero.SelectedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, zero.Reason);
+        Assert.Empty(zero.AvailableUids);
+
+        var negative = PearlHireCandidateRules.Evaluate([-7], [], 0, 100);
+        Assert.Null(negative.SelectedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, negative.Reason);
+
+        // A non-positive recommendation poisons the input even when a later
+        // recommendation would otherwise be available.
+        var mixed = PearlHireCandidateRules.Evaluate([0, 11], [State(11)], 0, 100);
+        Assert.Null(mixed.SelectedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, mixed.Reason);
+        Assert.Empty(mixed.AvailableUids);
+    }
+
+    [Fact]
+    public void Conflicting_duplicate_hire_states_are_invalid_in_either_order()
+    {
+        var availableFirst = PearlHireCandidateRules.Evaluate(
+            [9], [State(9, hired: false), State(9, hired: true)], 0, 100);
+        var hiredFirst = PearlHireCandidateRules.Evaluate(
+            [9], [State(9, hired: true), State(9, hired: false)], 0, 100);
+
+        Assert.Equal(availableFirst.Reason, hiredFirst.Reason);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, availableFirst.Reason);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput, hiredFirst.Reason);
+        Assert.Null(availableFirst.SelectedUid);
+        Assert.Null(hiredFirst.SelectedUid);
+        Assert.Empty(availableFirst.AvailableUids);
+        Assert.Empty(hiredFirst.AvailableUids);
+
+        // Conflicting rest timestamps are likewise order-independent.
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput,
+            PearlHireCandidateRules.Evaluate([9], [State(9, end: 100), State(9, end: 200)], 0, 100).Reason);
+        Assert.Equal(PearlHireCandidateRules.ReasonInvalidInput,
+            PearlHireCandidateRules.Evaluate([9], [State(9, end: 200), State(9, end: 100)], 0, 100).Reason);
+    }
+
+    [Fact]
+    public void Identical_duplicate_hire_states_still_select()
+    {
+        var decision = PearlHireCandidateRules.Evaluate([9], [State(9), State(9)], 0, 100);
+        Assert.Equal(9L, decision.SelectedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonSelected, decision.Reason);
+        Assert.Equal([9L], decision.AvailableUids);
+    }
 }

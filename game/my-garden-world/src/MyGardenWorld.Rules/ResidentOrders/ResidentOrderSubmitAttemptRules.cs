@@ -93,12 +93,15 @@ public static class ResidentOrderSubmitAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || string.IsNullOrWhiteSpace(orderId) || boxId <= 0 || sentUnixMs < 0)
             return Rejected(state, "resident-order-submit-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "resident-order-submit-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "resident-order-submit-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.BoxId == boxId && e.OrderId == orderId))
             return Rejected(state, "resident-order-submit-attempt-order-day-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "resident-order-submit-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, boxId, orderId, sentUnixMs, ResidentOrderSubmitAttemptPhase.Reserved, NoRejection));
-        return new(true, "resident-order-submit-attempt-reserved", new(entries));
+        var next = new ResidentOrderSubmitAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "resident-order-submit-attempt-state-invalid");
+        return new(true, "resident-order-submit-attempt-reserved", next);
     }
 
     public static ResidentOrderSubmitAttemptTransition MarkPending(ResidentOrderSubmitAttemptLedger? state, long attemptId)

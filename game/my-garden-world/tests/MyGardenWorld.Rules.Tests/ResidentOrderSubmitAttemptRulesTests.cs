@@ -30,6 +30,22 @@ public sealed class ResidentOrderSubmitAttemptRulesTests
     }
 
     [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = ResidentOrderSubmitAttemptRules.Reserve(ResidentOrderSubmitAttemptLedger.Empty, 5, "2026-12-28", 3, "ord-9", 1000);
+        Assert.True(first.Accepted);
+        var smaller = ResidentOrderSubmitAttemptRules.Reserve(first.State, 2, "2026-12-28", 3, "ord-10", 1001);
+        Assert.False(smaller.Accepted);
+        Assert.Equal("resident-order-submit-attempt-id-not-increasing", smaller.Reason);
+        Assert.True(ResidentOrderSubmitAttemptRules.IsValid(smaller.State));
+        Assert.True(first.State.Equals(smaller.State));
+        var next = ResidentOrderSubmitAttemptRules.Reserve(first.State, 6, "2026-12-28", 3, "ord-10", 1001);
+        Assert.True(next.Accepted);
+        Assert.True(ResidentOrderSubmitAttemptRules.IsValid(next.State));
+        Assert.Equal(new long[] { 5, 6 }, next.State.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
     public void transitions_require_phase_order_and_rejection_categories()
     {
         var reserved = ResidentOrderSubmitAttemptRules.Reserve(ResidentOrderSubmitAttemptLedger.Empty, 1, "2026-12-28", 3, "ord-9", 1000);

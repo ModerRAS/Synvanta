@@ -49,6 +49,45 @@ public sealed class FlowerUpgradeGuardCooldownFileStoreTests
     }
 
     [Fact]
+    public void Directory_target_is_invalid_never_empty_and_updates_do_not_report_success()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-cooldown-dir-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");
+        try
+        {
+            Directory.CreateDirectory(path);
+            var store = new FlowerUpgradeGuardCooldownFileStore(path);
+            var read = store.Read();
+            Assert.Equal(FlowerUpgradeCooldownFileStatus.Invalid, read.Status); Assert.Equal("flower-upgrade-cooldown-read-failed", read.Error); Assert.Null(read.Cooldown);
+            Assert.Throws<InvalidOperationException>(() => store.AsReader().Read());
+            var recorded = store.RecordBusinessRejection(T0, 300_000);
+            Assert.False(recorded.Accepted); Assert.Equal("flower-upgrade-cooldown-read-failed", recorded.Reason); Assert.Null(recorded.Cooldown);
+            Assert.False(store.RecordAuthoritativeSuccess().Accepted);
+            Assert.True(Directory.Exists(path));
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void Write_to_directory_target_throws_and_recorded_write_is_verified_on_disk()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-cooldown-write-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");
+        try
+        {
+            Directory.CreateDirectory(path);
+            var store = new FlowerUpgradeGuardCooldownFileStore(path);
+            Assert.Throws<IOException>(() => store.Write(new FlowerUpgradeRejectionCooldown(T0 + 300_000)));
+            Directory.Delete(path);
+            var recorded = store.RecordBusinessRejection(T0, 300_000);
+            Assert.True(recorded.Accepted); Assert.Equal(T0 + 300_000, recorded.Cooldown!.BlockedUntilUnixMs);
+            var reopened = new FlowerUpgradeGuardCooldownFileStore(path);
+            Assert.Equal(FlowerUpgradeCooldownFileStatus.Valid, reopened.Read().Status);
+            Assert.Equal(T0 + 300_000, reopened.Read().Cooldown!.BlockedUntilUnixMs);
+            Assert.Equal("{" + "\"version\":1,\"blockedUntilUnixMs\":" + (T0 + 300_000) + "}", File.ReadAllText(path));
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
     public void Held_os_lease_makes_cooldown_reader_throw_then_release_allows_read()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-cooldown-read-lock-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");

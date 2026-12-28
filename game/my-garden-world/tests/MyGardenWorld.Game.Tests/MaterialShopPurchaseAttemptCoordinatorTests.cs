@@ -36,6 +36,24 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     }
 
     [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var path = NewPath();
+        var store = new MaterialShopPurchaseAttemptFileStore(path);
+        Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Reserved,
+            MaterialShopPurchaseAttemptCoordinator.Reserve(store, 5, "2026-12-28", 7, 100, 100));
+        var before = File.ReadAllText(path);
+        Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing,
+            MaterialShopPurchaseAttemptCoordinator.Reserve(store, 2, "2026-12-28", 8, 50, 200));
+        Assert.Equal(before, File.ReadAllText(path));
+        Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Reserved,
+            MaterialShopPurchaseAttemptCoordinator.Reserve(store, 6, "2026-12-28", 8, 50, 200));
+        var read = store.Read();
+        Assert.Equal(MaterialShopPurchaseAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
     public void lock_unknown_and_reject_persist()
     {
         var store = new MaterialShopPurchaseAttemptFileStore(NewPath());

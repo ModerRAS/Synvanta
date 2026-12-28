@@ -38,6 +38,22 @@ public sealed class MaterialShopPurchaseAttemptRulesTests
     }
 
     [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = MaterialShopPurchaseAttemptRules.Reserve(MaterialShopPurchaseAttemptLedger.Empty, 5, "2026-12-28", 7, 100, 100);
+        Assert.True(first.Accepted);
+        var smaller = MaterialShopPurchaseAttemptRules.Reserve(first.State, 2, "2026-12-28", 8, 50, 200);
+        Assert.False(smaller.Accepted);
+        Assert.Equal("material-shop-purchase-attempt-id-not-increasing", smaller.Reason);
+        Assert.True(MaterialShopPurchaseAttemptRules.IsValid(smaller.State));
+        Assert.True(first.State.Equals(smaller.State));
+        var next = MaterialShopPurchaseAttemptRules.Reserve(first.State, 6, "2026-12-28", 8, 50, 200);
+        Assert.True(next.Accepted);
+        Assert.True(MaterialShopPurchaseAttemptRules.IsValid(next.State));
+        Assert.Equal(new long[] { 5, 6 }, next.State.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
     public void lock_unknown_and_reject_block_same_day_and_validate()
     {
         var r1 = MaterialShopPurchaseAttemptRules.Reserve(MaterialShopPurchaseAttemptLedger.Empty, 1, "2026-12-28", 7, 100, 100);

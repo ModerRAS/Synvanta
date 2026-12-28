@@ -23,6 +23,9 @@ public sealed class CyclicStoryReceiptHostCompositionTests
     private static CyclicStoryAttemptLedger ChangedLedger() => new(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,
         new CyclicStoryAttemptKey(BatchId, PeriodKey, 3), CyclicStoryAttemptPhase.Confirmed)));
 
+    private static CyclicStoryAttemptLedger InFlightLedger() => new(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,
+        new CyclicStoryAttemptKey(BatchId, PeriodKey, 3), CyclicStoryAttemptPhase.InFlight)));
+
     private static StateProjection Projection(CyclicStoryAttemptLedger ledger) => new(new ProjectionRevision(2), null, null, null,
         ConsistencyStatus.Consistent, CyclicStoryEvaluationStateMapper.ToGameState(ledger), null);
 
@@ -30,8 +33,8 @@ public sealed class CyclicStoryReceiptHostCompositionTests
         CyclicStoryEvaluationValues.CreateArguments(BatchId, PeriodKey, 3), ObservationId.New(), new ProjectionRevision(1),
         [new Precondition(CyclicStoryEvaluationContracts.PreconditionContract,
             CyclicStoryEvaluationValues.CreateArguments(BatchId, PeriodKey, 3))],
-        CyclicStoryEvaluationValues.CreateExpectedEffects(CyclicStoryAttemptCodec.Serialize(CyclicStoryAttemptLedger.Empty)),
-        new ActionBaseline(new ProjectionRevision(1), null, null, null, CyclicStoryEvaluationStateMapper.ToGameState(CyclicStoryAttemptLedger.Empty)),
+        CyclicStoryEvaluationValues.CreateExpectedEffects(CyclicStoryAttemptCodec.Serialize(InFlightLedger())),
+        new ActionBaseline(new ProjectionRevision(1), null, null, null, CyclicStoryEvaluationStateMapper.ToGameState(InFlightLedger())),
         ActionStatus.AwaitingObservation, null, Now, Now, Now, new UtcInstant(Now.Value.AddSeconds(60)), 1, null, [], null, 1);
 
     [Fact]
@@ -58,7 +61,7 @@ public sealed class CyclicStoryReceiptHostCompositionTests
             CyclicStoryEvaluationContracts.ReceiptNormalizer, CyclicStoryEvaluationContracts.StateSchema, normalized.Updates,
             ObservationProcessingStatus.Applied, null);
         var result = provider.GetRequiredService<IActionVerifier>().Evaluate(new VerificationContext(action, action.Baseline,
-            Projection(ChangedLedger()), [observation], [], Now, false));
+            Projection(InFlightLedger()), [observation], [], Now, false));
         Assert.Equal(VerificationVerdict.Confirmed, result.Verdict);
         Assert.Equal(VerificationProofKind.AuthoritativeSuccess, Assert.Single(result.Proofs).Kind);
         Assert.Empty(provider.GetServices<IStrategy>());

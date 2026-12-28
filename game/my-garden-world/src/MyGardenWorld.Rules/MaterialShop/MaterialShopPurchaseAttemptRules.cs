@@ -91,12 +91,15 @@ public static class MaterialShopPurchaseAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || shopId <= 0 || goldCost <= 0 || sentUnixMs < 0)
             return Rejected(state, "material-shop-purchase-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "material-shop-purchase-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "material-shop-purchase-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.ShopId == shopId))
             return Rejected(state, "material-shop-purchase-attempt-shop-day-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "material-shop-purchase-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, shopId, goldCost, sentUnixMs, MaterialShopPurchaseAttemptPhase.Reserved, NoRejection));
-        return new(true, "material-shop-purchase-attempt-reserved", new(entries));
+        var next = new MaterialShopPurchaseAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "material-shop-purchase-attempt-state-invalid");
+        return new(true, "material-shop-purchase-attempt-reserved", next);
     }
 
     public static MaterialShopPurchaseAttemptTransition MarkPending(MaterialShopPurchaseAttemptLedger? state, long attemptId)

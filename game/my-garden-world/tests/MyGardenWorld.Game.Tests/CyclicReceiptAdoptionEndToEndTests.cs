@@ -67,10 +67,10 @@ public sealed class CyclicReceiptAdoptionEndToEndTests : IDisposable
         var confirmed = new CyclicStoryAttemptLedger(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,
             new CyclicStoryAttemptKey(BatchId, PeriodKey, OrderIdx), CyclicStoryAttemptPhase.Confirmed)));
         store.Write(inFlight);
-        var action = StoryAction(CyclicStoryAttemptLedger.Empty);
+        var action = StoryAction(inFlight);
         var receipt = CyclicStoryRewardReceipt.CreateEventUpdate(BatchId, PeriodKey, OrderIdx, "granted", "receipt-1", CyclicStoryAttemptCodec.Serialize(confirmed));
         var observation = StoryReceiptObservation(action.Id, receipt);
-        var result = new CyclicStoryVerifier().Evaluate(new VerificationContext(action, action.Baseline, StoryProjection(confirmed), [observation], [], Now, false));
+        var result = new CyclicStoryVerifier().Evaluate(new VerificationContext(action, action.Baseline, StoryProjection(inFlight), [observation], [], Now, false));
         Assert.Equal(VerificationVerdict.Confirmed, result.Verdict);
         // Adoption uses only the raw observation, not the verifier result.
         Assert.Equal(CyclicStoryReceiptAdoptionStore.AdoptionOutcome.Adopted,
@@ -87,10 +87,10 @@ public sealed class CyclicReceiptAdoptionEndToEndTests : IDisposable
         var confirmed = new CyclicNoteAttemptLedger(ImmutableArray.Create(new CyclicNoteAttemptEntry(1,
             new CyclicNoteAttemptKey(BatchId, PeriodKey, TaskId), CyclicNoteAttemptPhase.Confirmed)));
         store.Write(inFlight);
-        var action = NoteAction(CyclicNoteAttemptLedger.Empty);
+        var action = NoteAction(inFlight);
         var receipt = CyclicNoteRewardReceipt.CreateEventUpdate(BatchId, PeriodKey, TaskId, "granted", "receipt-1", CyclicNoteAttemptCodec.Serialize(confirmed));
         var observation = NoteReceiptObservation(action.Id, receipt);
-        var result = new CyclicNoteVerifier().Evaluate(new VerificationContext(action, action.Baseline, NoteProjection(confirmed), [observation], [], Now, false));
+        var result = new CyclicNoteVerifier().Evaluate(new VerificationContext(action, action.Baseline, NoteProjection(inFlight), [observation], [], Now, false));
         Assert.Equal(VerificationVerdict.Confirmed, result.Verdict);
         Assert.Equal(CyclicNoteReceiptAdoptionStore.AdoptionOutcome.Adopted,
             CyclicNoteReceiptAdoptionStore.TryAdopt(store, observation, action.Id, BatchId, PeriodKey, TaskId));

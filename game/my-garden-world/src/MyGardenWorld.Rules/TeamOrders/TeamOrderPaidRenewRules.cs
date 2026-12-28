@@ -13,7 +13,9 @@ public enum TeamOrderRenewConfirmation
 /// Pure paid-renew gates (TO-09..TO-13). Protection on blocks; guard blocked, already
 /// attempted, external stop, non-positive remaining paid count, non-positive cost or
 /// insufficient balance all block. Confirmation needs server status 2 or 3 plus either
-/// a remaining-count decrease or an exact cost balance decrease. Unknown locks, never retries.
+/// a remaining-count decrease or an exact cost balance decrease. All observed counts and
+/// balances must be non-negative; negative observations are indeterminate. Balance evidence
+/// uses overflow-safe exact subtraction. Unknown locks, never retries.
 /// </summary>
 public static class TeamOrderPaidRenewRules
 {
@@ -57,8 +59,10 @@ public static class TeamOrderPaidRenewRules
     {
         if (serverRejected) return TeamOrderRenewConfirmation.Failed;
         if (statusAfter is not (2 or 3) || costYuanbao <= 0) return TeamOrderRenewConfirmation.Indeterminate;
+        if (remainingBefore is < 0 || remainingAfter is < 0 || balanceBefore is < 0 || balanceAfter is < 0)
+            return TeamOrderRenewConfirmation.Indeterminate;
         var countDecreased = remainingBefore is not null && remainingAfter is not null && remainingAfter.Value < remainingBefore.Value;
-        var balanceExact = balanceBefore is not null && balanceAfter is not null && balanceBefore.Value - balanceAfter.Value == costYuanbao;
+        var balanceExact = balanceBefore is not null && balanceAfter is not null && balanceBefore.Value >= costYuanbao && balanceBefore.Value - costYuanbao == balanceAfter.Value;
         return countDecreased || balanceExact ? TeamOrderRenewConfirmation.Confirmed : TeamOrderRenewConfirmation.Indeterminate;
     }
 
