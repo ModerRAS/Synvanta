@@ -33,6 +33,7 @@ public static class CyclicNoteEvaluationHostComposition
             throw new ArgumentException("Period key must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
         services.AddSingleton<IGameStateSchema, CyclicNoteEvaluationGameSchema>();
+        services.AddSingleton<IObservationNormalizer, CyclicNoteReceiptNormalizer>();
         services.AddSingleton<IObservationNormalizer, CyclicNoteObservationNormalizer>();
         services.AddSingleton<IActionCatalog, CyclicNoteActionCatalog>();
         services.AddSingleton<IPreconditionEvaluator>(_ => new CyclicNotePreconditionEvaluator(

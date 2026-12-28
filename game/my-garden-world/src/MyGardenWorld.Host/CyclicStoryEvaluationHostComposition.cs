@@ -33,6 +33,7 @@ public static class CyclicStoryEvaluationHostComposition
             throw new ArgumentException("Period key must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
         services.AddSingleton<IGameStateSchema, CyclicStoryEvaluationGameSchema>();
+        services.AddSingleton<IObservationNormalizer, CyclicStoryReceiptNormalizer>();
         services.AddSingleton<IObservationNormalizer, CyclicStoryObservationNormalizer>();
         services.AddSingleton<IActionCatalog, CyclicStoryActionCatalog>();
         services.AddSingleton<IPreconditionEvaluator>(_ => new CyclicStoryPreconditionEvaluator(

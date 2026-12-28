@@ -505,3 +505,7 @@
 
 - 回执原始 JSON 归一化（评价-only）：`CyclicStoryReceiptNormalizer`/`CyclicNoteReceiptNormalizer` 实现 `IObservationNormalizer`（`ReceiptNormalizer` 引用 v1），把原始回执 JSON 归一化为单条严格 `EventUpdate`：要求 `application/json`、严格 UTF-8、JSON 对象恰 6 个唯一字段（`batchId`/`periodKey`/`orderIdx` 或 `taskId`/`outcome`/`receiptId`/`ledgerJson`），整数字段须为 JSON 整数、字符串字段须为 JSON 字符串，再经 `CreateEventUpdate` 复核 outcome 与 canonical `ledgerJson`；畸形 JSON、重复/缺失/额外字段、坏 outcome、非 canonical 账本一律抛 `NormalizationException`，不做修复。归一化输出可直接进入 round265 Verifier 的回执判定。
 - 18 新测试，完整游戏解决方案 Release 构建 0 警告 0 错误，全测试 995 通过/0 失败/0 跳过（977+18）。仍仅评价-only：真实服务器回包形状未实机验证；归一化不发送、不写账本、不注册执行器/传输。
+
+## 当前实现进度（round267）
+
+- Host 接入（评价-only）：`CyclicStoryEvaluationHostComposition`/`CyclicNoteEvaluationHostComposition` 各注册 ReceiptNormalizer（位于账本 Normalizer 之前，`GetRequiredService<IObservationNormalizer>` 仍返回账本归一化器）。2 个 Host 端到端测试：DI 解析 ReceiptNormalizer 归一化原始回执 JSON → 构造 `Applied`、同 `ActionId` 的观测 → DI 解析的 `IActionVerifier` 判定 `Confirmed`（`AuthoritativeSuccess` proof）；组合仍无 `IStrategy`/执行器/传输/协调器。聚焦 12 通过，全测试 997 通过/0 失败/0 跳过（995+2）。仍无发送、账本写回或真实回包验证。

@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round267）回执归一化接入 Host 组合：CyclicStory/CyclicNoteEvaluationHostComposition 各注册 ReceiptNormalizer（位于账本 Normalizer 之前，GetRequiredService 仍返回账本归一化器）；新增 2 个 Host 端到端测试——DI 解析 ReceiptNormalizer 归一化原始回执 JSON、构造 Applied 关联观测后用 DI 解析的 IActionVerifier 判定 Confirmed（AuthoritativeSuccess），且无 IStrategy。聚焦 12 通过，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 997 通过/0 失败/0 跳过（995+2）。仍评价-only：不注册执行器/传输/协调器，不发送、不写账本，真实回包未实机。
+>
 > 2026-12-28（round266）故事/便签回执原始 JSON 归一化：Game 新增 CyclicStoryReceiptNormalizer/CyclicNoteReceiptNormalizer（IObservationNormalizer，ReceiptNormalizer 引用 v1），严格要求 application/json、UTF-8、JSON 对象恰 6 个唯一字段且整数/字符串类型严格，再经 CreateEventUpdate 复核 outcome 与 canonical ledgerJson，畸形/重复/越界/坏 outcome 一律 NormalizationException；归一化输出单条 EventUpdate，可直接进入 round265 Verifier 判定。18 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 995 通过/0 失败/0 跳过（977+18）。仍评价-only：归一化仅把原始回执字节转为观测证据，不注册执行器/传输，不发送、不写账本，真实回包形状未实机验证。
 >
 > 2026-12-28（round265）故事/便签权威回执证据模型：Game 新增 CyclicStoryRewardReceipt/CyclicNoteRewardReceipt（回执建模为引擎 EventUpdate，合同 `mygarden.cyclicstory/note.ledger.receipt` v1、恰 6 个唯一字段且 batchId/periodKey/taskId|orderIdx/outcome/receiptId/ledgerJson 严格匹配动作参数、ledgerJson 须 canonical），CyclicStoryVerifier/CyclicNoteVerifier 仅在同 ActionId、Applied/AppliedNoChange、回执账本等于当前账本且 granted 时账本已离开基线时返回 Confirmed（AuthoritativeSuccess proof），rejected 且账本仍为基线时返回 Failed（AuthoritativeRejection proof）；畸形/冲突/陈旧回执 Indeterminate，未关联或隔离回执不确认，本地账本变化仍 NeedMoreEvidence。20 新测试（聚焦 30 通过），完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 977 通过/0 失败/0 跳过。仍评价-only：回执只是观测内的权威事件证据，非真实服务器回包/传输/会话，无发送、无账本写回、无真实奖励到账。
