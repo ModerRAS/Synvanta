@@ -104,6 +104,9 @@
 - `MyGardenWorld.Rules/FlowerRack/FlowerArtFirstShareRules.cs` + `FlowerArtFirstShareCodec.cs`：首发分享尝试账本纯规则（R-15/R-16/R-17）与严格 v1 JSON 编解码。
 - `MyGardenWorld.Game/FlowerRack/FlowerArtFirstShareFileStore.cs` + `FlowerArtFirstShareCoordinator.cs`：原子文件存储（租约化）与写意图优先本地协调器（预留→pending→确认；租约忙/状态无效均 Unavailable，不写）。
 - `MyGardenWorld.Host/FlowerArtFirstShareHostComposition.cs`：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/发送；不发送。
+- `MyGardenWorld.Rules/FlowerRack/FlowerRackMakeAttemptRules.cs` + `FlowerRackMakeAttemptCodec.cs`（round355）：制作尝试账本纯规则与严格 v1 JSON 编解码（6 字段）；每 (dayKey, artId) 至多一次尝试，拒绝/未知锁定不重试当日。
+- `MyGardenWorld.Game/FlowerRack/FlowerRackMakeAttemptFileStore.cs` + `FlowerRackMakeAttemptCoordinator.cs`（round355）：原子文件存储（ExclusiveLease）与写意图优先本地协调器（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）。
+- `MyGardenWorld.Host/FlowerRackMakeAttemptHostComposition.cs`（round355）：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/发送；不发送。
 
 ## 9. 未验证与待确认
 
