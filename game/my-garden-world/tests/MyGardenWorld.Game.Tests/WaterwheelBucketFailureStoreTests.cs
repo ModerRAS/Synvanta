@@ -1,0 +1,64 @@
+using System.Collections.Immutable;
+using MyGardenWorld.Game.Waterwheel;
+using MyGardenWorld.Rules.GardenWater;
+
+namespace MyGardenWorld.Host.Tests;
+
+public sealed class WaterwheelBucketFailureStoreTests : IDisposable
+{
+    private static readonly TimeZoneInfo Utc = TimeZoneInfo.Utc;
+    private static readonly long Noon = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-waterwheel-" + Guid.NewGuid().ToString("N"));
+
+    private WaterwheelBucketFailureStore Store() => new(Path.Combine(_directory, "failures.json"));
+
+    [Fact]
+    public void Codec_round_trips_entries_and_rejects_duplicates_or_bad_shapes()
+    {
+        var entries = ImmutableArray.Create(
+            new WaterwheelBucketFailureState("2026-12-28", 1, 1, Noon + 60_000),
+            new WaterwheelBucketFailureState("2026-12-28", 2, 3, null));
+        Assert.True(WaterwheelBucketFailureCodec.TryDeserialize(WaterwheelBucketFailureCodec.Serialize(entries), out var back, out _));
+        Assert.True(back.SequenceEqual(entries));
+        Assert.True(WaterwheelBucketFailureCodec.TryDeserialize(WaterwheelBucketFailureCodec.Serialize(ImmutableArray<WaterwheelBucketFailureState>.Empty), out var emptyBack, out _));
+        Assert.Empty(emptyBack);
+        Assert.False(WaterwheelBucketFailureCodec.TryDeserialize(@"{""version"":2,""entries"":[]}", out _, out _));
+        Assert.False(WaterwheelBucketFailureCodec.TryDeserialize(@"{""version"":1,""entries"":[{""dayKey"":""2026-12-28"",""bucketNo"":1,""failureCount"":2,""retryAfterUnixMs"":null}]}", out _, out _));
+        Assert.False(WaterwheelBucketFailureCodec.TryDeserialize(@"{""version"":1,""entries"":[{""dayKey"":""2026-12-28"",""bucketNo"":1,""failureCount"":1,""retryAfterUnixMs"":100},{""dayKey"":""2026-12-28"",""bucketNo"":1,""failureCount"":2,""retryAfterUnixMs"":200}]}", out _, out _));
+    }
+
+    [Fact]
+    public void Record_failure_escalates_backoff_and_third_failure_exhausts_bucket()
+    {
+        var store = Store();
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
+        Assert.True(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 30_000, Utc));
+        Assert.False(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 60_000, Utc));
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon + 60_000, Utc));
+        var read = store.Read();
+        Assert.Equal(WaterwheelBucketFailureFileStatus.Valid, read.Status);
+        Assert.Equal(new WaterwheelBucketFailureState("2026-12-28", 1, 2, Noon + 60_000 + 120_000), Assert.Single(read.Entries));
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon + 180_000, Utc));
+        Assert.Equal(new WaterwheelBucketFailureState("2026-12-28", 1, 3, null), Assert.Single(store.Read().Entries));
+        Assert.True(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 28_800_000L, Utc)); // same local day: exhausted bucket stays pending
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketFailureCoordinator.RecordFailure(store, 0, Noon, Utc));
+    }
+
+    [Fact]
+    public void Corrupt_store_is_unavailable_and_file_is_unchanged()
+    {
+        var store = Store();
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(store.FullPath, @"{""version"":1,""entries"":[{""dayKey"":""not-a-date"",""bucketNo"":1,""failureCount"":1,""retryAfterUnixMs"":100}]}");
+        Assert.Equal(WaterwheelBucketFailureFileStatus.Invalid, store.Read().Status);
+        Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
+        Assert.Equal(@"{""version"":1,""entries"":[{""dayKey"":""not-a-date"",""bucketNo"":1,""failureCount"":1,""retryAfterUnixMs"":100}]}", File.ReadAllText(store.FullPath));
+    }
+
+    public void Dispose()
+    {
+        try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+}

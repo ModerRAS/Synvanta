@@ -2230,3 +2230,5 @@
 > 2026-12-28（round280）邮件 Host 注册（仅本地存储与配置，不发送）：Host 新增 MailActivityHostComposition（MailActivityHostConfiguration：策略 + 显式尝试存储路径；仅注册配置单例与 MailAttemptFileStore 单例，不注册 IStrategy/执行器/传输/发送器；null/空白路径拒绝）。2 新测试：DI 解析存储与配置→预检规划 2 封且不写文件、GetServices<IStrategy> 为空；null/空白路径拒绝且 services 为空。全量 1062 通过（1060+2）。
 
 > 2026-12-28（round281）福利宝箱失败冷却持久化（不分类失败/不发送）：Game/BenefitBox 新增 BenefitBoxFailureCooldownCodec（严格 v1 JSON：2 字段、blockedUntilUnixMs 可空非负整数）、BenefitBoxFailureCooldownStore（原子写）与 BenefitBoxFailureCooldownCoordinator（RecordOrdinaryFailure/RecordAuthoritativeSuccess 仅状态变化时写+读回校验；Missing→Empty；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1065 通过（1062+3）。
+
+> 2026-12-28（round282）水车桶失败退避持久化（不分类失败/不发送）：Game/Waterwheel 新增 WaterwheelBucketFailureCodec（严格 v1 JSON：entries 按 (dayKey,bucketNo) 唯一、逐条 IsValidState 校验）、WaterwheelBucketFailureStore（原子写）与 WaterwheelBucketFailureCoordinator（RecordFailure 仅写纯规则退避结果+读回 SequenceEqual 校验；IsPending 只读；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1068 通过（1065+3）。
