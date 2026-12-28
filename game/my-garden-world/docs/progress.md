@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round344）珍珠雇佣尝试 Host 组合：`PearlHireAttemptHostComposition` 仅注册配置与 `PearlHireAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1424 通过/0 失败/0 跳过（1422+2）。仍不发送。
+>
 > 2026-12-28（round343）特价单交花尝试 Host 组合：`SpecialOrderHandinAttemptHostComposition` 仅注册配置与 `SpecialOrderHandinAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1422 通过/0 失败/0 跳过（1420+2）。仍不发送。
 >
 > 2026-12-28（round342）材料商店购买尝试持久化链：Rules `MaterialShopPurchaseAttemptRules`（Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 (dayKey,shopId) 至多一次尝试，拒绝/未知锁定不重试当日；IsValid 严格递增 ID、shopId>0、goldCost>0、sent>=0；MaxKept 500）+ Game Codec（严格 v1 JSON，7 字段）+ FileStore（原子写/ExclusiveLease；租约忙 `material-shop-purchase-attempt-file-lock-busy`、不可用 `material-shop-purchase-attempt-file-lock-unavailable`）+ Coordinator（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable、写后回读验证）+ Host 组合（仅配置与存储单例）。14 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1420 通过/0 失败/0 跳过（1406+14）。仍不发送：确认只接受权威证据。

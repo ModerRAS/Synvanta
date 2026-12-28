@@ -104,6 +104,7 @@
 - `MyGardenWorld.Game/Pearl/PearlHireAttemptFileStore.cs`：显式路径原子写 + 租约（`.lock`/FileShare.None/DeleteOnClose）。
 - `MyGardenWorld.Game/Pearl/PearlHireAttemptCoordinator.cs`：租约内 Reserve/MarkAttempted/MarkConfirmed，写后回读校验；租约忙/状态无效 Unavailable，不写。
 - `MyGardenWorld.Host/PearlHireHostComposition.cs`：仅注册配置与 `PearlHireAttemptFileStore` 单例，不注册 IStrategy/执行器/传输；空白路径拒绝。
+- `MyGardenWorld.Host/PearlHireAttemptHostComposition.cs`（round344）：`AddMyGardenWorldPearlHireAttempt` 仅注册配置与 `PearlHireAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送，不发送。
 - `MyGardenWorld.Rules/Pearl/PearlHirePlanner.cs`：雇佣单次规划串联（PL-04 式默认禁用思路、PL-10）：先看显式开关，再预算门，再候选门；预算失败不评估候选，开关关闭不评估任何门；最多规划一次雇佣，不派发、不扣书、不拉取推荐列表。
 - `MyGardenWorld.Rules/Pearl/PearlHarvestRules.cs`：收取规划门（PL-02）：默认禁用；仅当服务端总览 `canRecvNum > 0` 才规划至多一次 `recvOneKey`，缺失/未知/非正均阻断；规划数量仅记账，不证明到账。
 - `MyGardenWorld.Rules/Pearl/PearlHarvestReceiptRules.cs`：收取回执纯评估（PL-02）：仅派发后 `canRecvNum` 严格减小且非负才确认；不变/增大/负数/未知均不确认；无可收时判定失败；不发送、不重试。
