@@ -111,6 +111,10 @@
 - round28/29 已新增 `MyGardenWorld.Game/Pearl/` 最小 recvDailyDate 状态投影、唯一 `mygarden.pearl.dailyfree {}` 目录、策略/注入时钟前置、关联快照 verifier，以及 Host 独立配置/注册/构建工厂。4 项 Game 适配测试与 3 项真实引擎 Host SQLite 测试通过：确认一次重启不重发、默认禁用零派发、Accepted 无证据在途跨重启不重发；均为本机内存测试世界，不是实机。
 - 未实现或未验证：独立耐久尝试/冷却、奖励库存核对、配对 lazySync 拉取、真实传输与控制台、统一多玩法宿主与所有其他珍珠线；引擎既有耐久意图/动作账本用于状态机，不表示新增了每日免费专属持久账。
 
+## 当前实现进度（round361）
+
+- 每日免费领取尝试持久化链：`PearlDailyFreeAttemptRules`（每 dayKey 至多一次；Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；拒绝分类 ServerRejected/EvidenceInsufficient/AlreadyReceived；达上限 500 时 Reserve 失败关闭拒绝 `pearl-daily-free-attempt-ledger-full`，不截断丢锁）+ `PearlDailyFreeAttemptCodec`（严格 v1 JSON，5 字段）+ `PearlDailyFreeAttemptFileStore`（原子写/ExclusiveLease，错误 pearl-daily-free-attempt-file-lock-busy/unavailable）+ `PearlDailyFreeAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，Missing 按 Empty，租约忙 Unavailable，写后回读序列化等值验证）+ Host 组合 `PearlDailyFreeAttemptHostComposition`（仅配置与存储单例，不注册 IStrategy/执行器/传输/发送）。16 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1625 通过/0 失败。仍不发送；确认只接受调用方声明的权威账本日证据。
+
 ## 9 未验证与待确认
 
 - 【待实机确认】`gs.pearl.getRecommendList` 与 `getHireStateByUids` 是否完全只读；拉取推荐是否会消耗次数或改写推荐池。
