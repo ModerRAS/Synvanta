@@ -2224,3 +2224,5 @@
 > 2026-12-28（round279）邮件只读预检接账本（不写预留/不发送/不确认到账）：Game/Mail 新增 MailClaimPreflight 只读包装——运行 MailClaimPreflightPlanner.Plan 后按 MailAttemptRules.Lookup 过滤 ProposedRequests（仅 NotAttempted 保留，全部被记则 PhaseReady→PhaseIdle）；attempt 文件 Invalid 时 fail-closed 丢弃全部提案并报告 StoreError；预检永不写文件。4 新测试，全量 1053 通过（1049+4）。
 
 > 2026-12-28（round280）邮件本地全链路集成测试（纯本地、不发送、不确认到账）：MailDailyLocalFlowTests 2 个——预检两封全提案→预留 msId 1→预检只剩 msId 2→MarkAttempted→再预留 msId 2→预检 PhaseIdle 空提案；重复预留 AlreadyRecorded。全量 1055 通过（1053+2）。
+
+> 2026-12-28（round279）邮件回执评价纯规则与只读评价器（不发送/不确认到账）：Rules/Mail 新增 MailReceiptRules（MailReceipt(msId/allId/outcome/receiptId)、granted/rejected、严格 v1 JSON 恰 5 字段、身份至少一正；Evaluate：已记录 granted→Confirmed、rejected→Failed、未记录→Indeterminate、无效→Invalid）；Game/Mail 新增 MailReceiptEvaluator（解码→读存储→评价；Missing 按 Empty、Invalid→Indeterminate；永不写/不 MarkAttempted/不发送）。5 新测试（Rules 3 + Game 2），全量 1060 通过（1055+5）。
