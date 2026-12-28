@@ -1,0 +1,114 @@
+using MyGardenWorld.Rules.Pearl;
+
+namespace MyGardenWorld.Rules.Tests;
+
+public sealed class PearlHirePlannerTests
+{
+    private static readonly long[] Recommendations = [11, 22, 33];
+
+    private static PearlHirePlan Plan(
+        bool enabled = true,
+        int? hireItemCount = 10,
+        int reserveCount = PearlHireBudgetRules.DefaultReserveCount,
+        int maxHiresPerCycle = PearlHireBudgetRules.DefaultMaxHiresPerCycle,
+        int hiresPlannedThisCycle = 0,
+        IReadOnlyList<long>? recommendedUids = null,
+        IReadOnlyList<PearlHireCandidateState>? hireStates = null,
+        int restSeconds = 60,
+        long? nowUnixSeconds = 1_700_000_000)
+    {
+        return PearlHirePlanner.Plan(
+            enabled,
+            hireItemCount,
+            reserveCount,
+            maxHiresPerCycle,
+            hiresPlannedThisCycle,
+            recommendedUids ?? Recommendations,
+            hireStates ?? [
+                new(11, false, null),
+                new(22, true, null),
+                new(33, false, null)],
+            restSeconds,
+            nowUnixSeconds);
+    }
+
+    [Fact]
+    public void enabled_plans_first_available_candidate_once()
+    {
+        var plan = Plan();
+
+        Assert.True(plan.Allowed);
+        Assert.Equal(11L, plan.PlannedUid);
+        Assert.Equal(PearlHirePlanner.ReasonAllowed, plan.Reason);
+        Assert.True(plan.Budget!.Allowed);
+        Assert.Equal(33L, plan.Candidate!.AvailableUids[^1]);
+    }
+
+    [Fact]
+    public void disabled_blocks_without_evaluating_budget_or_candidate()
+    {
+        var plan = Plan(enabled: false);
+
+        Assert.False(plan.Allowed);
+        Assert.Null(plan.PlannedUid);
+        Assert.Equal(PearlHirePlanner.ReasonDisabled, plan.Reason);
+        Assert.Null(plan.Budget);
+        Assert.Null(plan.Candidate);
+    }
+
+    [Fact]
+    public void unknown_item_count_blocks_before_candidate_filter()
+    {
+        var plan = Plan(hireItemCount: null);
+
+        Assert.False(plan.Allowed);
+        Assert.Equal(PearlHireBudgetRules.ReasonItemCountUnknown, plan.Reason);
+        Assert.NotNull(plan.Budget);
+        Assert.Null(plan.Candidate);
+    }
+
+    [Fact]
+    public void cycle_limit_blocks_before_candidate_filter()
+    {
+        var plan = Plan(hiresPlannedThisCycle: PearlHireBudgetRules.DefaultMaxHiresPerCycle);
+
+        Assert.False(plan.Allowed);
+        Assert.Equal(PearlHireBudgetRules.ReasonCycleLimitReached, plan.Reason);
+        Assert.Null(plan.Candidate);
+    }
+
+    [Fact]
+    public void all_candidates_hired_blocks_with_budget_present()
+    {
+        var plan = Plan(hireStates: [
+            new(11, true, null),
+            new(22, true, null),
+            new(33, true, null)]);
+
+        Assert.False(plan.Allowed);
+        Assert.Null(plan.PlannedUid);
+        Assert.Equal(PearlHireCandidateRules.ReasonNoAvailableCandidate, plan.Reason);
+        Assert.True(plan.Budget!.Allowed);
+        Assert.NotNull(plan.Candidate);
+    }
+
+    [Fact]
+    public void missing_recommendations_blocks_after_budget()
+    {
+        var plan = Plan(recommendedUids: []);
+
+        Assert.False(plan.Allowed);
+        Assert.Equal(PearlHireCandidateRules.ReasonNoRecommendations, plan.Reason);
+        Assert.True(plan.Budget!.Allowed);
+    }
+
+    [Fact]
+    public void untrusted_time_blocks_after_budget()
+    {
+        var plan = Plan(nowUnixSeconds: null);
+
+        Assert.False(plan.Allowed);
+        Assert.Equal(PearlHireCandidateRules.ReasonTimeUntrusted, plan.Reason);
+        Assert.True(plan.Budget!.Allowed);
+    }
+}

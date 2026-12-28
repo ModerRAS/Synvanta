@@ -2274,3 +2274,4 @@
 > 2026-12-28（round321）：材料商店 Host 注册（Host/MaterialShopHostComposition：仅注册 MaterialShopCyclePolicy 单例，不注册 IStrategy/执行器/传输/写路径；null 策略拒绝；默认禁用策略经 Preflight 仍为 cycle-blocked/material-shop-disabled 且不投影）。2 新测试。仍无 enter/buy/refresh 发送/回执/实机。
 > 2026-12-28（round322）：珍珠雇佣预算纯规则 PearlHireBudgetRules（保留数默认 5、每轮上限默认 4；库存未知/<=保留数/达到上限/负数或超规划输入均阻断，只决定可否规划一次雇佣，不读快照、不派发、不本地扣书）。6 新测试。仍无候选过滤/派发/回执确认/实机。
 > 2026-12-28（round323）：珍珠雇佣候选过滤纯规则 PearlHireCandidateRules（PL-05/PL-06：仅推荐列表 UID 为候选；雇佣中/休息期/状态未知排除，重复 UID 只计一次；时间不可信或负数输入阻断；只选第一个可用候选，不拉取、不构造 UID、不派发）。7 新测试。仍无预算+候选串联规划/派发/回执确认/实机。
+> 2026-12-28（round324）：珍珠雇佣单次规划器 PearlHirePlanner（开关→预算门→候选门串联；预算失败不评估候选，关闭不评估任何门；最多规划一次，不派发、不扣书、不拉取）。7 新测试。仍无回执确认/发送/实机。
