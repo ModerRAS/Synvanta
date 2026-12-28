@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round341）队伍订单付费续期尝试持久化链：Rules `TeamOrderPaidRenewAttemptRules`（Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 challengeKey 至多一次尝试，拒绝/未知锁定均不重试；IsValid 严格递增 ID、cost>0、sent>=0；MaxKept 500）+ Game Codec（严格 v1 JSON，6 字段）+ FileStore（原子写/ExclusiveLease；租约忙 `team-order-paid-renew-attempt-file-lock-busy`、不可用 `team-order-paid-renew-attempt-file-lock-unavailable`）+ Coordinator（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable、写后回读验证）+ Host 组合（仅配置与存储单例）。18 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1406 通过/0 失败/0 跳过（1388+18）。仍不发送：确认只接受权威证据。
+>
 > 2026-12-28（round268）回执确认账本采纳决策：Game 新增 CyclicStoryReceiptConfirmation/CyclicNoteReceiptConfirmation（纯决策、无 IO）：仅 Verifier 结果 Confirmed 且含 AuthoritativeSuccess proof、回执 TryRead 严格匹配目标且 outcome=granted 时才采纳回执账本（与当前账本内容相等 → AlreadyAdopted，否则 Adopt）；Failed/无 proof/rejected/目标不符一律 Reject。8 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1005 通过/0 失败/0 跳过（997+8）。仍决策-only：不写文件/账本，不发送，持久化由调用方决定。
 >
 > 2026-12-28（round267）回执归一化接入 Host 组合：CyclicStory/CyclicNoteEvaluationHostComposition 各注册 ReceiptNormalizer（位于账本 Normalizer 之前，GetRequiredService 仍返回账本归一化器）；新增 2 个 Host 端到端测试——DI 解析 ReceiptNormalizer 归一化原始回执 JSON、构造 Applied 关联观测后用 DI 解析的 IActionVerifier 判定 Confirmed（AuthoritativeSuccess），且无 IStrategy。聚焦 12 通过，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 997 通过/0 失败/0 跳过（995+2）。仍评价-only：不注册执行器/传输/协调器，不发送、不写账本，真实回包未实机。

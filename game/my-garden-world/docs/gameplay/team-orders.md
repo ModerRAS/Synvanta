@@ -103,6 +103,13 @@
 - `MyGardenWorld.Rules/TeamOrders/TeamOrderPaidRenewRules.cs`：付费续期（TO-09~TO-13）：保护/守卫/已尝试/停止/剩余次数/成本/余额任一不满足不尝试；确认需状态 2/3 且次数下降或余额恰扣成本；未知锁定不重买。
 - `MyGardenWorld.Rules/TeamOrders/TeamOrderSubmitGateRules.cs`：提交门（TO-15）与运行上限（TO-14）：曼珠沙华/伯利恒之星只刷新不提交；库存未知/不足不提交；请求 400、未知状态 8 触限停止。纯规则不发送。
 
+## 8.2 付费续期尝试持久化链（round341）
+
+- `MyGardenWorld.Rules/TeamOrders/TeamOrderPaidRenewAttemptRules.cs`：尝试账本纯规则（TO-09~TO-13）：Reserved→Pending→Confirmed / LockedUnknown / Rejected 五阶段；每 `challengeKey` 至多一次尝试（拒绝与未知锁定均不重试）；`IsValid` 要求 attemptId 严格递增、cost>0、sentUnixMs>=0；保留最近 500 条。
+- `MyGardenWorld.Game/TeamOrders/TeamOrderPaidRenewAttemptCodec.cs` + `TeamOrderPaidRenewAttemptFileStore.cs`：严格 v1 JSON 编解码（恰 6 字段）+ 租约文件存储（原子写、ExclusiveLease；租约忙 `team-order-paid-renew-attempt-file-lock-busy`、不可用 `team-order-paid-renew-attempt-file-lock-unavailable`）。
+- `MyGardenWorld.Game/TeamOrders/TeamOrderPaidRenewAttemptCoordinator.cs`：Reserve→Pending→Confirmed / LockedUnknown / Rejected；租约忙或内容无效返回 Unavailable 且不改文件；写后回读验证。
+- `MyGardenWorld.Host/TeamOrderPaidRenewAttemptHostComposition.cs`：仅注册配置与存储单例，不注册策略/执行器/传输/写路径。仍不发送，确认只接受权威证据。
+
 ## 9 未验证与待确认
 
 - 【待实机确认】能力报告明确 `realValidated:false`；六接口真实回包结构、状态/截止时间/暂存/奖励字段、刷新限流与付费续期实际效果均未在真实游戏验证。
