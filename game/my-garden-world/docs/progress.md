@@ -2272,3 +2272,4 @@
 > 2026-12-28（round318）：补协调器租约忙失败关闭测试（YzCallAttemptCoordinator/MailAttemptCoordinator/FlowerUpgradeGuardLedgerCoordinator：持有租约时 Reserve/MarkAttempted/Read/Reserve 均失败关闭且不写文件，释放后恢复）。3 新测试；全量 1184 通过（1181+3）。仍无发送/真实到账确认。
 > 2026-12-28（round319）：新建 BenefitBoxFailureCooldownCoordinatorTests 与 ExperienceGuardFollowStateCoordinatorTests（此前无协调器测试）：持有租约时 RecordOrdinaryFailure/RecordAuthoritativeSuccess 与 ApplyAuthoritativeObservation/TryManualRearm 均 Unavailable 且不写文件，释放后恢复。2 新测试；全量 1186 通过（1184+2）。仍无发送/真实到账确认。
 > 2026-12-28（round321）：材料商店 Host 注册（Host/MaterialShopHostComposition：仅注册 MaterialShopCyclePolicy 单例，不注册 IStrategy/执行器/传输/写路径；null 策略拒绝；默认禁用策略经 Preflight 仍为 cycle-blocked/material-shop-disabled 且不投影）。2 新测试。仍无 enter/buy/refresh 发送/回执/实机。
+> 2026-12-28（round322）：珍珠雇佣预算纯规则 PearlHireBudgetRules（保留数默认 5、每轮上限默认 4；库存未知/<=保留数/达到上限/负数或超规划输入均阻断，只决定可否规划一次雇佣，不读快照、不派发、不本地扣书）。6 新测试。仍无候选过滤/派发/回执确认/实机。

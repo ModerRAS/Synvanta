@@ -97,6 +97,7 @@
 - `MyGardenWorld.Rules/Pearl/PearlDailyFree.cs`：`PearlDailyFreePlanner.Plan(sync, policy, nowUnixMs, timeZone)` 默认禁用；仅读取 `pearlTot.pearl.recvDailyDate`。显式时区换算本地日后，日期缺失/非显式偏移/坏数字/与本地今日同日均阻断；只有有效历史日期且非今日生成唯一 `gs.pearl.recvDailyFree {}` 建议。
 - 说明：旧同步账本没有原始 `canRecvDailyFree` 字段；旧 `summarizePearlStatus` 由账本存在且 `recvDailyDate` 不在本地今日算出该布尔。新实现保持同一派生含义并要求日期可解析；零动作/单动作上限成立，但不持久化尝试、不发请求、不确认到账。
 - `MyGardenWorld.Rules/Pearl/PearlDailyFreeReceipt.cs`：`PearlDailyFreeReceiptVerifier.Verify(baseline, afterSync, timeZone)` 为无状态纯账本日期证据。仅 after `recvDailyDate` 显式有效、严格晚于基线日期、且换算到显式时区后等于基线派发本地日才 `Confirmed`；同日/次日/未推进/坏日期/无效基线均不确认。它不核奖励库存、不持久化、不拉配对 `lazySync`、不触发重试或发请求。
+- `MyGardenWorld.Rules/Pearl/PearlHireBudgetRules.cs`：雇佣预算纯门（PL-07~PL-09）：保留数默认 `5`、每轮上限默认 `4`；库存未知一律阻断，库存 `<=` 保留数阻断，已规划数达到上限阻断，负数或超规划输入无效。只决定是否可规划一次雇佣，不读快照、不派发、不本地扣书。
 - round28/29 已新增 `MyGardenWorld.Game/Pearl/` 最小 recvDailyDate 状态投影、唯一 `mygarden.pearl.dailyfree {}` 目录、策略/注入时钟前置、关联快照 verifier，以及 Host 独立配置/注册/构建工厂。4 项 Game 适配测试与 3 项真实引擎 Host SQLite 测试通过：确认一次重启不重发、默认禁用零派发、Accepted 无证据在途跨重启不重发；均为本机内存测试世界，不是实机。
 - 未实现或未验证：独立耐久尝试/冷却、奖励库存核对、配对 lazySync 拉取、真实传输与控制台、统一多玩法宿主与所有其他珍珠线；引擎既有耐久意图/动作账本用于状态机，不表示新增了每日免费专属持久账。
 
