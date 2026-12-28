@@ -2247,3 +2247,4 @@
 > 2026-12-28（round295）：水车桶失败退避与生成计时 Host 注册（Host/WaterwheelHostComposition：仅注册配置与 WaterwheelBucketFailureStore/WaterwheelBucketGenerationFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1100 通过（1098+2）。仍无领取/奖励选择。
 > 2026-12-28（round296）：福利宝箱失败冷却 Host 注册（Host/BenefitBoxFailureCooldownHostComposition：仅注册配置与 BenefitBoxFailureCooldownStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1102 通过（1100+2）。与主宿主 BenefitBox 适配器注册区分，仍无失败分类/发送。
 > 2026-12-28（round297）：经验保护 follow 状态 Host 注册（Host/ExperienceGuardFollowStateHostComposition：仅注册配置与 ExperienceGuardFollowStateStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1104 通过（1102+2）。仍无观察源/protect 模式/结算/发送。
+> 2026-12-28（round298）：花升级守卫持久化 Host 注册（Host/FlowerUpgradeGuardPersistenceHostComposition：仅注册配置与 FlowerUpgradeGuardLedgerFileStore/FlowerUpgradeGuardCooldownFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1106 通过（1104+2）。与评价-only 守卫适配器注册区分，仍无发送/拒绝记录。
