@@ -2204,3 +2204,5 @@
 > 2026-12-28（round269）回执采纳持久化：Game 新增 CyclicStoryReceiptAdoptionStore/CyclicNoteReceiptAdoptionStore（仅本地账簿）：读文件账本（Missing 按 Empty；Invalid 或 IO 失败 → Unavailable 不写），经 round268 决策 Adopt 时原子写回并读回内容校验（成功 Adopted），相等 AlreadyAdopted、拒收 Rejected，均不写。6 新真实临时目录测试，全测试 1011 通过（1005+6）。仍不发送、不执行、不接传输/会话。
 
 > 2026-12-28（round270）为紫打 call 耐久尝试账本（默认禁用、不发送）：Rules 新增 YzCallAttemptRules（(batchId,period) 键至多记录一次、严格递增 attemptId；Reserve 占位、MarkAttempted 仅 Reserved→Attempted；Lookup 无效/缺失→Unknown、已记录→Attempted 阻止重规划）+ 严格 v1 canonical Codec；Game 新增 YzCallAttemptFileStore（原子写）与 YzCallAttemptCoordinator（先写意图：读→Reserve→写回校验，重复 AlreadyRecorded，坏状态/IO 失败 Unavailable 不写；MarkAttempted 仅 Reserved）。8 新测试，全测试 1019 通过（1011+8）。不发送、不确认到账；Planner 的 attemptState 现可由 Lookup 供给。
+
+> 2026-12-28（round271）YzCall 只读预检接账本：Game 新增 YzCallDailyPreflight.Evaluate（读 YzCallAttemptFileStore：Missing→按 Empty、Invalid→Unknown 并报告 StoreError；唯一活跃时以账本 Lookup 供给 Planner 的 attemptState；永不写预留/发送/确认到账）。3 新测试（全新账本规划单请求且不写文件；已预留→already-attempted-today；禁用策略→yzcall-daily-claim-disabled）；全量 1022 通过（1019+3）。仍需显式 Reserve 后才可能进入未来派发决策。
