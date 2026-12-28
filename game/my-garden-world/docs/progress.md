@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round265）故事/便签权威回执证据模型：Game 新增 CyclicStoryRewardReceipt/CyclicNoteRewardReceipt（回执建模为引擎 EventUpdate，合同 `mygarden.cyclicstory/note.ledger.receipt` v1、恰 6 个唯一字段且 batchId/periodKey/taskId|orderIdx/outcome/receiptId/ledgerJson 严格匹配动作参数、ledgerJson 须 canonical），CyclicStoryVerifier/CyclicNoteVerifier 仅在同 ActionId、Applied/AppliedNoChange、回执账本等于当前账本且 granted 时账本已离开基线时返回 Confirmed（AuthoritativeSuccess proof），rejected 且账本仍为基线时返回 Failed（AuthoritativeRejection proof）；畸形/冲突/陈旧回执 Indeterminate，未关联或隔离回执不确认，本地账本变化仍 NeedMoreEvidence。20 新测试（聚焦 30 通过），完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 977 通过/0 失败/0 跳过。仍评价-only：回执只是观测内的权威事件证据，非真实服务器回包/传输/会话，无发送、无账本写回、无真实奖励到账。
+>
 > 2026-12-28（round264）CyclicNote 评价-only Host 接线：Game 新增 CyclicNoteEvaluationContracts/Values/State/ObservationNormalizer/ActionCatalog/PreconditionEvaluator/Verifier（严格 canonical v1/v2 账本整快照、仅 `mygarden.cyclicnote.ledger.evaluate`、Verifier 永不 Confirmed），Host 新增 CyclicNoteEvaluationHostComposition 仅注册 Schema/Normalizer/Catalog/Precondition/Verifier（无 IStrategy/执行器/传输/协调器/文件存储）；5 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 957 通过/0 失败/0 跳过。无发送、无账本写回、无奖励确认，真实传输/会话/回执仍缺。
 >
 > 2026-12-28（round263）CyclicStory 评价-only Host 接线：Game 新增 CyclicStoryEvaluationContracts/Values/State/ObservationNormalizer/ActionCatalog/PreconditionEvaluator/Verifier，Host 新增 CyclicStoryEvaluationHostComposition 仅注册 Schema/Normalizer/Catalog/Precondition/Verifier（无 IStrategy/执行器/传输/协调器/文件存储）；5 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 952 通过/0 失败/0 跳过。Verifier 永不 Confirmed，本地账本变化非权威回执。

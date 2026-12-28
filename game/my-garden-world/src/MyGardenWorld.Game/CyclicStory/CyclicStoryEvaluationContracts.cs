@@ -19,6 +19,8 @@ public static class CyclicStoryEvaluationContracts
     public static readonly DomainContractRef ArgumentContract = new("mygarden.cyclicstory.ledger.arguments", 1);
     public static readonly DomainContractRef PreconditionContract = new("mygarden.cyclicstory.ledger.eligible", 1);
     public static readonly DomainContractRef EffectContract = new("mygarden.cyclicstory.ledger.effects", 1);
+    public static readonly DomainContractRef ReceiptContract = new("mygarden.cyclicstory.ledger.receipt", 1);
+    public const string ReceiptEventType = "mygarden.cyclicstory.ledger.reward-receipt";
     public static readonly ActionType EvaluateAction = new("mygarden.cyclicstory.ledger.evaluate");
     public static readonly PolicyRef VerifierPolicy = new("mygarden.cyclicstory.ledger.verifier", 1);
     public static readonly StatePath LedgerJsonPath = StatePath.ForField("ledgerJson");

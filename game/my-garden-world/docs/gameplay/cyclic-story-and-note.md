@@ -494,3 +494,9 @@
 
 - CyclicNote 评价-only Host 接线与 CyclicStory 对称：`MyGardenWorld.Game.CyclicStory` 新增 `CyclicNoteEvaluationContracts/Values/State/ObservationNormalizer/ActionCatalog/PreconditionEvaluator/Verifier`，`MyGardenWorld.Host.CyclicNoteEvaluationHostComposition` 仅注册配置/Schema/Normalizer/Catalog/Precondition/Verifier。账本投影用严格 canonical `CyclicNoteAttemptCodec`（v1/v2），参数为 `batchId/periodKey/taskId`，Precondition 基于当前投影账本与注入 `CyclicNoteRewardPolicy`/`CyclicNoteRewardReadModel`/periodKey 重新准入，Verifier 永不 Confirmed。**不注册 IStrategy、执行器、传输、协调器或文件存储**。
 - 5 新 Host/Game 测试覆盖注册无策略、null/空白配置拒绝、Normalizer canonical 拒绝（含空账本 v2 非 canonical）、Precondition 候选/禁用、Verifier 关联账本变化仍 NeedMoreEvidence。完整游戏解决方案 Release 构建 0 警告 0 错误，全测试 957 通过/0 失败/0 跳过（952+5）。仅评价接线，不发送、不写账本、不确认奖励；真实传输/会话/回执/到账证据仍缺。
+
+## 当前实现进度（round265）
+
+- 权威回执证据模型（评价-only）：`CyclicStoryRewardReceipt`/`CyclicNoteRewardReceipt` 把回执建模为引擎 `EventUpdate`（事件 `mygarden.cyclicstory.ledger.reward-receipt` / `mygarden.cyclicnote.ledger.reward-receipt`，合同 v1）。Payload 恰 6 个唯一字段：`batchId`（>0）、`periodKey`（非空白）、`taskId`（便签，>0）或 `orderIdx`（故事，≥0）、`outcome`（`granted`/`rejected`）、`receiptId`（非空白）、`ledgerJson`（canonical 账本），且必须与被评价动作参数逐项一致。
+- Verifier 判定：仅同 `ActionId`、观测 `Applied`/`AppliedNoChange` 的严格回执可确认；`granted` 须回执账本等于当前账本且已离开基线 → `Confirmed` + `AuthoritativeSuccess` proof；`rejected` 须回执账本等于基线且等于当前账本 → `Failed` + `AuthoritativeRejection` proof。畸形/冲突（granted 与 rejected 并存）/陈旧（回执账本不等于当前）/未关联/隔离的回执均不确认；本地账本变化仍只是 `NeedMoreEvidence`。`UnexpectedlyChangedPaths` 非空时回执不确认。
+- 20 新测试（聚焦 CyclicNote/CyclicStory 30 通过），完整游戏解决方案 Release 构建 0 警告 0 错误，全测试 977 通过/0 失败/0 跳过（957+20）。**回执只是观测内事件证据，不是真实服务器回包**：仍无传输、会话、发送、账本写回或真实奖励到账；不注册 IStrategy/执行器。
