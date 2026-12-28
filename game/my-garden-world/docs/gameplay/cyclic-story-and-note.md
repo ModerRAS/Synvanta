@@ -509,3 +509,7 @@
 ## 当前实现进度（round267）
 
 - Host 接入（评价-only）：`CyclicStoryEvaluationHostComposition`/`CyclicNoteEvaluationHostComposition` 各注册 ReceiptNormalizer（位于账本 Normalizer 之前，`GetRequiredService<IObservationNormalizer>` 仍返回账本归一化器）。2 个 Host 端到端测试：DI 解析 ReceiptNormalizer 归一化原始回执 JSON → 构造 `Applied`、同 `ActionId` 的观测 → DI 解析的 `IActionVerifier` 判定 `Confirmed`（`AuthoritativeSuccess` proof）；组合仍无 `IStrategy`/执行器/传输/协调器。聚焦 12 通过，全测试 997 通过/0 失败/0 跳过（995+2）。仍无发送、账本写回或真实回包验证。
+
+## 当前实现进度（round268）
+
+- 回执确认账本采纳决策（纯决策、无 IO）：`CyclicStoryReceiptConfirmation`/`CyclicNoteReceiptConfirmation` 仅在 Verifier 结果 `Confirmed` 且含 `AuthoritativeSuccess` proof、回执 `TryRead` 严格匹配被评价目标且 `outcome=granted` 时采纳回执账本：回执账本与当前账本内容相等 → `AlreadyAdopted`，否则 → `Adopt`；`Failed`/无 proof/`rejected`/目标不符一律 `Reject`。该决策不写文件、不改账本，持久化由调用方决定。8 新测试，全测试 1005 通过/0 失败/0 跳过（997+8）。
