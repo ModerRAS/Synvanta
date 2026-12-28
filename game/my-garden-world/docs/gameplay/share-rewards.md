@@ -108,6 +108,10 @@
 
 7. Fake 集成覆盖跨日、跨时区、服务器时间不可信、设置热更新、重复调度、两处同时触发；验证无凭证/昵称/账号 ID 泄漏、无真实网络。未新实测前不宣称真到账。
 
+## 8.1 已落地（round345）
+
+- `MyGardenWorld.Host/ShareRewardAttemptHostComposition.cs`：分享奖励尝试账本 Host 组合，仅注册配置与 `ShareRewardAttemptFileStore` 单例；不注册 IStrategy/执行器/传输/回执发送，不发送。
+
 ## 9 未验证与待确认
 
 - 本任务只读旧源码/注释，未运行旧测试或程序，未连接真实游戏；旧注释中的 9905/2026-12-21 实测不代替新验收。

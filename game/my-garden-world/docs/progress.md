@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round345）分享奖励尝试 Host 组合：`ShareRewardAttemptHostComposition` 仅注册配置与 `ShareRewardAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1426 通过/0 失败/0 跳过（1424+2）。仍不发送。
+>
 > 2026-12-28（round344）珍珠雇佣尝试 Host 组合：`PearlHireAttemptHostComposition` 仅注册配置与 `PearlHireAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1424 通过/0 失败/0 跳过（1422+2）。仍不发送。
 >
 > 2026-12-28（round343）特价单交花尝试 Host 组合：`SpecialOrderHandinAttemptHostComposition` 仅注册配置与 `SpecialOrderHandinAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1422 通过/0 失败/0 跳过（1420+2）。仍不发送。
