@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round351）garden-land 收获尝试持久化链：`GardenLandHarvestAttemptRules` + Codec（严格 v1 JSON，6 字段）+ `GardenLandHarvestAttemptFileStore`（原子写/ExclusiveLease）+ `GardenLandHarvestAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `GardenLandHarvestAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, landId) 至多一次尝试，拒绝/未知锁定不重试当日。18 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1454 通过/0 失败/0 跳过（1436+18）。仍不发送。
+>
 > 2026-12-28（round350）邮件尝试 Host 组合：`MailAttemptHostComposition` 仅注册配置与 `MailAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1436 通过/0 失败/0 跳过（1434+2）。仍不发送。
 >
 > 2026-12-28（round349）为紫打call尝试 Host 组合：`YzCallAttemptHostComposition` 仅注册配置与 `YzCallAttemptFileStore` 单例，不注册 IStrategy/执行器/传输/回执发送；2 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1434 通过/0 失败/0 跳过（1432+2）。仍不发送。

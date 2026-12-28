@@ -133,6 +133,10 @@
 - **旧主循环中浇水与播种的确定顺序**：不同入口（常规轮询与立即补空）旧实现顺序不完全一致，新实现统一顺序为本文第 5 节的计划，需产品/测试确认。
 - **旧实现所有默认开启结论（`AUTO_WATER`、`AUTO_SPEEDUP_FREE`、`PLANT_FILL_EMPTY_IMMEDIATE`、`AUTO_HANDLE_FML_LAND`）**：只是旧代码默认值与旧测试/旧文档声称，新程序未实机验证，全部【待实机确认】且新实现默认关闭。
 
+## 8.1 收获尝试持久化链（round351）
+
+- `MyGardenWorld.Rules/GardenLand/GardenLandHarvestAttemptRules`（Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 (dayKey, landId) 至多一次尝试，拒绝/未知锁定不重试当日；严格递增 ID、landId>0、sent>=0；保留 500）+ `GardenLandHarvestAttemptCodec`（严格 v1 JSON，6 字段）+ `MyGardenWorld.Game/GardenLand/GardenLandHarvestAttemptFileStore`（原子写/ExclusiveLease，错误 garden-land-harvest-attempt-file-lock-busy/unavailable）+ `GardenLandHarvestAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `GardenLandHarvestAttemptHostComposition`（仅配置与存储单例）。18 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1454 通过/0 失败。仍不发送：确认只接受调用方声明的权威土地状态变化（L-22），拒绝分类含 GuardBlocked（L-06）与 LandNotMature（L-03）。
+
 ## 当前实现进度（round101）
 
 - 已落地纯Rules `GardenLandStateRules.Summarize`（只针对调用方解码的数值状态/到期毫秒）：state3或state2且到期<=now为成熟；null/0为空；其它/未来/时间未知为生长；unknown rows或无效行/时钟整结果fail-closed，输出按landId升序与互斥成熟/空/生长集合。3新测试；本轮完整Rules475+Game109实际通过=584。
