@@ -50,6 +50,24 @@ public sealed class PalaceOrderReservationCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void Leased_reserve_and_evaluate_work_and_busy_lease_fails_closed()
+    {
+        var store = NewStore();
+        Assert.Equal(PalaceOrderReservationCoordinator.CoordinatorOutcome.Applied,
+            PalaceOrderReservationCoordinator.Reserve(store, 9, 3, 10, 7));
+        var same = PalaceOrderReservationCoordinator.Evaluate(store, 9, 3, 10, 7);
+        Assert.False(same.StoreUnavailable); Assert.True(same.Intact); Assert.Equal(7L, same.AvailableForOtherUse);
+        using var held = store.TryAcquireExclusiveLease(out var holdError);
+        Assert.NotNull(held); Assert.Null(holdError);
+        Assert.Equal(PalaceOrderReservationCoordinator.CoordinatorOutcome.Unavailable,
+            PalaceOrderReservationCoordinator.Reserve(store, 9, 3, 10, 7));
+        var blocked = PalaceOrderReservationCoordinator.Evaluate(store, 9, 3, 10, 7);
+        Assert.True(blocked.StoreUnavailable); Assert.False(blocked.Intact); Assert.Null(blocked.AvailableForOtherUse);
+        held.Dispose();
+        Assert.True(PalaceOrderReservationCoordinator.Evaluate(store, 9, 3, 10, 7).Intact);
+    }
+
+    [Fact]
     public void Corrupt_store_is_unavailable_and_file_is_unchanged()
     {
         var store = NewStore();

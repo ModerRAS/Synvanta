@@ -2257,3 +2257,4 @@
 > 2026-12-28（round304）：MonthFlowerPurchaseFilePreflight 与 MailClaimPreflight 补 EvaluateUnderLease：租约内读，共享 FinishFromRead 尾；租约忙时不评估/失败关闭（邮件丢弃全部提案）。6 新测试；全量 1160 通过（1154+6）。仍无发送/真实到账确认。
 > 2026-12-28（round305）：YzCall 每日预检租约变体（YzCallDailyPreflight.EvaluateUnderLease：租约内读取尝试账本，与 Evaluate 共享 FinishFromRead；租约忙时尝试状态 Unknown、报告 yzcall-attempt-file-lock-busy，规划自然阻塞）。3 新测试；全量 1163 通过（1160+3）。仍无发送/真实到账确认。
 > 2026-12-28（round306）：Share 尝试账本与 Cultivation 冷却租约（ShareRewardAttemptFileStore/ShareRewardCultivationCooldownFileStore 新增 TryAcquireExclusiveLease；ShareRewardAttemptCoordinator 全部方法单租约；ShareRewardFlowerArtPrecheck/ShareRewardLevelUpPrecheck/ShareRewardCultivationPrecheck 新增 EvaluateUnderLease，租约忙失败关闭）。3 新测试；全量 1166 通过（1163+3）。仍无发送/真实到账确认。
+> 2026-12-28（round307）：Palace 订单库存预留租约（PalaceOrderReservationFileStore 新增 TryAcquireExclusiveLease；PalaceOrderReservationCoordinator 的 Reserve/Evaluate 单租约，租约忙 Unavailable/StoreUnavailable）。1 新测试；全量 1167 通过（1166+1）。仍不扣库存/不提交订单。

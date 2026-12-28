@@ -23,6 +23,8 @@ public static class PalaceOrderReservationCoordinator
     public static CoordinatorOutcome Reserve(PalaceOrderReservationFileStore store, long orderId, long requiredQuantity, long inventoryQuantity, long inventoryVersion)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == PalaceOrderReservationFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var reservation = PalaceOrderInventoryReservationRules.TryReserve(orderId, requiredQuantity, inventoryQuantity, inventoryVersion);
@@ -38,6 +40,8 @@ public static class PalaceOrderReservationCoordinator
     public static ReservationEvaluation Evaluate(PalaceOrderReservationFileStore store, long orderId, long requiredQuantity, long inventoryQuantity, long inventoryVersion)
     {
         if (store is null) return new(false, null, true);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return new(false, null, true);
         var read = store.Read();
         if (read.Status == PalaceOrderReservationFileStatus.Invalid) return new(false, null, true);
         var intact = PalaceOrderInventoryReservationRules.IsIntact(read.Reservation, orderId, requiredQuantity, inventoryQuantity, inventoryVersion);

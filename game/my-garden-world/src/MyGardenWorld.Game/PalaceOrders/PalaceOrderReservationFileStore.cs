@@ -65,4 +65,30 @@ public sealed class PalaceOrderReservationFileStore
             }
         }
     }
+
+    public PalaceOrderReservationFileLease? TryAcquireExclusiveLease(out string? error)
+    {
+        lock (_gate)
+        {
+            FileStream? stream = null;
+            try
+            {
+                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Palace reservation path has no parent directory.");
+                Directory.CreateDirectory(directory);
+                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                error = null;
+                return new PalaceOrderReservationFileLease(stream);
+            }
+            catch (IOException) { stream?.Dispose(); error = "palace-reservation-ledger-lock-busy"; return null; }
+            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "palace-reservation-ledger-lock-unavailable"; return null; }
+        }
+    }
+}
+
+/// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
+public sealed class PalaceOrderReservationFileLease : IDisposable
+{
+    private FileStream? _stream;
+    internal PalaceOrderReservationFileLease(FileStream stream) => _stream = stream;
+    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
 }
