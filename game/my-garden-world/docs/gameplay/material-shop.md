@@ -110,6 +110,14 @@
 - `MyGardenWorld.Game/MaterialShop/MaterialShopPurchaseAttemptCoordinator.cs`：Reserve→Pending→Confirmed / LockedUnknown / Rejected；租约忙或内容无效返回 Unavailable 且不改文件；写后回读验证。
 - `MyGardenWorld.Host/MaterialShopPurchaseAttemptHostComposition.cs`：仅注册配置与存储单例，不注册策略/执行器/传输/写路径。仍不发送，确认只接受权威证据。
 
+## 8.3 刷新尝试持久化链（round364）
+
+- `MyGardenWorld.Rules/MaterialShop/MaterialShopRefreshAttemptRules.cs`：刷新尝试账本纯规则：Reserved→Pending→Confirmed / LockedUnknown / Rejected 五阶段；每 `(dayKey, refreshNo)` 至多一次尝试（refreshNo 为调用方分配的刷新序号，MS-10 每轮上限 16 的计数由调用方在序号上实现），拒绝与未知锁定不重试当日；`IsValid` 要求 dayKey 为 `yyyy-MM-dd`、refreshNo>=1、expectedCostYuanbao>=0、expectedMrCountAfter>=0；满 500 失败关闭 `material-shop-refresh-attempt-ledger-full`，不截断丢锁。
+- `MyGardenWorld.Rules/MaterialShop/MaterialShopRefreshAttemptCodec.cs`：严格 v1 JSON 编解码（恰 6 字段：dayKey、refreshNo、expectedCostYuanbao、expectedMrCountAfter、phase、rejection），枚举按名解析。
+- `MyGardenWorld.Game/MaterialShop/MaterialShopRefreshAttemptFileStore.cs`：原子写 + ExclusiveLease；读区分 Missing/Invalid。
+- `MyGardenWorld.Game/MaterialShop/MaterialShopRefreshAttemptCoordinator.cs`：Reserve→Pending→Confirmed / LockedUnknown / Rejected；Missing 按 Empty、Invalid/租约忙 Unavailable；写后回读验证。
+- `MyGardenWorld.Host/MaterialShopRefreshAttemptHostComposition.cs`：仅注册配置与存储单例，不注册执行器/传输/发送。仍不发送，确认只接受调用方声明的关联刷新前后账本证据（MS-13：元宝扣额等于预期档位费用且 mrCount 按预期推进）。
+
 ## 9 未验证与待确认
 
 - 【待实机确认】`c_shop_cultivate` 真实配置的 `$frTimes`/费用表是否与旧代码一致；费用表是客户端侧计算，服务端是否按同一表扣款尚未验证。

@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round364）材料商店刷新尝试持久化链：`MaterialShopRefreshAttemptRules` + `MaterialShopRefreshAttemptCodec`（严格 v1 JSON，6 字段）+ `MaterialShopRefreshAttemptFileStore`（原子写/ExclusiveLease）+ `MaterialShopRefreshAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙/Invalid Unavailable，写后回读验证）+ Host 组合 `MaterialShopRefreshAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, refreshNo) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。25 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1681 通过/0 失败。仍不发送，确认只接受关联账本证据（MS-13）。
+>
 > 2026-12-28（round363）免费水滴领取尝试持久化链：`FreeWaterAttemptRules` + `FreeWaterAttemptCodec`（严格 v1 JSON，6 字段）+ `FreeWaterAttemptFileStore`（原子写/ExclusiveLease）+ `FreeWaterAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙/Invalid Unavailable，写后回读验证）+ Host 组合 `FreeWaterAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, slotIndex) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。14 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1656 通过/0 失败。仍不发送。
 >
 > 2026-12-28（round362）福利宝箱 draw 领取尝试持久化链：`BenefitBoxDrawAttemptRules` + `BenefitBoxDrawAttemptCodec`（严格 v1 JSON，6 字段）+ `BenefitBoxDrawAttemptFileStore`（原子写/ExclusiveLease）+ `BenefitBoxDrawAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，Missing 按 Empty，租约忙 Unavailable，写后回读验证）+ Host 组合 `BenefitBoxDrawAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, drawNo) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1642 通过/0 失败。仍不发送。
