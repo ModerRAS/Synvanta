@@ -2232,3 +2232,4 @@
 > 2026-12-28（round281）福利宝箱失败冷却持久化（不分类失败/不发送）：Game/BenefitBox 新增 BenefitBoxFailureCooldownCodec（严格 v1 JSON：2 字段、blockedUntilUnixMs 可空非负整数）、BenefitBoxFailureCooldownStore（原子写）与 BenefitBoxFailureCooldownCoordinator（RecordOrdinaryFailure/RecordAuthoritativeSuccess 仅状态变化时写+读回校验；Missing→Empty；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1065 通过（1062+3）。
 
 > 2026-12-28（round282）水车桶失败退避持久化（不分类失败/不发送）：Game/Waterwheel 新增 WaterwheelBucketFailureCodec（严格 v1 JSON：entries 按 (dayKey,bucketNo) 唯一、逐条 IsValidState 校验）、WaterwheelBucketFailureStore（原子写）与 WaterwheelBucketFailureCoordinator（RecordFailure 仅写纯规则退避结果+读回 SequenceEqual 校验；IsPending 只读；Invalid/IO 失败 Unavailable 不写）。3 新测试，全量 1068 通过（1065+3）。
+> 2026-12-28（round283）：主线轮次预算持久化（Game/PalaceOrders：MainTaskRewardRoundCodec 严格 v1 JSON 含 IsValid 校验、MainTaskRewardRoundFileStore 原子写、MainTaskRewardRoundCoordinator 仅 Accepted 转换写+读回校验，Invalid/Unavailable 不写，不发送/不确认奖励）。3 新测试；全量 1071 通过（1068+3）。
