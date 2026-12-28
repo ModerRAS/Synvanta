@@ -101,14 +101,14 @@
 
 ## 8.2 提交尝试持久化链（round354）
 
-- `MyGardenWorld.Rules/ResidentOrders/ResidentOrderSubmitAttemptRules`（Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 (dayKey, boxId, orderId) 至多一次尝试，拒绝/未知锁定不重交当日订单实例，补位后新 orderId 可再尝试；严格递增 ID、dayKey/orderId 非空、boxId>0、sent>=0；保留 500）+ `ResidentOrderSubmitAttemptCodec`（严格 v1 JSON，7 字段）+ `MyGardenWorld.Game/ResidentOrders/ResidentOrderSubmitAttemptFileStore`（原子写/ExclusiveLease，错误 resident-order-submit-attempt-file-lock-busy/unavailable）+ `ResidentOrderSubmitAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `ResidentOrderSubmitAttemptHostComposition`（仅配置与存储单例）。17 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1505 通过/0 失败。满足 R-13/R-02 提交写前耐久意图；确认只接受调用方声明的权威订单板证据。仍不发送。
+- `MyGardenWorld.Rules/ResidentOrders/ResidentOrderSubmitAttemptRules`（Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；每 (dayKey, boxId, orderId) 至多一次尝试，拒绝/未知锁定不重交当日订单实例，补位后新 orderId 可再尝试；严格递增 ID、dayKey/orderId 非空、boxId>0、sent>=0；上限 500（达上限时 Reserve 失败关闭拒绝，不截断丢弃既有锁））+ `ResidentOrderSubmitAttemptCodec`（严格 v1 JSON，7 字段）+ `MyGardenWorld.Game/ResidentOrders/ResidentOrderSubmitAttemptFileStore`（原子写/ExclusiveLease，错误 resident-order-submit-attempt-file-lock-busy/unavailable）+ `ResidentOrderSubmitAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `ResidentOrderSubmitAttemptHostComposition`（仅配置与存储单例）。17 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1505 通过/0 失败。满足 R-13/R-02 提交写前耐久意图；确认只接受调用方声明的权威订单板证据。仍不发送。
 
 ## 8.1 已落地纯规则（round333）
 
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderMilestoneRules.cs`：里程碑资格纯规则（R-10/R-11/R-12）：完成数按客户端映射 `cntMap[105] + max(cntMap[109]-1, 0) + max(cntMap[116]-1, 0)`；门槛仅取注入配置，`target=1..4`；未进入面板、计数未知、配置缺失/无效、已在 `recvIds`、未达门槛、单档 10 分钟失败冷却均阻断；每轮至多 4 次尝试并按剩余名额截断。
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderBoardRules.cs`：日目标与订单板停止点纯门（R-04/R-08）：日目标默认 200、范围 0..1000（0 关闭），达标只停普通交花单；订单板计数 49/99 为停止点，推进动作阻断。
 - `MyGardenWorld.Rules/ResidentOrders/ResidentOrderRefillRules.cs`：补位 `cdTime` 候选门（R-09）：`cdTime` 仅取订单数据、不写死补位秒数；`cdTime` 未到或未知均排除该 `boxId`，重复/非正 `boxId` 阻断整批。仅资格判定，不发送。
-- `MyGardenWorld.Rules/ResidentOrders/ResidentMilestoneAttemptRules.cs` + `ResidentMilestoneAttemptCodec.cs`：里程碑发奖尝试账本（R-13，round340 增强）：条目带 `dayKey`/`sentUnixMs`/拒绝分类；预留→pending→确认/拒绝四阶段（回包成功只进 pending，拒绝带 AlreadyReceived/PanelNotEntered/Unknown 分类），同一 `(dayKey, target)` 至多一个非拒绝尝试、拒绝不占每轮上限、最多保留 500 条，严格 v1 JSON 编解码。
+- `MyGardenWorld.Rules/ResidentOrders/ResidentMilestoneAttemptRules.cs` + `ResidentMilestoneAttemptCodec.cs`：里程碑发奖尝试账本（R-13，round340 增强）：条目带 `dayKey`/`sentUnixMs`/拒绝分类；预留→pending→确认/拒绝四阶段（回包成功只进 pending，拒绝带 AlreadyReceived/PanelNotEntered/Unknown 分类），同一 `(dayKey, target)` 至多一个非拒绝尝试、拒绝不占每轮上限、上限 500 条（达上限时 Reserve 失败关闭拒绝，不截断丢弃既有锁），严格 v1 JSON 编解码。
 - `MyGardenWorld.Game/ResidentOrders/ResidentMilestoneAttemptFileStore.cs` + `ResidentMilestoneAttemptCoordinator.cs`：原子文件存储（租约化）与写意图优先协调器（租约忙/状态无效均 Unavailable，不写）。
 - `MyGardenWorld.Host/ResidentMilestoneAttemptHostComposition.cs`：仅注册配置与存储单例，不注册 IStrategy/执行器/传输/发送；不发送。
 

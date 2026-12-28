@@ -107,7 +107,9 @@ public static class GardenLandActionAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "garden-land-action-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.Action == action && e.LandId == landId))
             return Rejected(state, "garden-land-action-attempt-land-action-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, action, landId, flowerId, sentUnixMs, GardenLandActionAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "garden-land-action-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, action, landId, flowerId, sentUnixMs, GardenLandActionAttemptPhase.Reserved, NoRejection));
         return new(true, "garden-land-action-attempt-reserved", new(entries));
     }
 
@@ -153,12 +155,6 @@ public static class GardenLandActionAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey) || action is < GardenLandActionKind.Water or > GardenLandActionKind.SpeedUpFree) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Action == action).Select(e => e.LandId).Distinct().OrderBy(id => id).ToArray();
-    }
-
-    private static ImmutableArray<GardenLandActionAttemptEntry> Trim(ImmutableArray<GardenLandActionAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(GardenLandActionAttemptLedger state, long attemptId)

@@ -95,7 +95,9 @@ public static class ResidentOrderSubmitAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "resident-order-submit-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.BoxId == boxId && e.OrderId == orderId))
             return Rejected(state, "resident-order-submit-attempt-order-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, boxId, orderId, sentUnixMs, ResidentOrderSubmitAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "resident-order-submit-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, boxId, orderId, sentUnixMs, ResidentOrderSubmitAttemptPhase.Reserved, NoRejection));
         return new(true, "resident-order-submit-attempt-reserved", new(entries));
     }
 
@@ -141,12 +143,6 @@ public static class ResidentOrderSubmitAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey) || boxId <= 0) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.BoxId == boxId).Select(e => e.OrderId).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray();
-    }
-
-    private static ImmutableArray<ResidentOrderSubmitAttemptEntry> Trim(ImmutableArray<ResidentOrderSubmitAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(ResidentOrderSubmitAttemptLedger state, long attemptId)

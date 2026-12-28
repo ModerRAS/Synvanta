@@ -95,7 +95,9 @@ public static class FlowerRackMakeAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-make-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.ArtId == artId))
             return Rejected(state, "flower-rack-make-attempt-art-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, artId, sentUnixMs, FlowerRackMakeAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "flower-rack-make-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, artId, sentUnixMs, FlowerRackMakeAttemptPhase.Reserved, NoRejection));
         return new(true, "flower-rack-make-attempt-reserved", new(entries));
     }
 
@@ -141,12 +143,6 @@ public static class FlowerRackMakeAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey).Select(e => e.ArtId).Distinct().OrderBy(id => id).ToArray();
-    }
-
-    private static ImmutableArray<FlowerRackMakeAttemptEntry> Trim(ImmutableArray<FlowerRackMakeAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(FlowerRackMakeAttemptLedger state, long attemptId)

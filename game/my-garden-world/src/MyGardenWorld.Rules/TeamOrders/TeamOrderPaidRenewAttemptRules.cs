@@ -91,9 +91,10 @@ public static class TeamOrderPaidRenewAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "team-order-paid-renew-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.ChallengeKey == challengeKey))
             return Rejected(state, "team-order-paid-renew-attempt-challenge-already-attempted");
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "team-order-paid-renew-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, challengeKey, costYuanbao, sentUnixMs, TeamOrderPaidRenewAttemptPhase.Reserved, NoRejection))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
         return new(true, "team-order-paid-renew-attempt-reserved", state with { Entries = entries });
     }
 

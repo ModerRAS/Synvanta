@@ -104,7 +104,9 @@ public static class WeeklyRewardClaimAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "weekly-reward-claim-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.WeekKey == weekKey && e.ClaimKey == claimKey))
             return Rejected(state, "weekly-reward-claim-attempt-claim-week-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, weekKey, family, claimKey, sentUnixMs, WeeklyRewardClaimAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "weekly-reward-claim-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, weekKey, family, claimKey, sentUnixMs, WeeklyRewardClaimAttemptPhase.Reserved, NoRejection));
         return new(true, "weekly-reward-claim-attempt-reserved", new(entries));
     }
 
@@ -157,12 +159,6 @@ public static class WeeklyRewardClaimAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(weekKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.WeekKey == weekKey && e.Phase == WeeklyRewardClaimAttemptPhase.LockedUnknown).Select(e => e.ClaimKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
-    }
-
-    private static ImmutableArray<WeeklyRewardClaimAttemptEntry> Trim(ImmutableArray<WeeklyRewardClaimAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(WeeklyRewardClaimAttemptLedger state, long attemptId)

@@ -102,13 +102,13 @@ public sealed class CyclicStoryVerifier : IActionVerifier
                 return Indeterminate("CyclicStoryReceiptLedgerUnchanged", "A granted receipt reports the baseline ledger, so no transition is proven.");
             return new VerificationResult(VerificationVerdict.Confirmed, EffectObservation.ExpectedStateObserved, CausalityAssessment.ProvenByAuthoritativeLink,
                 [new DecisionReason("CyclicStoryReceiptConfirmed", "A strict authoritative receipt proves the expected ledger transition.")],
-                [], [receipt.Id], [new VerificationProof(VerificationProofKind.AuthoritativeSuccess, "Authoritative cyclic-story reward receipt", [receipt.Id])]);
+                [], [receipt.Id], [new VerificationProof(VerificationProofKind.AuthoritativeSuccess, ReceiptProofBinding.BindingDescription("cyclic-story", "orderIdx", batchId, periodKey, orderIdx, receipt.ReceiptId, receipt.LedgerJson), [receipt.Id])]);
         }
         if (receipt.LedgerJson != expectedLedgerJson)
             return Indeterminate("CyclicStoryReceiptLedgerChangedOnRejection", "A rejected receipt reports a ledger different from the baseline.");
         return new VerificationResult(VerificationVerdict.Failed, EffectObservation.NotObserved, CausalityAssessment.ProvenByAuthoritativeLink,
             [new DecisionReason("CyclicStoryReceiptRejected", "A strict authoritative receipt rejects the reward for this action.")],
-            [], [receipt.Id], [new VerificationProof(VerificationProofKind.AuthoritativeRejection, "Authoritative cyclic-story reward rejection", [receipt.Id])]);
+            [], [receipt.Id], [new VerificationProof(VerificationProofKind.AuthoritativeRejection, ReceiptProofBinding.BindingDescription("cyclic-story", "orderIdx", batchId, periodKey, orderIdx, receipt.ReceiptId, receipt.LedgerJson), [receipt.Id])]);
     }
 
     private static bool ContainsChangedSnapshot(ObservationRecord observation, string baselineLedgerJson)

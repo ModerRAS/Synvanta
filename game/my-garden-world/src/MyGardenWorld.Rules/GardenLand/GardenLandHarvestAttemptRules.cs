@@ -93,7 +93,9 @@ public static class GardenLandHarvestAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "garden-land-harvest-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.LandId == landId))
             return Rejected(state, "garden-land-harvest-attempt-land-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, landId, sentUnixMs, GardenLandHarvestAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "garden-land-harvest-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, landId, sentUnixMs, GardenLandHarvestAttemptPhase.Reserved, NoRejection));
         return new(true, "garden-land-harvest-attempt-reserved", new(entries));
     }
 
@@ -146,12 +148,6 @@ public static class GardenLandHarvestAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == GardenLandHarvestAttemptPhase.LockedUnknown).Select(e => e.LandId).Distinct().OrderBy(id => id).ToArray();
-    }
-
-    private static ImmutableArray<GardenLandHarvestAttemptEntry> Trim(ImmutableArray<GardenLandHarvestAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(GardenLandHarvestAttemptLedger state, long attemptId)

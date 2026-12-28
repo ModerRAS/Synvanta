@@ -55,6 +55,7 @@ public sealed class CyclicStoryRewardReceiptVerifierTests
         Assert.Contains(observation.Id, result.SupportingObservationIds);
         var proof = Assert.Single(result.Proofs);
         Assert.Equal(VerificationProofKind.AuthoritativeSuccess, proof.Kind);
+        Assert.Equal(ReceiptProofBinding.BindingDescription("cyclic-story", "orderIdx", BatchId, PeriodKey, OrderIdx, "receipt-1", CyclicStoryAttemptCodec.Serialize(changed)), proof.Description);
         Assert.Contains(observation.Id, proof.ObservationIds);
     }
 

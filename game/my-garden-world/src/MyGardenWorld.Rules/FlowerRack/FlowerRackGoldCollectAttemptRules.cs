@@ -94,7 +94,9 @@ public static class FlowerRackGoldCollectAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-gold-collect-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.CollectKey == collectKey))
             return Rejected(state, "flower-rack-gold-collect-attempt-collect-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, collectKey, plannedMatureGold, sentUnixMs, FlowerRackGoldCollectAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "flower-rack-gold-collect-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, collectKey, plannedMatureGold, sentUnixMs, FlowerRackGoldCollectAttemptPhase.Reserved, NoRejection));
         return new(true, "flower-rack-gold-collect-attempt-reserved", new(entries));
     }
 
@@ -147,12 +149,6 @@ public static class FlowerRackGoldCollectAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == FlowerRackGoldCollectAttemptPhase.LockedUnknown).Select(e => e.CollectKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
-    }
-
-    private static ImmutableArray<FlowerRackGoldCollectAttemptEntry> Trim(ImmutableArray<FlowerRackGoldCollectAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(FlowerRackGoldCollectAttemptLedger state, long attemptId)

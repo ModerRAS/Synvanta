@@ -55,6 +55,7 @@ public sealed class CyclicNoteRewardReceiptVerifierTests
         Assert.Contains(observation.Id, result.SupportingObservationIds);
         var proof = Assert.Single(result.Proofs);
         Assert.Equal(VerificationProofKind.AuthoritativeSuccess, proof.Kind);
+        Assert.Equal(ReceiptProofBinding.BindingDescription("cyclic-note", "taskId", BatchId, PeriodKey, TaskId, "receipt-1", CyclicNoteAttemptCodec.Serialize(changed)), proof.Description);
         Assert.Contains(observation.Id, proof.ObservationIds);
     }
 

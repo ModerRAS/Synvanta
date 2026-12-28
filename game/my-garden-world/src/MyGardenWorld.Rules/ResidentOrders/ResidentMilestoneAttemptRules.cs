@@ -95,9 +95,10 @@ public static class ResidentMilestoneAttemptRules
             return Rejected(state, "resident-milestone-attempt-tier-already-attempted");
         if (CycleAttemptCount(state, dayKey) >= ResidentOrderMilestoneRules.MaxAttemptsPerCycle)
             return Rejected(state, "resident-milestone-attempt-cycle-limit");
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "resident-milestone-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, target, sentUnixMs, ResidentMilestoneAttemptPhase.Reserved, NoRejection))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
         return new(true, "resident-milestone-attempt-reserved", state with { Entries = entries });
     }
 

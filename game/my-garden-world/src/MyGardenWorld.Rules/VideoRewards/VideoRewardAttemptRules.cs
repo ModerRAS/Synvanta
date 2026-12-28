@@ -87,9 +87,10 @@ public static class VideoRewardAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "video-reward-attempt-id-already-recorded");
         if (state.Entries.Count(e => e.DayKey == dayKey && e.ShareId == shareId && e.Phase != VideoRewardAttemptPhase.Rejected) >= entry.DailyLimit)
             return Rejected(state, "video-reward-attempt-daily-limit");
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "video-reward-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, shareId, sentUnixMs, VideoRewardAttemptPhase.Reserved, NoRejection))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
         return new(true, "video-reward-attempt-reserved", state with { Entries = entries });
     }
 

@@ -86,9 +86,10 @@ public static class FlowerArtFirstShareRules
             return Rejected(state, "flower-art-first-share-already-recorded");
         if (state.Entries.Count(e => e.DayKey == dayKey) >= DailyMaxAttempts)
             return Rejected(state, "flower-art-first-share-daily-limit");
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "flower-art-first-share-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, flowerArtId, FlowerArtFirstSharePhase.Reserved))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
         return new(true, "flower-art-first-share-reserved", state with { Entries = entries });
     }
 

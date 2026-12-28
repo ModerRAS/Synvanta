@@ -93,7 +93,9 @@ public static class MaterialShopPurchaseAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "material-shop-purchase-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.ShopId == shopId))
             return Rejected(state, "material-shop-purchase-attempt-shop-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, shopId, goldCost, sentUnixMs, MaterialShopPurchaseAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "material-shop-purchase-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, shopId, goldCost, sentUnixMs, MaterialShopPurchaseAttemptPhase.Reserved, NoRejection));
         return new(true, "material-shop-purchase-attempt-reserved", new(entries));
     }
 
@@ -146,12 +148,6 @@ public static class MaterialShopPurchaseAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == MaterialShopPurchaseAttemptPhase.LockedUnknown).Select(e => e.ShopId).Distinct().OrderBy(id => id).ToArray();
-    }
-
-    private static ImmutableArray<MaterialShopPurchaseAttemptEntry> Trim(ImmutableArray<MaterialShopPurchaseAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(MaterialShopPurchaseAttemptLedger state, long attemptId)

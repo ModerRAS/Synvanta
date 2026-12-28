@@ -1,14 +1,15 @@
 using MyGardenWorld.Rules.CyclicStory;
+using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Observation;
-using Synvanta.Automation.Contracts.Verification;
 
 namespace MyGardenWorld.Game.CyclicStory;
 
-/// <summary>Persists a verifier-confirmed receipt ledger into the local attempt file store.
-/// Holds the store cooperative exclusive lease across read, evaluation and write/read-back so
-/// a concurrent adopter cannot interleave. This is local bookkeeping only: it never sends a
-/// request, observes a receipt or executes an action. Invalid stored state, a busy lease or
-/// IO failures are reported without writing anything.
+/// <summary>Persists a receipt ledger adopted from a raw action-linked observation.
+// Holds the store cooperative exclusive lease across read, re-verification and write/read-back
+// so a concurrent adopter cannot interleave. Adoption re-verifies the observation itself;
+// no caller-supplied verification result is consulted. This is local bookkeeping only: it
+// never sends a request, observes a receipt or executes an action. Invalid stored state,
+// a busy lease or IO failures are reported without writing anything.
 /// </summary>
 public static class CyclicStoryReceiptAdoptionStore
 {
@@ -20,10 +21,10 @@ public static class CyclicStoryReceiptAdoptionStore
         Unavailable = 3,
     }
 
-    public static AdoptionOutcome TryAdopt(CyclicStoryAttemptFileStore store, VerificationResult result, EventUpdate receipt,
+    public static AdoptionOutcome TryAdopt(CyclicStoryAttemptFileStore store, Observation observation, ActionId actionId,
         long batchId, string periodKey, long orderIdx)
     {
-        if (store is null || result is null || receipt is null)
+        if (store is null || observation is null)
             return AdoptionOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
         if (lease is null)
@@ -32,7 +33,7 @@ public static class CyclicStoryReceiptAdoptionStore
         if (read.Status == CyclicStoryAttemptFileStatus.Invalid)
             return AdoptionOutcome.Unavailable;
         var current = read.Status == CyclicStoryAttemptFileStatus.Valid ? read.Ledger! : CyclicStoryAttemptLedger.Empty;
-        var decision = CyclicStoryReceiptConfirmation.Evaluate(current, result, receipt, batchId, periodKey, orderIdx, out var adopted);
+        var decision = CyclicStoryReceiptConfirmation.Evaluate(current, observation, actionId, batchId, periodKey, orderIdx, out var adopted);
         return decision switch
         {
             CyclicStoryReceiptConfirmation.AdoptionDecision.Reject => AdoptionOutcome.Rejected,

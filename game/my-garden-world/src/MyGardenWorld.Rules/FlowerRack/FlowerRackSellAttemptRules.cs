@@ -94,7 +94,9 @@ public static class FlowerRackSellAttemptRules
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-sell-attempt-id-already-recorded");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.SellKey == sellKey))
             return Rejected(state, "flower-rack-sell-attempt-sell-day-already-attempted");
-        var entries = Trim(state.Entries.Add(new(attemptId, dayKey, sellKey, plannedItemCount, sentUnixMs, FlowerRackSellAttemptPhase.Reserved, NoRejection)));
+        if (state.Entries.Length >= MaxKeptAttempts)
+            return Rejected(state, "flower-rack-sell-attempt-ledger-full");
+        var entries = state.Entries.Add(new(attemptId, dayKey, sellKey, plannedItemCount, sentUnixMs, FlowerRackSellAttemptPhase.Reserved, NoRejection));
         return new(true, "flower-rack-sell-attempt-reserved", new(entries));
     }
 
@@ -147,12 +149,6 @@ public static class FlowerRackSellAttemptRules
     {
         if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == FlowerRackSellAttemptPhase.LockedUnknown).Select(e => e.SellKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
-    }
-
-    private static ImmutableArray<FlowerRackSellAttemptEntry> Trim(ImmutableArray<FlowerRackSellAttemptEntry> entries)
-    {
-        while (entries.Length > MaxKeptAttempts) entries = entries.RemoveAt(0);
-        return entries;
     }
 
     private static int Find(FlowerRackSellAttemptLedger state, long attemptId)

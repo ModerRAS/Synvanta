@@ -40,7 +40,7 @@
 | R-13 | 每轮花架写动作（制作、上架/出售、收取各）必须逐项有上限；旧线由策略额度约束，新实现需显式配置（建议每轮制作至多 1 件、收取至多 1 次，实机确认后定稿） | 必须 | 通用规则；旧确切额度【待核实】 |
 | R-14 | 总开关 `AUTO_HANDLE_FLOWER_RACK`：旧代码 `=== "0"` 关闭；新实现默认关闭整个花架写线，完成新程序真实验证后按子动作单独开放 | 必须 | `work/garden-flower-rack-line.mjs`、通用规则 |
 | R-15 | 首发分享账本：`FLOWER_ART_FIRST_SHARE_IFACE = "gs.usr.share"`、`FLOWER_ART_FIRST_SHARE_ID = 6`、设置键 `claimFlowerArtFirstShareReward`、每日上限 `5`、每轮最多 `1` 次、状态版本 `1`；首次分享记录按日键与花艺来源去重 | 必须 | `work/flower-art-first-share-state.mjs`、`work/flower-art-first-share-reward.mjs` |
-| R-16 | 首发分享只做"首次且当日额度内"的最多一次请求；已被共享账本/设置关闭时不发；分享成功奖励本身的领取规则以分享文档为准，本域不重复实现；账本最多保留 `500` 次尝试记录（`MAX_KEPT_ATTEMPTS`）只影响旧文件大小，不构成额度 | 必须 | `work/flower-art-first-share-state.mjs`、`work/flower-art-first-share-ledger.mjs` |
+| R-16 | 首发分享只做"首次且当日额度内"的最多一次请求；已被共享账本/设置关闭时不发；分享成功奖励本身的领取规则以分享文档为准，本域不重复实现；账本上限 `500` 次尝试记录（`MAX_KEPT_ATTEMPTS`）达上限时 `Reserve` 失败关闭拒绝（`flower-art-first-share-attempt-ledger-full`），不截断丢弃既有 `Pending`/`LockedUnknown`/`Rejected` 锁，不构成额度 | 必须 | `work/flower-art-first-share-state.mjs`、`work/flower-art-first-share-ledger.mjs` |
 | R-17 | 首发分享回包成功不等于奖励到账；账本不得把"请求已发"记成"已奖励"，需等待服务端奖励账本/权威状态确认；不确定时保持 pending，不重发 | 必须 | 通用规则；`work/flower-art-first-share-reward.mjs`（"最多发 1 个 gs.usr.share；两阶段落盘"） |
 | R-18 | 停止/暂停后不再发制作、上架、出售、收取金币、首发分享请求；已派发只收尾 | 必须 | 通用规则 |
 

@@ -8,14 +8,15 @@ using MyGardenWorld.Rules.CyclicStory;
 using MyGardenWorld.Rules.Mail;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Observation;
-using Synvanta.Automation.Contracts.Verification;
 
 namespace MyGardenWorld.Host.Tests;
 
 /// <summary>
-/// Independent negative tests for the receipt-adoption remediation: proof must bind to the exact
-/// receipt (P0-1), the receipt ledger must be the unique legal transition from the current ledger
-/// (P0-2), and coordinators must hold one cooperative exclusive lease across read/evaluate/write (P1).
+/// Independent negative tests for the receipt-adoption remediation: adoption re-verifies the
+/// raw action-linked observation itself (P0-1), the receipt ledger must be the unique legal
+/// transition from the current ledger (P0-2), and coordinators must hold one cooperative
+/// exclusive lease across read/evaluate/write (P1). A caller-supplied verification result
+/// or proof description is never accepted as evidence.
 /// </summary>
 public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
 {
@@ -26,6 +27,8 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     private const long OtherTaskId = 102;
     private const string PeriodKey = "period-1";
     private static readonly DateOnly Period = new(2026, 12, 28);
+    private static readonly UtcInstant Now = new(DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_000L));
+    private static readonly ActionId Action = ActionId.New();
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-remediation-neg-" + Guid.NewGuid().ToString("N"));
 
     private static CyclicStoryAttemptEntry StoryEntry(long attemptId, CyclicStoryAttemptPhase phase, long orderIdx = OrderIdx)
@@ -40,36 +43,15 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     private static CyclicNoteAttemptLedger NoteLedger(params CyclicNoteAttemptEntry[] entries)
         => new(ImmutableArray.Create(entries));
 
-    private static VerificationResult BoundStoryResult(string receiptId, CyclicStoryAttemptLedger ledger,
-        long bindBatch = BatchId, string bindPeriod = PeriodKey, long bindOrder = OrderIdx,
-        ObservationId? proofIdOverride = null, bool emptySupporting = false, bool noProof = false,
-        VerificationVerdict verdict = VerificationVerdict.Confirmed,
-        VerificationProofKind proofKind = VerificationProofKind.AuthoritativeSuccess)
-    {
-        var shared = ObservationId.New();
-        var binding = ReceiptProofBinding.BindingDescription("cyclic-story", "orderIdx", bindBatch, bindPeriod, bindOrder,
-            receiptId, CyclicStoryAttemptCodec.Serialize(ledger));
-        var supporting = emptySupporting ? Array.Empty<ObservationId>() : new[] { shared };
-        var proofs = noProof ? Array.Empty<VerificationProof>()
-            : new[] { new VerificationProof(proofKind, binding, new[] { proofIdOverride ?? shared }) };
-        return new(verdict, EffectObservation.ExpectedStateObserved, CausalityAssessment.ProvenByAuthoritativeLink,
-            [], [], supporting, proofs);
-    }
+    private static Observation StoryObservation(EventUpdate receipt, ActionId? actionId = null, ObservationProcessingStatus status = ObservationProcessingStatus.Applied)
+        => new(ObservationId.New(), 1, CyclicStoryEvaluationContracts.Source, null, actionId, Now, CyclicStoryEvaluationContracts.ProtocolVersion, null,
+            new RawPayload(CyclicStoryEvaluationContracts.PayloadContentType, []), CyclicStoryEvaluationContracts.Normalizer,
+            CyclicStoryEvaluationContracts.StateSchema, [receipt], status, null);
 
-    private static VerificationResult BoundNoteResult(string receiptId, CyclicNoteAttemptLedger ledger,
-        long bindBatch = BatchId, string bindPeriod = PeriodKey, long bindTask = TaskId,
-        ObservationId? proofIdOverride = null, bool emptySupporting = false, bool noProof = false,
-        VerificationVerdict verdict = VerificationVerdict.Confirmed)
-    {
-        var shared = ObservationId.New();
-        var binding = ReceiptProofBinding.BindingDescription("cyclic-note", "taskId", bindBatch, bindPeriod, bindTask,
-            receiptId, CyclicNoteAttemptCodec.Serialize(ledger));
-        var supporting = emptySupporting ? Array.Empty<ObservationId>() : new[] { shared };
-        var proofs = noProof ? Array.Empty<VerificationProof>()
-            : new[] { new VerificationProof(VerificationProofKind.AuthoritativeSuccess, binding, new[] { proofIdOverride ?? shared }) };
-        return new(verdict, EffectObservation.ExpectedStateObserved, CausalityAssessment.ProvenByAuthoritativeLink,
-            [], [], supporting, proofs);
-    }
+    private static Observation NoteObservation(EventUpdate receipt, ActionId? actionId = null, ObservationProcessingStatus status = ObservationProcessingStatus.Applied)
+        => new(ObservationId.New(), 1, CyclicNoteEvaluationContracts.Source, null, actionId, Now, CyclicNoteEvaluationContracts.ProtocolVersion, null,
+            new RawPayload(CyclicNoteEvaluationContracts.PayloadContentType, []), CyclicNoteEvaluationContracts.Normalizer,
+            CyclicNoteEvaluationContracts.StateSchema, [receipt], status, null);
 
     private static EventUpdate StoryReceipt(string receiptId, CyclicStoryAttemptLedger ledger,
         long batch = BatchId, string period = PeriodKey, long order = OrderIdx, string outcome = "granted")
@@ -78,14 +60,6 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     private static EventUpdate NoteReceipt(string receiptId, CyclicNoteAttemptLedger ledger,
         long batch = BatchId, string period = PeriodKey, long task = TaskId, string outcome = "granted")
         => CyclicNoteRewardReceipt.CreateEventUpdate(batch, period, task, outcome, receiptId, CyclicNoteAttemptCodec.Serialize(ledger));
-
-    private static VerificationResult BoundStoryResultForJson(string receiptId, string ledgerJson)
-    {
-        var shared = ObservationId.New();
-        var binding = ReceiptProofBinding.BindingDescription("cyclic-story", "orderIdx", BatchId, PeriodKey, OrderIdx, receiptId, ledgerJson);
-        return new(VerificationVerdict.Confirmed, EffectObservation.ExpectedStateObserved, CausalityAssessment.ProvenByAuthoritativeLink,
-            [], [], [shared], [new VerificationProof(VerificationProofKind.AuthoritativeSuccess, binding, [shared])]);
-    }
 
     private static EventUpdate ManualStoryReceipt(string receiptId, string ledgerJson)
         => new EventUpdate(
@@ -103,116 +77,38 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
                         new DomainField("ledgerJson", new TextValue(ledgerJson)),
                     ])));
 
-    private static void AssertStoryReject(CyclicStoryAttemptLedger current, VerificationResult result, EventUpdate receipt)
+    private static void AssertStoryReject(CyclicStoryAttemptLedger current, EventUpdate receipt,
+        ActionId? actionId = null, ObservationProcessingStatus status = ObservationProcessingStatus.Applied)
     {
         Assert.Equal(CyclicStoryReceiptConfirmation.AdoptionDecision.Reject,
-            CyclicStoryReceiptConfirmation.Evaluate(current, result, receipt, BatchId, PeriodKey, OrderIdx, out var adopted));
+            CyclicStoryReceiptConfirmation.Evaluate(current, StoryObservation(receipt, actionId ?? Action, status), Action, BatchId, PeriodKey, OrderIdx, out var adopted));
         Assert.Null(adopted);
     }
 
-    private static void AssertNoteReject(CyclicNoteAttemptLedger current, VerificationResult result, EventUpdate receipt)
+    private static void AssertNoteReject(CyclicNoteAttemptLedger current, EventUpdate receipt,
+        ActionId? actionId = null, ObservationProcessingStatus status = ObservationProcessingStatus.Applied)
     {
         Assert.Equal(CyclicNoteReceiptConfirmation.AdoptionDecision.Reject,
-            CyclicNoteReceiptConfirmation.Evaluate(current, result, receipt, BatchId, PeriodKey, TaskId, out var adopted));
+            CyclicNoteReceiptConfirmation.Evaluate(current, NoteObservation(receipt, actionId ?? Action, status), Action, BatchId, PeriodKey, TaskId, out var adopted));
         Assert.Null(adopted);
     }
 
-    // P0-1: proof must bind to the actual receipt.
+    // P0-1: adoption re-verifies the raw observation; receipt identity, target, link and
+    // status all come from the observation itself, never from a caller-supplied result.
     [Fact]
-    public void Story_proof_bound_to_wrong_batch_is_rejected()
+    public void Story_receipt_for_wrong_batch_is_rejected()
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, bindBatch: 999), StoryReceipt("receipt-1", confirmed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed, batch: 999));
     }
 
     [Fact]
-    public void Story_proof_bound_to_wrong_period_is_rejected()
+    public void Story_receipt_for_wrong_period_is_rejected()
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, bindPeriod: "period-2"), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_proof_bound_to_wrong_order_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, bindOrder: OtherOrderIdx), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_proof_bound_to_other_receipt_id_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-other", confirmed), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_proof_bound_to_other_ledger_digest_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        var inFlight = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", inFlight), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_proof_observation_outside_supporting_set_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, proofIdOverride: ObservationId.New()), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_empty_supporting_observations_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, emptySupporting: true), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_missing_proof_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, noProof: true), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_non_authoritative_proof_kind_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, proofKind: VerificationProofKind.AuthoritativeRejection), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_failed_verdict_with_bound_proof_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, verdict: VerificationVerdict.Failed), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_indeterminate_verdict_with_bound_proof_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed, verdict: VerificationVerdict.Indeterminate), StoryReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Story_rejected_outcome_receipt_is_rejected()
-    {
-        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed), StoryReceipt("receipt-1", confirmed, outcome: "rejected"));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed, period: "period-2"));
     }
 
     [Fact]
@@ -220,7 +116,45 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed), StoryReceipt("receipt-1", confirmed, order: OtherOrderIdx));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed, order: OtherOrderIdx));
+    }
+
+    [Fact]
+    public void Story_receipt_in_unlinked_observation_is_rejected()
+    {
+        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
+        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed), actionId: ActionId.New());
+    }
+
+    [Fact]
+    public void Story_receipt_in_quarantined_observation_is_rejected()
+    {
+        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
+        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed), status: ObservationProcessingStatus.Quarantined);
+    }
+
+    [Fact]
+    public void Story_rejected_outcome_receipt_is_rejected()
+    {
+        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
+        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed, outcome: "rejected"));
+    }
+
+    [Fact]
+    public void Story_observation_with_two_distinct_receipts_is_rejected()
+    {
+        var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
+        var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
+        var observation = new Observation(ObservationId.New(), 1, CyclicStoryEvaluationContracts.Source, null, Action, Now,
+            CyclicStoryEvaluationContracts.ProtocolVersion, null, new RawPayload(CyclicStoryEvaluationContracts.PayloadContentType, []),
+            CyclicStoryEvaluationContracts.Normalizer, CyclicStoryEvaluationContracts.StateSchema,
+            [StoryReceipt("receipt-1", confirmed), StoryReceipt("receipt-2", confirmed)], ObservationProcessingStatus.Applied, null);
+        Assert.Equal(CyclicStoryReceiptConfirmation.AdoptionDecision.Reject,
+            CyclicStoryReceiptConfirmation.Evaluate(current, observation, Action, BatchId, PeriodKey, OrderIdx, out var adopted));
+        Assert.Null(adopted);
     }
 
     // P0-2: receipt ledger must be the unique legal transition from the current ledger.
@@ -229,13 +163,13 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight), StoryEntry(2, CyclicStoryAttemptPhase.Confirmed, OtherOrderIdx));
         var deletion = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", deletion), StoryReceipt("receipt-1", deletion));
+        AssertStoryReject(current, StoryReceipt("receipt-1", deletion));
         var path = Path.Combine(_directory, "attempts.json");
         var store = new CyclicStoryAttemptFileStore(path);
         store.Write(current);
         var before = File.ReadAllText(path);
         Assert.Equal(CyclicStoryReceiptAdoptionStore.AdoptionOutcome.Rejected,
-            CyclicStoryReceiptAdoptionStore.TryAdopt(store, BoundStoryResult("receipt-1", deletion), StoryReceipt("receipt-1", deletion), BatchId, PeriodKey, OrderIdx));
+            CyclicStoryReceiptAdoptionStore.TryAdopt(store, StoryObservation(StoryReceipt("receipt-1", deletion), Action), Action, BatchId, PeriodKey, OrderIdx));
         Assert.Equal(before, File.ReadAllText(path));
     }
 
@@ -244,7 +178,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight), StoryEntry(2, CyclicStoryAttemptPhase.Confirmed, OtherOrderIdx));
         var regressed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed), StoryEntry(2, CyclicStoryAttemptPhase.BusinessRejected, OtherOrderIdx));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", regressed), StoryReceipt("receipt-1", regressed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", regressed));
     }
 
     [Fact]
@@ -252,7 +186,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
         var inserted = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed), StoryEntry(2, CyclicStoryAttemptPhase.Confirmed, OtherOrderIdx));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", inserted), StoryReceipt("receipt-1", inserted));
+        AssertStoryReject(current, StoryReceipt("receipt-1", inserted));
     }
 
     [Fact]
@@ -260,7 +194,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
         var inserted = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed), StoryEntry(2, CyclicStoryAttemptPhase.InFlight, OtherOrderIdx));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", inserted), StoryReceipt("receipt-1", inserted));
+        AssertStoryReject(current, StoryReceipt("receipt-1", inserted));
     }
 
     [Fact]
@@ -268,7 +202,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Pending));
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed), StoryReceipt("receipt-1", confirmed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed));
     }
 
     [Fact]
@@ -276,14 +210,14 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.BusinessRejected));
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", confirmed), StoryReceipt("receipt-1", confirmed));
+        AssertStoryReject(current, StoryReceipt("receipt-1", confirmed));
     }
 
     [Fact]
     public void Story_equal_unconfirmed_ledger_is_rejected()
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", current), StoryReceipt("receipt-1", current));
+        AssertStoryReject(current, StoryReceipt("receipt-1", current));
     }
 
     [Fact]
@@ -291,7 +225,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Unknown));
         var stale = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
-        AssertStoryReject(current, BoundStoryResult("receipt-1", stale), StoryReceipt("receipt-1", stale));
+        AssertStoryReject(current, StoryReceipt("receipt-1", stale));
     }
 
     [Fact]
@@ -302,25 +236,16 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
         const string duplicateJson = "{\"version\":1,\"entries\":[" +
             "{\"attemptId\":1,\"batchId\":77,\"periodKey\":\"period-1\",\"orderIdx\":3,\"phase\":3}," +
             "{\"attemptId\":1,\"batchId\":77,\"periodKey\":\"period-1\",\"orderIdx\":4,\"phase\":3}]}";
-        AssertStoryReject(current, BoundStoryResultForJson("receipt-1", duplicateJson), ManualStoryReceipt("receipt-1", duplicateJson));
+        AssertStoryReject(current, ManualStoryReceipt("receipt-1", duplicateJson));
     }
 
     // Note mirrors of the same defects.
     [Fact]
-    public void Note_proof_bound_to_wrong_task_is_rejected()
+    public void Note_receipt_for_other_task_is_rejected()
     {
         var current = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.InFlight));
         var confirmed = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.Confirmed));
-        AssertNoteReject(current, BoundNoteResult("receipt-1", confirmed, bindTask: OtherTaskId), NoteReceipt("receipt-1", confirmed));
-    }
-
-    [Fact]
-    public void Note_proof_bound_to_other_ledger_digest_is_rejected()
-    {
-        var current = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.InFlight));
-        var confirmed = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.Confirmed));
-        var inFlight = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.InFlight));
-        AssertNoteReject(current, BoundNoteResult("receipt-1", inFlight), NoteReceipt("receipt-1", confirmed));
+        AssertNoteReject(current, NoteReceipt("receipt-1", confirmed, task: OtherTaskId));
     }
 
     [Fact]
@@ -328,7 +253,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.InFlight), NoteEntry(2, CyclicNoteAttemptPhase.Confirmed, OtherTaskId));
         var deletion = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.Confirmed));
-        AssertNoteReject(current, BoundNoteResult("receipt-1", deletion), NoteReceipt("receipt-1", deletion));
+        AssertNoteReject(current, NoteReceipt("receipt-1", deletion));
     }
 
     [Fact]
@@ -336,14 +261,14 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     {
         var current = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.Pending));
         var confirmed = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.Confirmed));
-        AssertNoteReject(current, BoundNoteResult("receipt-1", confirmed), NoteReceipt("receipt-1", confirmed));
+        AssertNoteReject(current, NoteReceipt("receipt-1", confirmed));
     }
 
     [Fact]
     public void Note_equal_unconfirmed_ledger_is_rejected()
     {
         var current = NoteLedger(NoteEntry(1, CyclicNoteAttemptPhase.InFlight));
-        AssertNoteReject(current, BoundNoteResult("receipt-1", current), NoteReceipt("receipt-1", current));
+        AssertNoteReject(current, NoteReceipt("receipt-1", current));
     }
 
     // P1: one cooperative exclusive lease across read, evaluate and write.
@@ -356,15 +281,15 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
         store.Write(inFlight);
         var before = File.ReadAllText(path);
-        var receipt = StoryReceipt("receipt-1", confirmed);
+        var observation = StoryObservation(StoryReceipt("receipt-1", confirmed), Action);
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         Assert.Equal(CyclicStoryReceiptAdoptionStore.AdoptionOutcome.Unavailable,
-            CyclicStoryReceiptAdoptionStore.TryAdopt(store, BoundStoryResult("receipt-1", confirmed), receipt, BatchId, PeriodKey, OrderIdx));
+            CyclicStoryReceiptAdoptionStore.TryAdopt(store, observation, Action, BatchId, PeriodKey, OrderIdx));
         Assert.Equal(before, File.ReadAllText(path));
         held.Dispose();
         Assert.Equal(CyclicStoryReceiptAdoptionStore.AdoptionOutcome.Adopted,
-            CyclicStoryReceiptAdoptionStore.TryAdopt(store, BoundStoryResult("receipt-1", confirmed), receipt, BatchId, PeriodKey, OrderIdx));
+            CyclicStoryReceiptAdoptionStore.TryAdopt(store, observation, Action, BatchId, PeriodKey, OrderIdx));
         Assert.Equal(confirmed, store.Read().Ledger);
     }
 
