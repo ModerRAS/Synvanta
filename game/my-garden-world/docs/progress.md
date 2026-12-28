@@ -2241,3 +2241,4 @@
 > 2026-12-28（round289）：花升级尝试 Host 注册（Host/FlowerUpgradeAttemptHostComposition：仅注册配置单例与 FlowerUpgradeAttemptFileStore 单例（显式路径），不注册 IStrategy/执行器/传输/发送器；null/空白路径拒绝）。2 新测试；全量 1088 通过（1086+2）。仍无发送/确认真实升级。
 > 2026-12-28（round290）：Cultivation 本地尝试与冷却 Host 注册（Host/CultivationActivityHostComposition：仅注册配置与 CultivationAttemptFileStore/CultivationCooldownFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1090 通过（1088+2）。仍无发送/真实到账确认。
 > 2026-12-28（round291）：月花尝试 Host 注册（Host/MonthFlowerActivityHostComposition：仅注册配置与 MonthFlowerAttemptFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1092 通过（1090+2）。仍无发送/真实到账确认。
+> 2026-12-28（round292）：主线任务奖励尝试与轮次 Host 注册（Host/MainTaskRewardHostComposition：仅注册配置与 MainTaskRewardAttemptFileStore/MainTaskRewardRoundFileStore 单例，不注册 IStrategy/执行器/传输；空白路径拒绝）。2 新测试；全量 1094 通过（1092+2）。仍无发送/真实到账确认。
