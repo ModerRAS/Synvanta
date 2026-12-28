@@ -1,4 +1,4 @@
-﻿using MyGardenWorld.Game.SpecialOrders;
+using MyGardenWorld.Game.SpecialOrders;
 using MyGardenWorld.Rules.SpecialOrders;
 
 namespace MyGardenWorld.Host.Tests;
@@ -42,6 +42,25 @@ public sealed class SpecialOrderStockFreezeCoordinatorTests : IDisposable
         Assert.False(SpecialOrderStockFreezeCoordinator.EvaluateFreeze(store, changed, 2).Decision.FreezeActive);
         Assert.Equal(SpecialOrderStockFreezeCoordinator.CoordinatorOutcome.Rejected,
             SpecialOrderStockFreezeCoordinator.RecordShortage(store, Fingerprint(), 999, 0));
+    }
+
+    [Fact]
+    public void Leased_record_and_evaluate_work_and_busy_lease_fails_conservative()
+    {
+        var store = Store();
+        Assert.Equal(SpecialOrderStockFreezeCoordinator.CoordinatorOutcome.Applied,
+            SpecialOrderStockFreezeCoordinator.RecordShortage(store, Fingerprint(), 101, 2));
+        var blocked = SpecialOrderStockFreezeCoordinator.EvaluateFreeze(store, Fingerprint(), 2);
+        Assert.False(blocked.StoreUnavailable); Assert.True(blocked.Decision.FreezeActive);
+        using var held = store.TryAcquireExclusiveLease(out var holdError);
+        Assert.NotNull(held); Assert.Null(holdError);
+        Assert.Equal(SpecialOrderStockFreezeCoordinator.CoordinatorOutcome.Unavailable,
+            SpecialOrderStockFreezeCoordinator.RecordShortage(store, Fingerprint(), 101, 2));
+        var leaseBlocked = SpecialOrderStockFreezeCoordinator.EvaluateFreeze(store, Fingerprint(), 3);
+        Assert.True(leaseBlocked.StoreUnavailable); Assert.True(leaseBlocked.Decision.FreezeActive);
+        Assert.Equal("special-stock-freeze-store-unavailable-conservative", leaseBlocked.Decision.Reason);
+        held.Dispose();
+        Assert.False(SpecialOrderStockFreezeCoordinator.EvaluateFreeze(store, Fingerprint(), 3).Decision.FreezeActive);
     }
 
     [Fact]

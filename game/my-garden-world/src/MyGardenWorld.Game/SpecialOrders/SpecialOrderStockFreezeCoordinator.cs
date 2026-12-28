@@ -22,6 +22,8 @@ public static class SpecialOrderStockFreezeCoordinator
     public static CoordinatorOutcome RecordShortage(SpecialOrderStockFreezeFileStore store, SpecialOrderFingerprint? fingerprint, long missingFlowerId, long observedInventoryAtError)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null) return CoordinatorOutcome.Unavailable;
         var read = store.Read();
         if (read.Status == SpecialOrderStockFreezeFileStatus.Invalid) return CoordinatorOutcome.Unavailable;
         var freeze = SpecialOrderStockFreezeRules.TryRecordShortage(fingerprint, missingFlowerId, observedInventoryAtError);
@@ -40,6 +42,9 @@ public static class SpecialOrderStockFreezeCoordinator
     public static FreezeEvaluation EvaluateFreeze(SpecialOrderStockFreezeFileStore store, SpecialOrderFingerprint? currentFingerprint, long? observedMissingInventory)
     {
         if (store is null)
+            return new(new SpecialOrderStockFreezeDecision(true, "special-stock-freeze-store-unavailable-conservative"), true);
+        using var lease = store.TryAcquireExclusiveLease(out _);
+        if (lease is null)
             return new(new SpecialOrderStockFreezeDecision(true, "special-stock-freeze-store-unavailable-conservative"), true);
         var read = store.Read();
         if (read.Status == SpecialOrderStockFreezeFileStatus.Invalid)
