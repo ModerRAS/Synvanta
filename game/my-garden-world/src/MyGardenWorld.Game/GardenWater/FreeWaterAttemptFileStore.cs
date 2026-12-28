@@ -28,8 +28,6 @@ public sealed class FreeWaterAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(FreeWaterAttemptFileStatus.Invalid, null, "free-water-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(FreeWaterAttemptFileStatus.Missing, null, null);
             try
             {
                 var json = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class FreeWaterAttemptFileStore
                     ? new(FreeWaterAttemptFileStatus.Valid, ledger, null)
                     : new(FreeWaterAttemptFileStatus.Invalid, null, error ?? "free-water-attempt-file-read-failed");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(FreeWaterAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             { return new(FreeWaterAttemptFileStatus.Invalid, null, "free-water-attempt-file-read-failed"); }
         }
@@ -46,6 +47,7 @@ public sealed class FreeWaterAttemptFileStore
     {
         lock (_gate)
         {
+            if (Directory.Exists(_path)) return false;
             try
             {
                 var json = FreeWaterAttemptCodec.Serialize(ledger);
@@ -54,6 +56,7 @@ public sealed class FreeWaterAttemptFileStore
                 var temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
                 File.WriteAllText(temp, json, new UTF8Encoding(false));
                 File.Move(temp, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) return false;
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)

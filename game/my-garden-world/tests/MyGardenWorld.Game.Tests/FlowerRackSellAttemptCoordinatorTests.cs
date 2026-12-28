@@ -50,4 +50,18 @@ public sealed class FlowerRackSellAttemptCoordinatorTests
         Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.LockedUnknown, FlowerRackSellAttemptCoordinator.MarkLockedUnknown(store, 2));
         Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.NotPending, FlowerRackSellAttemptCoordinator.MarkConfirmed(store, 1));
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new FlowerRackSellAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackSellAttemptCoordinator.Reserve(store, 5, "2026-12-28", "sell-batch-1", 3, 1000));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, FlowerRackSellAttemptCoordinator.Reserve(store, 2, "2026-12-28", "sell-batch-2", 3, 1001));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackSellAttemptCoordinator.Reserve(store, 6, "2026-12-28", "sell-batch-2", 3, 1001));
+        var read = store.Read();
+        Assert.Equal(FlowerRackSellAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

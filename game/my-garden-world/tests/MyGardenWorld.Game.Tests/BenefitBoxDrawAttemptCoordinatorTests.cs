@@ -51,4 +51,18 @@ public sealed class BenefitBoxDrawAttemptCoordinatorTests
         Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Pending, BenefitBoxDrawAttemptCoordinator.MarkPending(store, 2));
         Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.LockedUnknown, BenefitBoxDrawAttemptCoordinator.MarkLockedUnknown(store, 2));
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new BenefitBoxDrawAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Reserved, BenefitBoxDrawAttemptCoordinator.Reserve(store, 5, "2026-12-28", 1, 1000));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, BenefitBoxDrawAttemptCoordinator.Reserve(store, 2, "2026-12-28", 2, 1001));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Reserved, BenefitBoxDrawAttemptCoordinator.Reserve(store, 6, "2026-12-28", 2, 1001));
+        var read = store.Read();
+        Assert.Equal(BenefitBoxDrawAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

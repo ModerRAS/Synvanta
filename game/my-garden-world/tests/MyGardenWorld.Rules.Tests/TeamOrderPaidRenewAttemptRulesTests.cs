@@ -88,4 +88,14 @@ public sealed class TeamOrderPaidRenewAttemptRulesTests
         Assert.Equal(2, attempted.Count); Assert.Equal("c1", attempted[0]); Assert.Equal("c2", attempted[1]);
         Assert.Empty(TeamOrderPaidRenewAttemptRules.LockedChallengeKeys(state));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = TeamOrderPaidRenewAttemptRules.Reserve(TeamOrderPaidRenewAttemptLedger.Empty, 5, "c1", 100, 100);
+        Assert.True(first.Accepted);
+        var smaller = TeamOrderPaidRenewAttemptRules.Reserve(first.State, 2, "c2", 100, 101);
+        Assert.False(smaller.Accepted); Assert.Equal("team-order-paid-renew-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(TeamOrderPaidRenewAttemptRules.Reserve(first.State, 6, "c2", 100, 101).Accepted);
+    }
 }

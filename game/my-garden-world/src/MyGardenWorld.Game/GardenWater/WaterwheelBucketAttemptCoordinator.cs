@@ -22,6 +22,7 @@ public static class WaterwheelBucketAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(WaterwheelBucketAttemptFileStore store, long attemptId, string dayKey, long bucketNo, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class WaterwheelBucketAttemptCoordinator
             return transition.Reason switch
             {
                 "waterwheel-bucket-attempt-attempt-id-already-exists" => CoordinatorOutcome.AlreadyRecorded,
+                "waterwheel-bucket-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "waterwheel-bucket-attempt-bucket-day-already-attempted" => CoordinatorOutcome.BucketDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

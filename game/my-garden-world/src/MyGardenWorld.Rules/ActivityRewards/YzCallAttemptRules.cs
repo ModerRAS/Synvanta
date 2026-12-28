@@ -77,8 +77,10 @@ public static class YzCallAttemptRules
         if (attemptId <= 0) return Rejected(state, "yzcall-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "yzcall-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "yzcall-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "yzcall-attempt-id-not-increasing");
         if (state.Entries.Any(e => Equals(e.Key, key))) return Rejected(state, "yzcall-attempt-target-already-recorded");
         var next = state with { Entries = state.Entries.Add(new(attemptId, key!, YzCallAttemptPhase.Reserved)).Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId)) };
+        if (!IsValid(next)) return Rejected(state, "yzcall-attempt-state-invalid");
         return new(true, "yzcall-attempt-reserved", next);
     }
 

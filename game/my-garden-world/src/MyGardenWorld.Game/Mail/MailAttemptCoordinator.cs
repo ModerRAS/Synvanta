@@ -17,6 +17,7 @@ public static class MailAttemptCoordinator
         AlreadyRecorded = 2,
         NotReserved = 3,
         Unavailable = 4,
+        IdNotIncreasing = 5,
     }
 
     public static CoordinatorOutcome Reserve(MailAttemptFileStore store, long attemptId, long msId, long allId)
@@ -29,9 +30,12 @@ public static class MailAttemptCoordinator
         var current = read.Status == MailAttemptFileStatus.Valid ? read.Ledger! : MailAttemptLedger.Empty;
         var transition = MailAttemptRules.Reserve(current, attemptId, new MailAttemptKey(msId, allId));
         if (!transition.Accepted)
+        {
+            if (transition.Reason == "mail-attempt-id-not-increasing") return CoordinatorOutcome.IdNotIncreasing;
             return transition.Reason == "mail-attempt-target-already-recorded" || transition.Reason == "mail-attempt-id-already-recorded"
                 ? CoordinatorOutcome.AlreadyRecorded
                 : CoordinatorOutcome.Unavailable;
+        }
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 

@@ -28,8 +28,6 @@ public sealed class FlowerArtFirstShareFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(FlowerArtFirstShareFileStatus.Invalid, null, "flower-art-first-share-file-read-failed");
-            if (!File.Exists(_path)) return new(FlowerArtFirstShareFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class FlowerArtFirstShareFileStore
                     ? new(FlowerArtFirstShareFileStatus.Valid, ledger, null)
                     : new(FlowerArtFirstShareFileStatus.Invalid, null, error ?? "flower-art-first-share-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(FlowerArtFirstShareFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(FlowerArtFirstShareFileStatus.Invalid, null, "flower-art-first-share-file-read-failed"); }
         }
@@ -48,6 +49,7 @@ public sealed class FlowerArtFirstShareFileStore
         var json = FlowerArtFirstShareCodec.Serialize(ledger);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Flower-art first-share path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -59,6 +61,7 @@ public sealed class FlowerArtFirstShareFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

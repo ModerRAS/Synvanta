@@ -93,12 +93,15 @@ public static class FlowerRackMakeAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || artId <= 0 || sentUnixMs < 0)
             return Rejected(state, "flower-rack-make-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-make-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "flower-rack-make-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.ArtId == artId))
             return Rejected(state, "flower-rack-make-attempt-art-day-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "flower-rack-make-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, artId, sentUnixMs, FlowerRackMakeAttemptPhase.Reserved, NoRejection));
-        return new(true, "flower-rack-make-attempt-reserved", new(entries));
+        var next = new FlowerRackMakeAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "flower-rack-make-attempt-state-invalid");
+        return new(true, "flower-rack-make-attempt-reserved", next);
     }
 
     public static FlowerRackMakeAttemptTransition MarkPending(FlowerRackMakeAttemptLedger? state, long attemptId)

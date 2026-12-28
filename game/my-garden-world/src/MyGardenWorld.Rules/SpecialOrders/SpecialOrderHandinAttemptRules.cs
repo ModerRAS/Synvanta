@@ -80,10 +80,12 @@ public static class SpecialOrderHandinAttemptRules
         if (!Enum.IsDefined(kind)) return Rejected(state, "special-handin-attempt-kind-invalid");
         if (!SpecialOrderStockFreezeRules.IsValidFingerprint(fingerprint)) return Rejected(state, "special-handin-attempt-fingerprint-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "special-handin-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "special-handin-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.Kind == kind && SpecialOrderStockFreezeRules.Matches(e.Fingerprint, fingerprint))) return Rejected(state, "special-handin-attempt-order-already-recorded");
         if (state.Entries.Any(e => e.Phase is SpecialOrderHandinAttemptPhase.Pending or SpecialOrderHandinAttemptPhase.InFlight or SpecialOrderHandinAttemptPhase.Unknown))
             return Rejected(state, "special-handin-attempt-unresolved-blocks");
         var next = state with { Entries = state.Entries.Add(new(attemptId, kind, fingerprint!, SpecialOrderHandinAttemptPhase.Pending)).Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId)) };
+        if (!IsValid(next)) return Rejected(state, "special-handin-attempt-state-invalid");
         return new(true, "special-handin-attempt-reserved-in-memory", next);
     }
 

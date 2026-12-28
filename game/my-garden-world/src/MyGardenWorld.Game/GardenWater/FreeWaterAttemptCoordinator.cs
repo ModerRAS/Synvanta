@@ -22,6 +22,7 @@ public static class FreeWaterAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(FreeWaterAttemptFileStore store, long attemptId, string dayKey, long slotIndex, long sentUnixMs)
@@ -37,6 +38,7 @@ public static class FreeWaterAttemptCoordinator
             return transition.Reason switch
             {
                 "free-water-attempt-duplicate-attempt-id" => CoordinatorOutcome.AlreadyRecorded,
+                "free-water-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "free-water-attempt-slot-day-already-attempted" => CoordinatorOutcome.SlotDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

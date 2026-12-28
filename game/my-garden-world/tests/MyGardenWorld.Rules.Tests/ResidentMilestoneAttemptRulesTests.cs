@@ -68,4 +68,14 @@ public sealed class ResidentMilestoneAttemptRulesTests
         var p = ResidentMilestoneAttemptRules.MarkPending(r.State, 1);
         Assert.False(ResidentMilestoneAttemptRules.MarkRejected(p.State, 1, (ResidentMilestoneRejectionCategory)9).Accepted);
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 5, "2026-12-28", 1, 100);
+        Assert.True(first.Accepted);
+        var smaller = ResidentMilestoneAttemptRules.Reserve(first.State, 2, "2026-12-28", 2, 101);
+        Assert.False(smaller.Accepted); Assert.Equal("resident-milestone-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(ResidentMilestoneAttemptRules.Reserve(first.State, 6, "2026-12-28", 2, 101).Accepted);
+    }
 }

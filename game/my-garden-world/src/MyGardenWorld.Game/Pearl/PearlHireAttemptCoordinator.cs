@@ -19,6 +19,7 @@ public static class PearlHireAttemptCoordinator
         NotReserved = 4,
         NotAttempted = 5,
         Unavailable = 6,
+        IdNotIncreasing = 7,
     }
 
     public static CoordinatorOutcome Reserve(PearlHireAttemptFileStore store, long attemptId, long cycleId, long candidateUid)
@@ -31,9 +32,12 @@ public static class PearlHireAttemptCoordinator
         var current = read.Status == PearlHireAttemptFileStatus.Valid ? read.Ledger! : PearlHireAttemptLedger.Empty;
         var transition = PearlHireAttemptRules.Reserve(current, attemptId, cycleId, candidateUid);
         if (!transition.Accepted)
+        {
+            if (transition.Reason == "pearl-hire-attempt-id-not-increasing") return CoordinatorOutcome.IdNotIncreasing;
             return transition.Reason is "pearl-hire-attempt-id-already-recorded" or "pearl-hire-attempt-cycle-already-recorded"
                 ? CoordinatorOutcome.AlreadyRecorded
                 : CoordinatorOutcome.Unavailable;
+        }
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 

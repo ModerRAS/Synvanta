@@ -50,4 +50,18 @@ public sealed class WaterwheelBucketAttemptCoordinatorTests
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.LockedUnknown, WaterwheelBucketAttemptCoordinator.MarkLockedUnknown(store, 2));
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.NotPending, WaterwheelBucketAttemptCoordinator.MarkConfirmed(store, 1));
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new WaterwheelBucketAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 5, "2026-12-28", 4, 1000));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, WaterwheelBucketAttemptCoordinator.Reserve(store, 2, "2026-12-28", 5, 1001));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 6, "2026-12-28", 5, 1001));
+        var read = store.Read();
+        Assert.Equal(WaterwheelBucketAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

@@ -51,4 +51,14 @@ public sealed class CustomerOrderSubmitAttemptRulesTests
         Assert.Equal(new long[] { 7, 9 }, attempted.ToArray());
         Assert.Empty(CustomerOrderSubmitAttemptRules.AttemptedNpcIdsForDay(second.State!, "2026-12-29"));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = CustomerOrderSubmitAttemptRules.Reserve(CustomerOrderSubmitAttemptLedger.Empty, 5, "2026-12-28", 7, "fp-9", 1000);
+        Assert.True(first.Accepted);
+        var smaller = CustomerOrderSubmitAttemptRules.Reserve(first.State, 2, "2026-12-28", 8, "fp-10", 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("customer-order-submit-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
+        Assert.True(CustomerOrderSubmitAttemptRules.Reserve(first.State, 6, "2026-12-28", 8, "fp-10", 1001).Accepted);
+    }
 }

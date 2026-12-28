@@ -26,8 +26,6 @@ public sealed class MainTaskRewardRoundFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(MainTaskRewardRoundFileStatus.Invalid, null, "main-task-round-file-read-failed");
-            if (!File.Exists(_path)) return new(MainTaskRewardRoundFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -35,6 +33,9 @@ public sealed class MainTaskRewardRoundFileStore
                     ? new(MainTaskRewardRoundFileStatus.Valid, state, null)
                     : new(MainTaskRewardRoundFileStatus.Invalid, null, error ?? "main-task-round-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(MainTaskRewardRoundFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(MainTaskRewardRoundFileStatus.Invalid, null, "main-task-round-file-read-failed"); }
         }
@@ -46,6 +47,7 @@ public sealed class MainTaskRewardRoundFileStore
         var json = MainTaskRewardRoundCodec.Serialize(state);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Round budget path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -57,6 +59,7 @@ public sealed class MainTaskRewardRoundFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

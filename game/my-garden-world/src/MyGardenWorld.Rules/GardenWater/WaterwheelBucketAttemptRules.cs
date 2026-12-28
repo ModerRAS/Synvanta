@@ -78,12 +78,15 @@ public static class WaterwheelBucketAttemptRules
         if (bucketNo <= 0) return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-bucket-no-invalid");
         if (sentUnixMs < 0) return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-sent-time-invalid");
         if (state.Entries.Any(e => e.AttemptId == attemptId)) return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-attempt-id-already-exists");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.BucketNo == bucketNo))
             return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-bucket-day-already-attempted");
         if (state.Entries.Length >= MaxRetainedEntries)
             return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-ledger-full");
         var entries = state.Entries.Add(new WaterwheelBucketAttemptEntry(attemptId, dayKey, bucketNo, sentUnixMs, WaterwheelBucketAttemptPhase.Reserved, -1));
-        return WaterwheelBucketAttemptTransition.AcceptedState(new WaterwheelBucketAttemptLedger(entries));
+        var next = new WaterwheelBucketAttemptLedger(entries);
+        if (!IsValid(next)) return WaterwheelBucketAttemptTransition.Rejected("waterwheel-bucket-attempt-state-invalid");
+        return WaterwheelBucketAttemptTransition.AcceptedState(next);
     }
 
     private static WaterwheelBucketAttemptTransition Transition(WaterwheelBucketAttemptLedger? state, long attemptId, WaterwheelBucketAttemptPhase from, WaterwheelBucketAttemptPhase to, int rejection, string notPhaseReason)

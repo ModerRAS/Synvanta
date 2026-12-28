@@ -67,4 +67,15 @@ public sealed class SpecialOrderHandinAttemptRulesTests
         Assert.Equal(good, copy);
         Assert.NotEqual(good, good with { Entries = good.Entries.SetItem(0, good.Entries[0] with { Phase = SpecialOrderHandinAttemptPhase.Unknown }) });
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = SpecialOrderHandinAttemptRules.Reserve(Empty, 5, SpecialOrderKind.Satin, Fp());
+        Assert.True(first.Accepted);
+        var smaller = SpecialOrderHandinAttemptRules.Reserve(first.State, 2, SpecialOrderKind.Satin, Fp(npc: 9));
+        Assert.False(smaller.Accepted); Assert.Equal("special-handin-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        var settled = SpecialOrderHandinAttemptRules.SettleInFlight(SpecialOrderHandinAttemptRules.MarkInFlight(first.State, 5).State, 5, SpecialOrderHandinOutcome.Confirmed).State;
+        Assert.True(SpecialOrderHandinAttemptRules.Reserve(settled, 6, SpecialOrderKind.Satin, Fp(npc: 9)).Accepted);
+    }
 }

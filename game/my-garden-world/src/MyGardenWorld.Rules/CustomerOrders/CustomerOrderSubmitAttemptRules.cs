@@ -75,12 +75,15 @@ public static class CustomerOrderSubmitAttemptRules
         if (string.IsNullOrWhiteSpace(orderFingerprint)) return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-fingerprint-invalid");
         if (sentUnixMs < 0) return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-sent-time-invalid");
         if (state.Entries.Any(e => e.AttemptId == attemptId)) return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-attempt-id-already-exists");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.NpcId == npcId && e.OrderFingerprint == orderFingerprint))
             return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-npc-day-already-attempted");
         if (state.Entries.Length >= MaxRetainedEntries)
             return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-ledger-full");
         var entries = state.Entries.Add(new CustomerOrderSubmitAttemptEntry(attemptId, dayKey, npcId, orderFingerprint, sentUnixMs, CustomerOrderSubmitAttemptPhase.Reserved, -1));
-        return CustomerOrderSubmitAttemptTransition.AcceptedState(new CustomerOrderSubmitAttemptLedger(entries));
+        var next = new CustomerOrderSubmitAttemptLedger(entries);
+        if (!IsValid(next)) return CustomerOrderSubmitAttemptTransition.Rejected("customer-order-submit-attempt-state-invalid");
+        return CustomerOrderSubmitAttemptTransition.AcceptedState(next);
     }
 
     private static CustomerOrderSubmitAttemptTransition Transition(CustomerOrderSubmitAttemptLedger? state, long attemptId, CustomerOrderSubmitAttemptPhase from, CustomerOrderSubmitAttemptPhase to, int rejection, string notPhaseReason)

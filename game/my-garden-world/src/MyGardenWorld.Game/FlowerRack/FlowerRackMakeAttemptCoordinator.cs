@@ -22,6 +22,7 @@ public static class FlowerRackMakeAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(FlowerRackMakeAttemptFileStore store, long attemptId, string dayKey, long artId, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class FlowerRackMakeAttemptCoordinator
             return transition.Reason switch
             {
                 "flower-rack-make-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "flower-rack-make-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "flower-rack-make-attempt-art-day-already-attempted" => CoordinatorOutcome.ArtDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

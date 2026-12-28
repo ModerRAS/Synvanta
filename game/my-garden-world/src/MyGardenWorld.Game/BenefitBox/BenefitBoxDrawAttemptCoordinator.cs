@@ -22,6 +22,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(BenefitBoxDrawAttemptFileStore store, long attemptId, string dayKey, long drawNo, long sentUnixMs)
@@ -37,6 +38,7 @@ public static class BenefitBoxDrawAttemptCoordinator
             return transition.Reason switch
             {
                 "benefit-box-draw-attempt-duplicate-attempt-id" => CoordinatorOutcome.AlreadyRecorded,
+                "benefit-box-draw-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "benefit-box-draw-attempt-draw-day-already-attempted" => CoordinatorOutcome.DrawDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

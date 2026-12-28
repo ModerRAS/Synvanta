@@ -372,12 +372,16 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
         var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-concurrent.json"));
         var results = new YzCallAttemptCoordinator.CoordinatorOutcome[16];
         // The lease is non-blocking: a busy attempt reports Unavailable, so callers retry it.
+        // AttemptIds must reserve in increasing order, so gate each iteration on the previous id.
+        var nextAllowed = 1;
         Parallel.For(0, 16, i =>
         {
+            while (Volatile.Read(ref nextAllowed) != i + 1) Thread.Sleep(1);
             var outcome = YzCallAttemptCoordinator.Reserve(store, i + 1, 5800 + i, Period);
             while (outcome == YzCallAttemptCoordinator.CoordinatorOutcome.Unavailable)
                 outcome = YzCallAttemptCoordinator.Reserve(store, i + 1, 5800 + i, Period);
             results[i] = outcome;
+            Interlocked.Increment(ref nextAllowed);
         });
         Assert.All(results, outcome => Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, outcome));
         var read = store.Read();
@@ -398,7 +402,10 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
             results[i] = outcome;
         });
         Assert.Equal(1, results.Count(outcome => outcome == YzCallAttemptCoordinator.CoordinatorOutcome.Reserved));
-        Assert.Equal(7, results.Count(outcome => outcome == YzCallAttemptCoordinator.CoordinatorOutcome.AlreadyRecorded));
+        // Losers are rejected either because the key is already recorded or because their
+        // attemptId is no longer increasing once a larger id has won the race.
+        Assert.Equal(7, results.Count(outcome => outcome is YzCallAttemptCoordinator.CoordinatorOutcome.AlreadyRecorded
+            or YzCallAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing));
         var read = store.Read();
         Assert.Single(read.Ledger!.Entries);
     }

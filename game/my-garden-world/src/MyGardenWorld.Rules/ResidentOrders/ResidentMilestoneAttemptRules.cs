@@ -91,6 +91,7 @@ public static class ResidentMilestoneAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || sentUnixMs < 0 || target is < 1 or > 4)
             return Rejected(state, "resident-milestone-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "resident-milestone-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "resident-milestone-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.Target == target && e.Phase != ResidentMilestoneAttemptPhase.Rejected))
             return Rejected(state, "resident-milestone-attempt-tier-already-attempted");
         if (CycleAttemptCount(state, dayKey) >= ResidentOrderMilestoneRules.MaxAttemptsPerCycle)
@@ -99,7 +100,9 @@ public static class ResidentMilestoneAttemptRules
             return Rejected(state, "resident-milestone-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, target, sentUnixMs, ResidentMilestoneAttemptPhase.Reserved, NoRejection))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        return new(true, "resident-milestone-attempt-reserved", state with { Entries = entries });
+        var next = state with { Entries = entries };
+        if (!IsValid(next)) return Rejected(state, "resident-milestone-attempt-state-invalid");
+        return new(true, "resident-milestone-attempt-reserved", next);
     }
 
     public static ResidentMilestoneAttemptTransition MarkPending(ResidentMilestoneAttemptLedger? state, long attemptId)

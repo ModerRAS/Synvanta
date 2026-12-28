@@ -28,7 +28,6 @@ public sealed class WeeklyRewardActionCooldownFileStore
     {
         lock (_gate)
         {
-            if (!File.Exists(_path)) return new(WeeklyRewardActionCooldownFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -36,6 +35,9 @@ public sealed class WeeklyRewardActionCooldownFileStore
                     ? new(WeeklyRewardActionCooldownFileStatus.Valid, cooldown, null)
                     : new(WeeklyRewardActionCooldownFileStatus.Invalid, null, error ?? "weekly-cooldown-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(WeeklyRewardActionCooldownFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(WeeklyRewardActionCooldownFileStatus.Invalid, null, "weekly-cooldown-file-read-failed"); }
         }
@@ -47,6 +49,7 @@ public sealed class WeeklyRewardActionCooldownFileStore
         var json = WeeklyRewardActionCooldownCodec.Serialize(cooldown);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Weekly cooldown path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -58,6 +61,7 @@ public sealed class WeeklyRewardActionCooldownFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

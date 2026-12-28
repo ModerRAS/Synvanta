@@ -75,12 +75,16 @@ public static class PearlDailyFreeAttemptRules
         var valid = state!;
         if (FindById(valid, attemptId) >= 0)
             return PearlDailyFreeAttemptTransition.Rejected("pearl-daily-free-attempt-attempt-id-already-recorded");
+        if (valid.Entries.Length > 0 && attemptId <= valid.Entries[^1].AttemptId)
+            return PearlDailyFreeAttemptTransition.Rejected("pearl-daily-free-attempt-id-not-increasing");
         if (valid.Entries.Any(e => string.Equals(e.DayKey, dayKey, StringComparison.Ordinal)))
             return PearlDailyFreeAttemptTransition.Rejected("pearl-daily-free-attempt-day-already-attempted");
         if (valid.Entries.Length >= MaxKeptAttempts)
             return PearlDailyFreeAttemptTransition.Rejected("pearl-daily-free-attempt-ledger-full");
         var entry = new PearlDailyFreeAttemptEntry(attemptId, dayKey, sentUnixMs, PearlDailyFreeAttemptPhase.Reserved, -1);
-        return PearlDailyFreeAttemptTransition.AcceptedState(new PearlDailyFreeAttemptLedger(valid.Entries.Add(entry)));
+        var next = new PearlDailyFreeAttemptLedger(valid.Entries.Add(entry));
+        if (!IsValid(next)) return PearlDailyFreeAttemptTransition.Rejected("pearl-daily-free-attempt-invalid-input");
+        return PearlDailyFreeAttemptTransition.AcceptedState(next);
     }
 
     public static PearlDailyFreeAttemptTransition MarkPending(PearlDailyFreeAttemptLedger? state, long attemptId) =>

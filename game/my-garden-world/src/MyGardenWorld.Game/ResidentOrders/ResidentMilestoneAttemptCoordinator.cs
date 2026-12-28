@@ -22,6 +22,7 @@ public static class ResidentMilestoneAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(ResidentMilestoneAttemptFileStore store, long attemptId, string dayKey, int target, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class ResidentMilestoneAttemptCoordinator
             return transition.Reason switch
             {
                 "resident-milestone-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "resident-milestone-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "resident-milestone-attempt-tier-already-attempted" => CoordinatorOutcome.TierAlreadyAttempted,
                 "resident-milestone-attempt-cycle-limit" => CoordinatorOutcome.CycleLimit,
                 _ => CoordinatorOutcome.Unavailable,

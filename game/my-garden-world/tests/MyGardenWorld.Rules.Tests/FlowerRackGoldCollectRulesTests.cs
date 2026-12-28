@@ -60,6 +60,16 @@ public sealed class FlowerRackGoldCollectRulesTests
         Assert.Equal(FlowerRackGoldReceiptVerdict.Indeterminate, FlowerRackGoldReceiptRules.Evaluate(100, 112, null, 0).Verdict);
     }
 
+    [Theory]
+    [InlineData(-1, 112, 2, 0)]
+    [InlineData(100, -1, 2, 0)]
+    [InlineData(100, 112, -1, 0)]
+    [InlineData(100, 112, 0, -1)]
+    public void receipt_negative_counts_are_indeterminate(long gb, long ga, int mb, int ma)
+    {
+        Assert.Equal(FlowerRackGoldReceiptVerdict.Indeterminate, FlowerRackGoldReceiptRules.Evaluate(gb, ga, mb, ma).Verdict);
+    }
+
     [Fact]
     public void receipt_without_mature_gold_is_failed()
     {

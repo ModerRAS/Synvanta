@@ -59,4 +59,14 @@ public sealed class YzCallAttemptRulesTests
         Assert.False(YzCallAttemptCodec.TryDeserialize("{\"version\":1,\"entries\":[{\"attemptId\":1,\"batchId\":5801,\"period\":\"2026-13-01\",\"phase\":0}]}", out _, out _));
         Assert.False(YzCallAttemptCodec.TryDeserialize("{\"version\":1,\"entries\":[{\"attemptId\":1,\"batchId\":5801,\"period\":\"2026-12-28\",\"phase\":9}]}", out _, out _));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = YzCallAttemptRules.Reserve(YzCallAttemptLedger.Empty, 5, new YzCallAttemptKey(5801, Period));
+        Assert.True(first.Accepted);
+        var smaller = YzCallAttemptRules.Reserve(first.State, 2, new YzCallAttemptKey(5802, Period));
+        Assert.False(smaller.Accepted); Assert.Equal("yzcall-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(YzCallAttemptRules.Reserve(first.State, 6, new YzCallAttemptKey(5802, Period)).Accepted);
+    }
 }

@@ -31,7 +31,6 @@ public sealed class ShareRewardCultivationCooldownFileStore
     {
         lock (_gate)
         {
-            if (!File.Exists(_path)) return new(ShareRewardCooldownFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -39,6 +38,9 @@ public sealed class ShareRewardCultivationCooldownFileStore
                     ? new(ShareRewardCooldownFileStatus.Valid, cooldown, null)
                     : new(ShareRewardCooldownFileStatus.Invalid, null, error ?? "share-cooldown-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(ShareRewardCooldownFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return new(ShareRewardCooldownFileStatus.Invalid, null, "share-cooldown-read-failed");
@@ -61,6 +63,7 @@ public sealed class ShareRewardCultivationCooldownFileStore
         var json = Serialize(cooldown);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cooldown path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -68,6 +71,7 @@ public sealed class ShareRewardCultivationCooldownFileStore
             {
                 File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

@@ -22,6 +22,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(FlowerRackGoldCollectAttemptFileStore store, long attemptId, string dayKey, string collectKey, int plannedMatureGold, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
             return transition.Reason switch
             {
                 "flower-rack-gold-collect-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "flower-rack-gold-collect-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "flower-rack-gold-collect-attempt-collect-day-already-attempted" => CoordinatorOutcome.CollectDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

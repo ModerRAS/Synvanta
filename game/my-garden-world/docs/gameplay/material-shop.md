@@ -105,7 +105,7 @@
 
 ## 8.2 购买尝试持久化链（round342）
 
-- `MyGardenWorld.Rules/MaterialShop/MaterialShopPurchaseAttemptRules.cs`：购买尝试账本纯规则：Reserved→Pending→Confirmed / LockedUnknown / Rejected 五阶段；每 `(dayKey,shopId)` 至多一次尝试，拒绝与未知锁定不重试当日；`IsValid` 要求 attemptId 严格递增、shopId>0、goldCost>0、sentUnixMs>=0；保留最近 500 条。
+- `MyGardenWorld.Rules/MaterialShop/MaterialShopPurchaseAttemptRules.cs`：购买尝试账本纯规则：Reserved→Pending→Confirmed / LockedUnknown / Rejected 五阶段；每 `(dayKey,shopId)` 至多一次尝试，拒绝与未知锁定不重试当日；`IsValid` 要求 attemptId 严格递增、shopId>0、goldCost>0、sentUnixMs>=0；满 500 条时 Reserve 失败关闭拒绝（`material-shop-purchase-attempt-ledger-full`），不截断丢弃既有锁。
 - `MyGardenWorld.Game/MaterialShop/MaterialShopPurchaseAttemptCodec.cs` + `MaterialShopPurchaseAttemptFileStore.cs`：严格 v1 JSON 编解码（恰 7 字段）+ 租约文件存储（原子写、ExclusiveLease；租约忙 `material-shop-purchase-attempt-file-lock-busy`、不可用 `material-shop-purchase-attempt-file-lock-unavailable`）。
 - `MyGardenWorld.Game/MaterialShop/MaterialShopPurchaseAttemptCoordinator.cs`：Reserve→Pending→Confirmed / LockedUnknown / Rejected；租约忙或内容无效返回 Unavailable 且不改文件；写后回读验证。
 - `MyGardenWorld.Host/MaterialShopPurchaseAttemptHostComposition.cs`：仅注册配置与存储单例，不注册策略/执行器/传输/写路径。仍不发送，确认只接受权威证据。

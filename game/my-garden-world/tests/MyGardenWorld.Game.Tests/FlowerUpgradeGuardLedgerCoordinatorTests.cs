@@ -71,14 +71,14 @@ public sealed class FlowerUpgradeGuardLedgerCoordinatorTests
     }
 
     [Fact]
-    public void Write_failure_is_reported_without_a_durable_state_and_cleans_temporary_file()
+    public void Directory_target_is_reported_without_a_durable_state_and_cleans_temporary_file()
     {
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-coord-fail-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
             Directory.CreateDirectory(path);
             var result = Coordinator(path).Reserve(T0, Utc8, Cost);
-            Assert.False(result.Accepted); Assert.Equal("flower-upgrade-ledger-write-failed", result.Reason); Assert.Null(result.State);
+            Assert.False(result.Accepted); Assert.Equal("flower-upgrade-ledger-file-read-failed", result.Reason); Assert.Null(result.State);
             Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
             Assert.True(Directory.Exists(path));
         }

@@ -22,6 +22,7 @@ public static class CustomerOrderSubmitAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(CustomerOrderSubmitAttemptFileStore store, long attemptId, string dayKey, long npcId, string orderFingerprint, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class CustomerOrderSubmitAttemptCoordinator
             return transition.Reason switch
             {
                 "customer-order-submit-attempt-attempt-id-already-exists" => CoordinatorOutcome.AlreadyRecorded,
+                "customer-order-submit-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "customer-order-submit-attempt-npc-day-already-attempted" => CoordinatorOutcome.NpcDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

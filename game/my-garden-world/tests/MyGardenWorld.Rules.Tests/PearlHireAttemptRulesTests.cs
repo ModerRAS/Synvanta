@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using MyGardenWorld.Rules.Pearl;
 using Xunit;
 
@@ -90,5 +90,15 @@ public sealed class PearlHireAttemptRulesTests
             "{\"version\":1,\"entries\":[{\"attemptId\":1,\"cycleId\":10,\"candidateUid\":77,\"phase\":0},{\"attemptId\":2,\"cycleId\":10,\"candidateUid\":88,\"phase\":0}]}",
             out _, out var e2));
         Assert.Equal("pearl-hire-attempt-state-invalid", e2);
+    }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = PearlHireAttemptRules.Reserve(PearlHireAttemptLedger.Empty, 5, 10, 77);
+        Assert.True(first.Accepted);
+        var smaller = PearlHireAttemptRules.Reserve(first.State, 2, 11, 78);
+        Assert.False(smaller.Accepted); Assert.Equal("pearl-hire-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(PearlHireAttemptRules.Reserve(first.State, 6, 11, 78).Accepted);
     }
 }

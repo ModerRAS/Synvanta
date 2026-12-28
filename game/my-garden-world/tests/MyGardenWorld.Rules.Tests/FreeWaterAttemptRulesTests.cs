@@ -70,4 +70,14 @@ public sealed class FreeWaterAttemptRulesTests
         Assert.True(FreeWaterAttemptRules.IsValid(full));
         Assert.Equal("free-water-attempt-ledger-full", FreeWaterAttemptRules.Reserve(full, FreeWaterAttemptRules.MaxKeptAttempts + 1, "2026-12-29", 0, 1000).Reason);
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = FreeWaterAttemptRules.Reserve(FreeWaterAttemptLedger.Empty, 5, "2026-12-28", 0, 1000);
+        Assert.True(first.Accepted);
+        var smaller = FreeWaterAttemptRules.Reserve(first.State, 2, "2026-12-28", 1, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("free-water-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
+        Assert.True(FreeWaterAttemptRules.Reserve(first.State, 6, "2026-12-28", 1, 1001).Accepted);
+    }
 }

@@ -26,8 +26,6 @@ public sealed class PalaceOrderShortageFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(PalaceOrderShortageFileStatus.Invalid, null, "palace-shortage-file-read-failed");
-            if (!File.Exists(_path)) return new(PalaceOrderShortageFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -35,6 +33,9 @@ public sealed class PalaceOrderShortageFileStore
                     ? new(PalaceOrderShortageFileStatus.Valid, record, null)
                     : new(PalaceOrderShortageFileStatus.Invalid, null, error ?? "palace-shortage-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(PalaceOrderShortageFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(PalaceOrderShortageFileStatus.Invalid, null, "palace-shortage-file-read-failed"); }
         }
@@ -45,6 +46,7 @@ public sealed class PalaceOrderShortageFileStore
         var json = PalaceOrderShortageCodec.Serialize(record);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Palace shortage path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -56,6 +58,7 @@ public sealed class PalaceOrderShortageFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

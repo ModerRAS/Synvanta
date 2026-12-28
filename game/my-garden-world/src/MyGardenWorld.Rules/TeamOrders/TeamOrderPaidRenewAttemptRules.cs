@@ -89,13 +89,16 @@ public static class TeamOrderPaidRenewAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(challengeKey) || costYuanbao <= 0 || sentUnixMs < 0)
             return Rejected(state, "team-order-paid-renew-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "team-order-paid-renew-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "team-order-paid-renew-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.ChallengeKey == challengeKey))
             return Rejected(state, "team-order-paid-renew-attempt-challenge-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "team-order-paid-renew-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, challengeKey, costYuanbao, sentUnixMs, TeamOrderPaidRenewAttemptPhase.Reserved, NoRejection))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        return new(true, "team-order-paid-renew-attempt-reserved", state with { Entries = entries });
+        var next = state with { Entries = entries };
+        if (!IsValid(next)) return Rejected(state, "team-order-paid-renew-attempt-state-invalid");
+        return new(true, "team-order-paid-renew-attempt-reserved", next);
     }
 
     public static TeamOrderPaidRenewAttemptTransition MarkPending(TeamOrderPaidRenewAttemptLedger? state, long attemptId)

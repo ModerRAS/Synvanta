@@ -32,8 +32,6 @@ public sealed class CyclicNoteRewardEvidenceFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(CyclicNoteRewardEvidenceFileStatus.Invalid, null, "cyclic-note-evidence-file-read-failed");
-            if (!File.Exists(_path)) return new(CyclicNoteRewardEvidenceFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -41,6 +39,9 @@ public sealed class CyclicNoteRewardEvidenceFileStore
                     ? new(CyclicNoteRewardEvidenceFileStatus.Valid, evidence, null)
                     : new(CyclicNoteRewardEvidenceFileStatus.Invalid, null, error ?? "cyclic-note-evidence-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(CyclicNoteRewardEvidenceFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(CyclicNoteRewardEvidenceFileStatus.Invalid, null, "cyclic-note-evidence-file-read-failed"); }
         }
@@ -52,6 +53,7 @@ public sealed class CyclicNoteRewardEvidenceFileStore
         var json = CyclicNoteRewardClaimEvidenceCodec.Serialize(evidence);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cyclic-note evidence path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -63,6 +65,7 @@ public sealed class CyclicNoteRewardEvidenceFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

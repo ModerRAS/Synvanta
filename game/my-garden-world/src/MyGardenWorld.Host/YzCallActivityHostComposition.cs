@@ -23,7 +23,7 @@ public static class YzCallActivityHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new YzCallAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new YzCallAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

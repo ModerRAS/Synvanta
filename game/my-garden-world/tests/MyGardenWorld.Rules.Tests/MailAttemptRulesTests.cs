@@ -63,4 +63,14 @@ public sealed class MailAttemptRulesTests
         Assert.False(MailAttemptCodec.TryDeserialize("{\"version\":1,\"entries\":[{\"attemptId\":1,\"msId\":0,\"allId\":0,\"phase\":0}]}", out _, out _));
         Assert.False(MailAttemptCodec.TryDeserialize("not-json", out _, out _));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = MailAttemptRules.Reserve(MailAttemptLedger.Empty, 5, new MailAttemptKey(42, 0));
+        Assert.True(first.Accepted);
+        var smaller = MailAttemptRules.Reserve(first.State, 2, new MailAttemptKey(43, 0));
+        Assert.False(smaller.Accepted); Assert.Equal("mail-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(MailAttemptRules.Reserve(first.State, 6, new MailAttemptKey(43, 0)).Accepted);
+    }
 }

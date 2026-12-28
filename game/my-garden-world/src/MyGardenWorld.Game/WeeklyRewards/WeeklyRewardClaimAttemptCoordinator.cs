@@ -22,6 +22,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(WeeklyRewardClaimAttemptFileStore store, long attemptId, string weekKey, WeeklyRewardClaimFamily family, string claimKey, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
             return transition.Reason switch
             {
                 "weekly-reward-claim-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "weekly-reward-claim-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "weekly-reward-claim-attempt-claim-week-already-attempted" => CoordinatorOutcome.ClaimWeekAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

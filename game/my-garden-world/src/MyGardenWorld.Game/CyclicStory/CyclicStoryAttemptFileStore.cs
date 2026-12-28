@@ -32,8 +32,6 @@ public sealed class CyclicStoryAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(CyclicStoryAttemptFileStatus.Invalid, null, "cyclic-story-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(CyclicStoryAttemptFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -41,6 +39,9 @@ public sealed class CyclicStoryAttemptFileStore
                     ? new(CyclicStoryAttemptFileStatus.Valid, ledger, null)
                     : new(CyclicStoryAttemptFileStatus.Invalid, null, error ?? "cyclic-story-attempt-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(CyclicStoryAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(CyclicStoryAttemptFileStatus.Invalid, null, "cyclic-story-attempt-file-read-failed"); }
         }
@@ -52,6 +53,7 @@ public sealed class CyclicStoryAttemptFileStore
         var json = CyclicStoryAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cyclic-story attempt path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -63,6 +65,7 @@ public sealed class CyclicStoryAttemptFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

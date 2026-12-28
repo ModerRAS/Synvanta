@@ -78,10 +78,12 @@ public static class CyclicNoteAttemptRules
         if (attemptId <= 0) return Rejected(state, "cyclic-note-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "cyclic-note-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "cyclic-note-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "cyclic-note-attempt-id-not-increasing");
         if (state.Entries.Any(e => Equals(e.Key, key))) return Rejected(state, "cyclic-note-attempt-target-already-recorded");
         if (state.Entries.Any(e => e.Phase is CyclicNoteAttemptPhase.Pending or CyclicNoteAttemptPhase.InFlight or CyclicNoteAttemptPhase.Unknown))
             return Rejected(state, "cyclic-note-attempt-unresolved-blocks");
         var next = state with { Entries = state.Entries.Add(new(attemptId, key!, CyclicNoteAttemptPhase.Pending)).Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId)) };
+        if (!IsValid(next)) return Rejected(state, "cyclic-note-attempt-state-invalid");
         return new(true, "cyclic-note-attempt-reserved-in-memory", next);
     }
 

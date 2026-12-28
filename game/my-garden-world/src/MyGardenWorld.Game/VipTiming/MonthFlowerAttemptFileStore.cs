@@ -28,7 +28,6 @@ public sealed class MonthFlowerAttemptFileStore
     {
         lock (_gate)
         {
-            if (!File.Exists(_path)) return new(MonthFlowerAttemptFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -36,6 +35,9 @@ public sealed class MonthFlowerAttemptFileStore
                     ? new(MonthFlowerAttemptFileStatus.Valid, state, null)
                     : new(MonthFlowerAttemptFileStatus.Invalid, null, error ?? "month-flower-attempt-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(MonthFlowerAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return new(MonthFlowerAttemptFileStatus.Invalid, null, "month-flower-attempt-file-read-failed");
@@ -49,6 +51,7 @@ public sealed class MonthFlowerAttemptFileStore
         var json = MonthFlowerAttemptCodec.Serialize(state);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Month-flower attempt path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -60,6 +63,7 @@ public sealed class MonthFlowerAttemptFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

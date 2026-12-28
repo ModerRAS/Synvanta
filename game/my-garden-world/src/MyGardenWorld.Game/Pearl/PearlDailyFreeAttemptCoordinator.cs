@@ -22,6 +22,7 @@ public static class PearlDailyFreeAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(PearlDailyFreeAttemptFileStore store, long attemptId, string dayKey, long sentUnixMs)
@@ -37,6 +38,7 @@ public static class PearlDailyFreeAttemptCoordinator
             return transition.Reason switch
             {
                 "pearl-daily-free-attempt-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "pearl-daily-free-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "pearl-daily-free-attempt-day-already-attempted" => CoordinatorOutcome.DayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

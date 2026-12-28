@@ -23,7 +23,7 @@ public static class MailActivityHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new MailAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new MailAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

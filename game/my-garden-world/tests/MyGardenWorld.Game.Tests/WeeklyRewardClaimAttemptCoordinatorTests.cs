@@ -50,4 +50,18 @@ public sealed class WeeklyRewardClaimAttemptCoordinatorTests
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.LockedUnknown, WeeklyRewardClaimAttemptCoordinator.MarkLockedUnknown(store, 2));
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.NotPending, WeeklyRewardClaimAttemptCoordinator.MarkConfirmed(store, 1));
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new WeeklyRewardClaimAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.Reserved, WeeklyRewardClaimAttemptCoordinator.Reserve(store, 5, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:42", 1000));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, WeeklyRewardClaimAttemptCoordinator.Reserve(store, 2, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:43", 1001));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.Reserved, WeeklyRewardClaimAttemptCoordinator.Reserve(store, 6, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:43", 1001));
+        var read = store.Read();
+        Assert.Equal(WeeklyRewardClaimAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

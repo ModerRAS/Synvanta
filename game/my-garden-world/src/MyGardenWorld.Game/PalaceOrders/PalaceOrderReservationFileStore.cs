@@ -26,8 +26,6 @@ public sealed class PalaceOrderReservationFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(PalaceOrderReservationFileStatus.Invalid, null, "palace-reservation-file-read-failed");
-            if (!File.Exists(_path)) return new(PalaceOrderReservationFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -35,6 +33,9 @@ public sealed class PalaceOrderReservationFileStore
                     ? new(PalaceOrderReservationFileStatus.Valid, reservation, null)
                     : new(PalaceOrderReservationFileStatus.Invalid, null, error ?? "palace-reservation-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(PalaceOrderReservationFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(PalaceOrderReservationFileStatus.Invalid, null, "palace-reservation-file-read-failed"); }
         }
@@ -45,6 +46,7 @@ public sealed class PalaceOrderReservationFileStore
         var json = PalaceOrderReservationCodec.Serialize(reservation);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Palace reservation path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -56,6 +58,7 @@ public sealed class PalaceOrderReservationFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

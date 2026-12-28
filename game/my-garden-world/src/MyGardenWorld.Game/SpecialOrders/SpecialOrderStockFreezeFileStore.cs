@@ -26,8 +26,6 @@ public sealed class SpecialOrderStockFreezeFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(SpecialOrderStockFreezeFileStatus.Invalid, null, "special-stock-freeze-file-read-failed");
-            if (!File.Exists(_path)) return new(SpecialOrderStockFreezeFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -35,6 +33,9 @@ public sealed class SpecialOrderStockFreezeFileStore
                     ? new(SpecialOrderStockFreezeFileStatus.Valid, freeze, null)
                     : new(SpecialOrderStockFreezeFileStatus.Invalid, null, error ?? "special-stock-freeze-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(SpecialOrderStockFreezeFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(SpecialOrderStockFreezeFileStatus.Invalid, null, "special-stock-freeze-file-read-failed"); }
         }
@@ -45,6 +46,7 @@ public sealed class SpecialOrderStockFreezeFileStore
         var json = SpecialOrderStockFreezeCodec.Serialize(freeze);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Stock freeze path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -56,6 +58,7 @@ public sealed class SpecialOrderStockFreezeFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

@@ -51,4 +51,14 @@ public sealed class WaterwheelBucketAttemptRulesTests
         Assert.Equal(new long[] { 4, 9 }, attempted.ToArray());
         Assert.Empty(WaterwheelBucketAttemptRules.AttemptedBucketNosForDay(second.State!, "2026-12-29"));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = WaterwheelBucketAttemptRules.Reserve(WaterwheelBucketAttemptLedger.Empty, 5, "2026-12-28", 4, 1000);
+        Assert.True(first.Accepted);
+        var smaller = WaterwheelBucketAttemptRules.Reserve(first.State, 2, "2026-12-28", 5, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("waterwheel-bucket-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
+        Assert.True(WaterwheelBucketAttemptRules.Reserve(first.State, 6, "2026-12-28", 5, 1001).Accepted);
+    }
 }

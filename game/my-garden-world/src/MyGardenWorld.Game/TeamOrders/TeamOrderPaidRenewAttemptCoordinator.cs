@@ -22,6 +22,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(TeamOrderPaidRenewAttemptFileStore store, long attemptId, string challengeKey, long costYuanbao, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
             return transition.Reason switch
             {
                 "team-order-paid-renew-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "team-order-paid-renew-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "team-order-paid-renew-attempt-challenge-already-attempted" => CoordinatorOutcome.ChallengeAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

@@ -54,4 +54,15 @@ public sealed class WeeklyRewardClaimAttemptRulesTests
         Assert.Single(WeeklyRewardClaimAttemptRules.LockedClaimKeysForWeek(locked.State, "2026-W52"), "road:9");
         Assert.Empty(WeeklyRewardClaimAttemptRules.AttemptedClaimKeysForWeek(locked.State, "2026-W53"));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = WeeklyRewardClaimAttemptRules.Reserve(WeeklyRewardClaimAttemptLedger.Empty, 5, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:42", 1000);
+        Assert.True(first.Accepted);
+        var smaller = WeeklyRewardClaimAttemptRules.Reserve(first.State, 2, "2026-W52", WeeklyRewardClaimFamily.ScoreBox, "box:2", 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("weekly-reward-claim-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        var next = WeeklyRewardClaimAttemptRules.Reserve(first.State, 6, "2026-W52", WeeklyRewardClaimFamily.ScoreBox, "box:2", 1001);
+        Assert.True(next.Accepted); Assert.True(WeeklyRewardClaimAttemptRules.IsValid(next.State));
+    }
 }

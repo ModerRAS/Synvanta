@@ -105,12 +105,15 @@ public static class GardenLandActionAttemptRules
             || (action == GardenLandActionKind.Plant ? flowerId <= 0 : flowerId != 0))
             return Rejected(state, "garden-land-action-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "garden-land-action-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "garden-land-action-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.Action == action && e.LandId == landId))
             return Rejected(state, "garden-land-action-attempt-land-action-day-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "garden-land-action-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, action, landId, flowerId, sentUnixMs, GardenLandActionAttemptPhase.Reserved, NoRejection));
-        return new(true, "garden-land-action-attempt-reserved", new(entries));
+        var next = new GardenLandActionAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "garden-land-action-attempt-state-invalid");
+        return new(true, "garden-land-action-attempt-reserved", next);
     }
 
     public static GardenLandActionAttemptTransition MarkPending(GardenLandActionAttemptLedger? state, long attemptId)

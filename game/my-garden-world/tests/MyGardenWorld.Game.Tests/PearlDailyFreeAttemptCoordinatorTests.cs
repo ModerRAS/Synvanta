@@ -50,4 +50,18 @@ public sealed class PearlDailyFreeAttemptCoordinatorTests
         Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.LockedUnknown, PearlDailyFreeAttemptCoordinator.MarkLockedUnknown(store, 2));
         Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.NotPending, PearlDailyFreeAttemptCoordinator.MarkConfirmed(store, 1));
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new PearlDailyFreeAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Reserved, PearlDailyFreeAttemptCoordinator.Reserve(store, 5, "2026-12-28", 1000));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, PearlDailyFreeAttemptCoordinator.Reserve(store, 2, "2026-12-29", 1001));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Reserved, PearlDailyFreeAttemptCoordinator.Reserve(store, 6, "2026-12-29", 1001));
+        var read = store.Read();
+        Assert.Equal(PearlDailyFreeAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

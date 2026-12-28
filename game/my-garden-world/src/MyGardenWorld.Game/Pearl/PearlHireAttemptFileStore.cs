@@ -28,8 +28,6 @@ public sealed class PearlHireAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(PearlHireAttemptFileStatus.Invalid, null, "pearl-hire-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(PearlHireAttemptFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class PearlHireAttemptFileStore
                     ? new(PearlHireAttemptFileStatus.Valid, ledger, null)
                     : new(PearlHireAttemptFileStatus.Invalid, null, error ?? "pearl-hire-attempt-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(PearlHireAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(PearlHireAttemptFileStatus.Invalid, null, "pearl-hire-attempt-file-read-failed"); }
         }
@@ -48,6 +49,7 @@ public sealed class PearlHireAttemptFileStore
         var json = PearlHireAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Pearl hire attempt path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -59,6 +61,7 @@ public sealed class PearlHireAttemptFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

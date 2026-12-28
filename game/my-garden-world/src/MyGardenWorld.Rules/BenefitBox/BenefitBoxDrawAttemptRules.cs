@@ -82,8 +82,12 @@ public static class BenefitBoxDrawAttemptRules
         }
         if (state.Entries.Length >= MaxKeptAttempts)
             return BenefitBoxDrawAttemptTransition.Rejected("benefit-box-draw-attempt-ledger-full");
-        return BenefitBoxDrawAttemptTransition.AcceptedState(new BenefitBoxDrawAttemptLedger(
-            state.Entries.Add(new BenefitBoxDrawAttemptEntry(attemptId, dayKey, drawNo, sentUnixMs, BenefitBoxDrawAttemptPhase.Reserved, -1))));
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId)
+            return BenefitBoxDrawAttemptTransition.Rejected("benefit-box-draw-attempt-id-not-increasing");
+        var next = new BenefitBoxDrawAttemptLedger(
+            state.Entries.Add(new BenefitBoxDrawAttemptEntry(attemptId, dayKey, drawNo, sentUnixMs, BenefitBoxDrawAttemptPhase.Reserved, -1)));
+        if (!IsValid(next)) return BenefitBoxDrawAttemptTransition.Rejected("benefit-box-draw-attempt-invalid-ledger");
+        return BenefitBoxDrawAttemptTransition.AcceptedState(next);
     }
 
     public static BenefitBoxDrawAttemptTransition MarkPending(BenefitBoxDrawAttemptLedger? state, long attemptId)

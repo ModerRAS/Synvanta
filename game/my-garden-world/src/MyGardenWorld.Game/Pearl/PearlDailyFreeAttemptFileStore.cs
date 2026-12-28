@@ -28,8 +28,6 @@ public sealed class PearlDailyFreeAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(PearlDailyFreeAttemptFileStatus.Invalid, null, "pearl-daily-free-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(PearlDailyFreeAttemptFileStatus.Missing, null, null);
             try
             {
                 var json = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class PearlDailyFreeAttemptFileStore
                     return new(PearlDailyFreeAttemptFileStatus.Invalid, null, error);
                 return new(PearlDailyFreeAttemptFileStatus.Valid, ledger, null);
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(PearlDailyFreeAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(PearlDailyFreeAttemptFileStatus.Invalid, null, "pearl-daily-free-attempt-file-read-failed"); }
         }
@@ -46,6 +47,7 @@ public sealed class PearlDailyFreeAttemptFileStore
     {
         lock (_gate)
         {
+            if (Directory.Exists(_path)) return false;
             try
             {
                 var json = PearlDailyFreeAttemptCodec.Serialize(ledger);
@@ -54,6 +56,7 @@ public sealed class PearlDailyFreeAttemptFileStore
                 var tempPath = _path + ".tmp-" + Guid.NewGuid().ToString("N");
                 File.WriteAllText(tempPath, json, new UTF8Encoding(false));
                 File.Move(tempPath, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) return false;
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)

@@ -86,8 +86,10 @@ public static class PearlHireAttemptRules
         if (cycleId <= 0) return Rejected(state, "pearl-hire-attempt-cycle-invalid");
         if (candidateUid <= 0) return Rejected(state, "pearl-hire-attempt-candidate-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "pearl-hire-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "pearl-hire-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.CycleId == cycleId)) return Rejected(state, "pearl-hire-attempt-cycle-already-recorded");
         var next = state with { Entries = state.Entries.Add(new(attemptId, cycleId, candidateUid, PearlHireAttemptPhase.Reserved)).Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId)) };
+        if (!IsValid(next)) return Rejected(state, "pearl-hire-attempt-state-invalid");
         return new(true, "pearl-hire-attempt-reserved", next);
     }
 

@@ -50,7 +50,9 @@ public static class FlowerRackGoldReceiptRules
     {
         if (goldBefore is null || goldAfter is null || matureBefore is null || matureAfter is null)
             return new(FlowerRackGoldReceiptVerdict.Indeterminate, ReasonIndeterminate);
-        if (matureBefore.Value <= 0) return new(FlowerRackGoldReceiptVerdict.Failed, ReasonFailed);
+        if (goldBefore.Value < 0 || goldAfter.Value < 0 || matureBefore.Value < 0 || matureAfter.Value < 0)
+            return new(FlowerRackGoldReceiptVerdict.Indeterminate, ReasonIndeterminate);
+        if (matureBefore.Value == 0) return new(FlowerRackGoldReceiptVerdict.Failed, ReasonFailed);
         if (goldAfter.Value <= goldBefore.Value || matureAfter.Value >= matureBefore.Value || matureAfter.Value < 0)
             return new(FlowerRackGoldReceiptVerdict.Indeterminate, ReasonIndeterminate);
         return new(FlowerRackGoldReceiptVerdict.Confirmed, ReasonConfirmed);

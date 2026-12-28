@@ -102,12 +102,15 @@ public static class WeeklyRewardClaimAttemptRules
             || family is < WeeklyRewardClaimFamily.WeeklyActivity or > WeeklyRewardClaimFamily.RoadNode)
             return Rejected(state, "weekly-reward-claim-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "weekly-reward-claim-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "weekly-reward-claim-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.WeekKey == weekKey && e.ClaimKey == claimKey))
             return Rejected(state, "weekly-reward-claim-attempt-claim-week-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "weekly-reward-claim-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, weekKey, family, claimKey, sentUnixMs, WeeklyRewardClaimAttemptPhase.Reserved, NoRejection));
-        return new(true, "weekly-reward-claim-attempt-reserved", new(entries));
+        var next = new WeeklyRewardClaimAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "weekly-reward-claim-attempt-state-invalid");
+        return new(true, "weekly-reward-claim-attempt-reserved", next);
     }
 
     public static WeeklyRewardClaimAttemptTransition MarkPending(WeeklyRewardClaimAttemptLedger? state, long attemptId)

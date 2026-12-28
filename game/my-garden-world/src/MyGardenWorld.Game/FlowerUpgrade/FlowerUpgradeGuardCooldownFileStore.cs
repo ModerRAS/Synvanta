@@ -37,8 +37,6 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(FlowerUpgradeCooldownFileStatus.Invalid, null, "flower-upgrade-cooldown-read-failed");
-            if (!File.Exists(_path)) return new(FlowerUpgradeCooldownFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -46,6 +44,9 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
                     ? new(FlowerUpgradeCooldownFileStatus.Valid, cooldown, null)
                     : new(FlowerUpgradeCooldownFileStatus.Invalid, null, error ?? "flower-upgrade-cooldown-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(FlowerUpgradeCooldownFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
             {
                 return new(FlowerUpgradeCooldownFileStatus.Invalid, null, "flower-upgrade-cooldown-read-failed");
@@ -60,6 +61,7 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
         if (Directory.Exists(_path)) throw new IOException("Cooldown path is a directory.");
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cooldown path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -67,6 +69,7 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
             {
                 File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

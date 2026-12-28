@@ -22,6 +22,7 @@ public static class GardenLandHarvestAttemptCoordinator
         NotReserved = 7,
         NotPending = 8,
         Unavailable = 9,
+        IdNotIncreasing = 10,
     }
 
     public static CoordinatorOutcome Reserve(GardenLandHarvestAttemptFileStore store, long attemptId, string dayKey, long landId, long sentUnixMs)
@@ -38,6 +39,7 @@ public static class GardenLandHarvestAttemptCoordinator
             return transition.Reason switch
             {
                 "garden-land-harvest-attempt-id-already-recorded" => CoordinatorOutcome.AlreadyRecorded,
+                "garden-land-harvest-attempt-id-not-increasing" => CoordinatorOutcome.IdNotIncreasing,
                 "garden-land-harvest-attempt-land-day-already-attempted" => CoordinatorOutcome.LandDayAlreadyAttempted,
                 _ => CoordinatorOutcome.Unavailable,
             };

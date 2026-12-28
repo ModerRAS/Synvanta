@@ -70,4 +70,18 @@ public sealed class VideoRewardAttemptCoordinatorTests
         Assert.Equal(VideoRewardAttemptPhase.Rejected, read.Ledger!.Entries[0].Phase);
         Assert.Equal((int)VideoRejectionCategory.NotJoined, read.Ledger.Entries[0].Rejection);
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new VideoRewardAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(VideoRewardAttemptCoordinator.CoordinatorOutcome.Reserved, VideoRewardAttemptCoordinator.Reserve(store, 5, "2026-12-28", 9, 1000));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(VideoRewardAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, VideoRewardAttemptCoordinator.Reserve(store, 2, "2026-12-28", 10, 1001));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(VideoRewardAttemptCoordinator.CoordinatorOutcome.Reserved, VideoRewardAttemptCoordinator.Reserve(store, 6, "2026-12-28", 10, 1001));
+        var read = store.Read();
+        Assert.Equal(VideoRewardAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

@@ -121,4 +121,25 @@ public sealed class FlowerUpgradeGuardCooldownFileStoreTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
+
+    [Fact]
+    public void Unreadable_existing_file_is_invalid_and_failed_updates_leave_bytes_unchanged()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-cooldown-unreadable-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");
+        try
+        {
+            var store = new FlowerUpgradeGuardCooldownFileStore(path);
+            Assert.True(store.RecordBusinessRejection(T0, 300_000).Accepted);
+            var bytes = File.ReadAllBytes(path);
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.Equal(FlowerUpgradeCooldownFileStatus.Invalid, store.Read().Status);
+                Assert.False(store.RecordBusinessRejection(T0 + 1, 100).Accepted);
+                Assert.False(store.RecordAuthoritativeSuccess().Accepted);
+            }
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            Assert.Equal(T0 + 300_000, store.Read().Cooldown!.BlockedUntilUnixMs);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
 }

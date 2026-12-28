@@ -21,7 +21,7 @@ public static class SpecialOrderHandinAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new SpecialOrderHandinAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new SpecialOrderHandinAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

@@ -57,4 +57,15 @@ public sealed class CyclicStoryAttemptRulesTests
 
     private static CyclicStoryAttemptTransition ReservedBad(long id, CyclicStoryAttemptKey? key) => CyclicStoryAttemptRules.Reserve(Empty, id, key);
     private static CyclicStoryAttemptTransition SpecialOutcome(CyclicStoryAttemptOutcome outcome) => CyclicStoryAttemptRules.SettleInFlight(InFlight(), 1, outcome);
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = CyclicStoryAttemptRules.Reserve(Empty, 5, K());
+        Assert.True(first.Accepted);
+        var smaller = CyclicStoryAttemptRules.Reserve(first.State, 2, K(order: 1));
+        Assert.False(smaller.Accepted); Assert.Equal("cyclic-story-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        var settled = CyclicStoryAttemptRules.SettleInFlight(CyclicStoryAttemptRules.MarkInFlight(first.State, 5).State, 5, CyclicStoryAttemptOutcome.Confirmed).State;
+        Assert.True(CyclicStoryAttemptRules.Reserve(settled, 6, K(order: 1)).Accepted);
+    }
 }

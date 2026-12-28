@@ -47,16 +47,26 @@ public static class WaterwheelBucketFailureCoordinator
             : CoordinatorOutcome.Unavailable;
     }
 
-    public static bool IsPending(WaterwheelBucketFailureStore store, long bucketNo, long nowUnixMs, TimeZoneInfo timeZone)
+    /// <summary>Three-state gate: only an explicit <see cref="PendingGate.NotPending"/> may allow a receive;
+    /// a missing store, a busy lease or a non-valid read is <see cref="PendingGate.Unavailable"/>, never
+    /// silently treated as "no backoff".</summary>
+    public enum PendingGate
     {
-        if (store is null) return false;
+        Pending = 0,
+        NotPending = 1,
+        Unavailable = 2,
+    }
+
+    public static PendingGate CheckPending(WaterwheelBucketFailureStore store, long bucketNo, long nowUnixMs, TimeZoneInfo timeZone)
+    {
+        if (store is null) return PendingGate.Unavailable;
         ArgumentNullException.ThrowIfNull(timeZone);
         using var lease = store.TryAcquireExclusiveLease(out _);
-        if (lease is null) return false;
+        if (lease is null) return PendingGate.Unavailable;
         var read = store.Read();
-        if (read.Status != WaterwheelBucketFailureFileStatus.Valid) return false;
+        if (read.Status != WaterwheelBucketFailureFileStatus.Valid) return PendingGate.Unavailable;
         foreach (var entry in read.Entries)
-            if (entry.BucketNo == bucketNo && WaterwheelBucketFailureRules.IsPending(entry, bucketNo, nowUnixMs, timeZone)) return true;
-        return false;
+            if (entry.BucketNo == bucketNo && WaterwheelBucketFailureRules.IsPending(entry, bucketNo, nowUnixMs, timeZone)) return PendingGate.Pending;
+        return PendingGate.NotPending;
     }
 }

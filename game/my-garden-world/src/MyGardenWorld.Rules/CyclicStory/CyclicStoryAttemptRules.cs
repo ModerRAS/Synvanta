@@ -78,10 +78,12 @@ public static class CyclicStoryAttemptRules
         if (attemptId <= 0) return Rejected(state, "cyclic-story-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "cyclic-story-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "cyclic-story-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "cyclic-story-attempt-id-not-increasing");
         if (state.Entries.Any(e => Equals(e.Key, key))) return Rejected(state, "cyclic-story-attempt-target-already-recorded");
         if (state.Entries.Any(e => e.Phase is CyclicStoryAttemptPhase.Pending or CyclicStoryAttemptPhase.InFlight or CyclicStoryAttemptPhase.Unknown))
             return Rejected(state, "cyclic-story-attempt-unresolved-blocks");
         var next = state with { Entries = state.Entries.Add(new(attemptId, key!, CyclicStoryAttemptPhase.Pending)).Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId)) };
+        if (!IsValid(next)) return Rejected(state, "cyclic-story-attempt-state-invalid");
         return new(true, "cyclic-story-attempt-reserved-in-memory", next);
     }
 

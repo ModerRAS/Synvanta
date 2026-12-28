@@ -17,6 +17,7 @@ public static class YzCallAttemptCoordinator
         AlreadyRecorded = 2,
         NotReserved = 3,
         Unavailable = 4,
+        IdNotIncreasing = 5,
     }
 
     public static CoordinatorOutcome Reserve(YzCallAttemptFileStore store, long attemptId, long batchId, DateOnly period)
@@ -29,9 +30,12 @@ public static class YzCallAttemptCoordinator
         var current = read.Status == YzCallAttemptFileStatus.Valid ? read.Ledger! : YzCallAttemptLedger.Empty;
         var transition = YzCallAttemptRules.Reserve(current, attemptId, new YzCallAttemptKey(batchId, period));
         if (!transition.Accepted)
+        {
+            if (transition.Reason == "yzcall-attempt-id-not-increasing") return CoordinatorOutcome.IdNotIncreasing;
             return transition.Reason == "yzcall-attempt-target-already-recorded" || transition.Reason == "yzcall-attempt-id-already-recorded"
                 ? CoordinatorOutcome.AlreadyRecorded
                 : CoordinatorOutcome.Unavailable;
+        }
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 

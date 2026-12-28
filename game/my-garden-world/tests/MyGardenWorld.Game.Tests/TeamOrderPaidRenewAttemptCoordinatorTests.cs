@@ -70,4 +70,18 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
             TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 1, "c1", 100, 100));
         Assert.Equal("garbage", File.ReadAllText(path));
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new TeamOrderPaidRenewAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Reserved, TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 5, "c1", 100, 100));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 2, "c2", 100, 100));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Reserved, TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 6, "c2", 100, 100));
+        var read = store.Read();
+        Assert.Equal(TeamOrderPaidRenewAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

@@ -51,4 +51,14 @@ public sealed class BenefitBoxDrawAttemptRulesTests
         Assert.Equal(new long[] { 1, 3 }, attempted.ToArray());
         Assert.Empty(BenefitBoxDrawAttemptRules.AttemptedDrawNosForDay(second.State, "2026-12-29"));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = BenefitBoxDrawAttemptRules.Reserve(BenefitBoxDrawAttemptLedger.Empty, 5, "2026-12-28", 1, 1000);
+        Assert.True(first.Accepted);
+        var smaller = BenefitBoxDrawAttemptRules.Reserve(first.State, 2, "2026-12-28", 2, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("benefit-box-draw-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
+        Assert.True(BenefitBoxDrawAttemptRules.Reserve(first.State, 6, "2026-12-28", 2, 1001).Accepted);
+    }
 }

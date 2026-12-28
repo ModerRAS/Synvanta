@@ -29,7 +29,7 @@ public static class SpecialOrderHostComposition
             || string.IsNullOrWhiteSpace(configuration.CustomerOrderRejectCooldownStorePath))
             throw new ArgumentException("All store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new SpecialOrderHandinAttemptFileStore(configuration.HandinAttemptStorePath));
+        services.RegisterFileStoreOnce(() => new SpecialOrderHandinAttemptFileStore(configuration.HandinAttemptStorePath), configuration.HandinAttemptStorePath);
         services.AddSingleton(_ => new SpecialOrderVideoFailureCooldownFileStore(configuration.VideoFailureCooldownStorePath));
         services.AddSingleton(_ => new SpecialOrderStockFreezeFileStore(configuration.StockFreezeStorePath));
         services.AddSingleton(_ => new CustomerOrderRejectCooldownFileStore(configuration.CustomerOrderRejectCooldownStorePath));

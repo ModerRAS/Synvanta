@@ -28,8 +28,6 @@ public sealed class MailAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(MailAttemptFileStatus.Invalid, null, "mail-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(MailAttemptFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class MailAttemptFileStore
                     ? new(MailAttemptFileStatus.Valid, ledger, null)
                     : new(MailAttemptFileStatus.Invalid, null, error ?? "mail-attempt-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(MailAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(MailAttemptFileStatus.Invalid, null, "mail-attempt-file-read-failed"); }
         }
@@ -48,6 +49,7 @@ public sealed class MailAttemptFileStore
         var json = MailAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Mail attempt path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -59,6 +61,7 @@ public sealed class MailAttemptFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

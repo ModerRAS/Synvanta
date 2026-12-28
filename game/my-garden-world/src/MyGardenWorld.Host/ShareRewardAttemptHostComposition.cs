@@ -21,7 +21,7 @@ public static class ShareRewardAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new ShareRewardAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new ShareRewardAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

@@ -28,8 +28,6 @@ public sealed class BenefitBoxDrawAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(BenefitBoxDrawAttemptFileStatus.Invalid, null, "benefit-box-draw-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(BenefitBoxDrawAttemptFileStatus.Missing, null, null);
             try
             {
                 var json = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class BenefitBoxDrawAttemptFileStore
                     ? new(BenefitBoxDrawAttemptFileStatus.Valid, ledger, null)
                     : new(BenefitBoxDrawAttemptFileStatus.Invalid, null, error ?? "benefit-box-draw-attempt-file-read-failed");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(BenefitBoxDrawAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             { return new(BenefitBoxDrawAttemptFileStatus.Invalid, null, "benefit-box-draw-attempt-file-read-failed"); }
         }
@@ -46,6 +47,7 @@ public sealed class BenefitBoxDrawAttemptFileStore
     {
         lock (_gate)
         {
+            if (Directory.Exists(_path)) return false;
             try
             {
                 var json = BenefitBoxDrawAttemptCodec.Serialize(ledger);
@@ -54,6 +56,7 @@ public sealed class BenefitBoxDrawAttemptFileStore
                 var temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
                 File.WriteAllText(temp, json, new UTF8Encoding(false));
                 File.Move(temp, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) return false;
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)

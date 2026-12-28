@@ -55,4 +55,14 @@ public sealed class FlowerRackSellAttemptRulesTests
         Assert.Single(lockedKeys); Assert.Equal("batch-a", lockedKeys[0]);
         Assert.Empty(FlowerRackSellAttemptRules.AttemptedSellKeysForDay(locked.State, "2026-12-29"));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = FlowerRackSellAttemptRules.Reserve(FlowerRackSellAttemptLedger.Empty, 5, "2026-12-28", "sell-batch-1", 3, 1000);
+        Assert.True(first.Accepted);
+        var smaller = FlowerRackSellAttemptRules.Reserve(first.State, 2, "2026-12-28", "sell-batch-2", 3, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("flower-rack-sell-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(FlowerRackSellAttemptRules.Reserve(first.State, 6, "2026-12-28", "sell-batch-2", 3, 1001).Accepted);
+    }
 }

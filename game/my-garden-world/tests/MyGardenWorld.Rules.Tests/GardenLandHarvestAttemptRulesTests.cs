@@ -63,4 +63,14 @@ public sealed class GardenLandHarvestAttemptRulesTests
         Assert.Equal(new long[] { 1001 }, GardenLandHarvestAttemptRules.LockedLandIdsForDay(locked.State, "2026-12-28"));
         Assert.Empty(GardenLandHarvestAttemptRules.AttemptedLandIdsForDay(locked.State, "2026-12-29"));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = GardenLandHarvestAttemptRules.Reserve(GardenLandHarvestAttemptLedger.Empty, 5, "2026-12-28", 1001, 1000);
+        Assert.True(first.Accepted);
+        var smaller = GardenLandHarvestAttemptRules.Reserve(first.State, 2, "2026-12-28", 1002, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("garden-land-harvest-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(GardenLandHarvestAttemptRules.Reserve(first.State, 6, "2026-12-28", 1002, 1001).Accepted);
+    }
 }

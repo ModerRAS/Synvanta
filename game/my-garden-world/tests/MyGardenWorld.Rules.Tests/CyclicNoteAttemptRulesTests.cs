@@ -47,4 +47,15 @@ public sealed class CyclicNoteAttemptRulesTests
         var same = pending.Entries.Select(e => new CyclicNoteAttemptEntry(e.AttemptId, new CyclicNoteAttemptKey(e.Key.BatchId, new string(e.Key.PeriodKey.AsSpan()), e.Key.TaskId), e.Phase)).ToImmutableArray(); var copy = pending with { Entries = same }; Assert.Equal(pending, copy); Assert.Equal(pending.GetHashCode(), copy.GetHashCode()); Assert.NotEqual(pending, pending with { Entries = ImmutableArray.Create(pending.Entries[0] with { Phase = CyclicNoteAttemptPhase.Unknown }) });
         Assert.Equal(CyclicNoteAttemptRules.MarkInFlight(pending, 1).State, CyclicNoteAttemptRules.MarkInFlight(copy, 1).State); Assert.Equal(CyclicNoteAttemptRules.MarkInFlight(pending, 1).State.GetHashCode(), CyclicNoteAttemptRules.MarkInFlight(copy, 1).State.GetHashCode());
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = CyclicNoteAttemptRules.Reserve(Empty, 5, K());
+        Assert.True(first.Accepted);
+        var smaller = CyclicNoteAttemptRules.Reserve(first.State, 2, K(task: 22));
+        Assert.False(smaller.Accepted); Assert.Equal("cyclic-note-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        var settled = CyclicNoteAttemptRules.SettleInFlight(CyclicNoteAttemptRules.MarkInFlight(first.State, 5).State, 5, CyclicNoteAttemptOutcome.Confirmed).State;
+        Assert.True(CyclicNoteAttemptRules.Reserve(settled, 6, K(task: 22)).Accepted);
+    }
 }

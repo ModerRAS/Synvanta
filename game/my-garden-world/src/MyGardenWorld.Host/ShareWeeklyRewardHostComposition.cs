@@ -29,7 +29,7 @@ public static class ShareWeeklyRewardHostComposition
             || string.IsNullOrWhiteSpace(configuration.WeeklyRoundBudgetStorePath))
             throw new ArgumentException("All store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new ShareRewardAttemptFileStore(configuration.ShareAttemptStorePath));
+        services.RegisterFileStoreOnce(() => new ShareRewardAttemptFileStore(configuration.ShareAttemptStorePath), configuration.ShareAttemptStorePath);
         services.AddSingleton(_ => new ShareRewardCultivationCooldownFileStore(configuration.ShareCultivationCooldownStorePath));
         services.AddSingleton(_ => new WeeklyRewardActionCooldownFileStore(configuration.WeeklyActionCooldownStorePath));
         services.AddSingleton(_ => new WeeklyRewardRoundBudgetFileStore(configuration.WeeklyRoundBudgetStorePath));

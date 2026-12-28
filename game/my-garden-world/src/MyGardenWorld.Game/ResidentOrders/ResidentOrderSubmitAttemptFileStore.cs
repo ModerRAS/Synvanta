@@ -28,8 +28,6 @@ public sealed class ResidentOrderSubmitAttemptFileStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(ResidentOrderSubmitAttemptFileStatus.Invalid, null, "resident-order-submit-attempt-file-read-failed");
-            if (!File.Exists(_path)) return new(ResidentOrderSubmitAttemptFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -37,6 +35,9 @@ public sealed class ResidentOrderSubmitAttemptFileStore
                     ? new(ResidentOrderSubmitAttemptFileStatus.Valid, ledger, null)
                     : new(ResidentOrderSubmitAttemptFileStatus.Invalid, null, error ?? "resident-order-submit-attempt-file-invalid");
             }
+
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(ResidentOrderSubmitAttemptFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(ResidentOrderSubmitAttemptFileStatus.Invalid, null, "resident-order-submit-attempt-file-read-failed"); }
         }
@@ -48,6 +49,7 @@ public sealed class ResidentOrderSubmitAttemptFileStore
         var json = ResidentOrderSubmitAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
+            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Resident-order submit attempt path has no parent directory.");
             Directory.CreateDirectory(directory);
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -59,6 +61,7 @@ public sealed class ResidentOrderSubmitAttemptFileStore
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }
             finally
             {

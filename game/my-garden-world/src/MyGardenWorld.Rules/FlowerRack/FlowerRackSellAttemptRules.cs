@@ -92,12 +92,15 @@ public static class FlowerRackSellAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || string.IsNullOrWhiteSpace(sellKey) || plannedItemCount <= 0 || sentUnixMs < 0)
             return Rejected(state, "flower-rack-sell-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-sell-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "flower-rack-sell-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.SellKey == sellKey))
             return Rejected(state, "flower-rack-sell-attempt-sell-day-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "flower-rack-sell-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, sellKey, plannedItemCount, sentUnixMs, FlowerRackSellAttemptPhase.Reserved, NoRejection));
-        return new(true, "flower-rack-sell-attempt-reserved", new(entries));
+        var next = new FlowerRackSellAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "flower-rack-sell-attempt-state-invalid");
+        return new(true, "flower-rack-sell-attempt-reserved", next);
     }
 
     public static FlowerRackSellAttemptTransition MarkPending(FlowerRackSellAttemptLedger? state, long attemptId)

@@ -62,4 +62,18 @@ public sealed class MailAttemptCoordinatorTests : IDisposable
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new MailAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 5, 42, 0));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, MailAttemptCoordinator.Reserve(store, 2, 43, 0));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 6, 43, 0));
+        var read = store.Read();
+        Assert.Equal(MailAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

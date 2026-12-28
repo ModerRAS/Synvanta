@@ -21,7 +21,7 @@ public static class CultivationAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new CultivationAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new CultivationAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

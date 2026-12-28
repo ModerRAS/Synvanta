@@ -78,4 +78,14 @@ public sealed class VideoRewardAttemptRulesTests
         Assert.Equal("video-reward-attempt-input-invalid",
             VideoRewardAttemptRules.Reserve(VideoRewardAttemptLedger.Empty, 1, "2026-12-28", 9, -1).Reason);
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = VideoRewardAttemptRules.Reserve(VideoRewardAttemptLedger.Empty, 5, "2026-12-28", 9, 1000);
+        Assert.True(first.Accepted);
+        var smaller = VideoRewardAttemptRules.Reserve(first.State, 2, "2026-12-28", 10, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("video-reward-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(VideoRewardAttemptRules.Reserve(first.State, 6, "2026-12-28", 10, 1001).Accepted);
+    }
 }

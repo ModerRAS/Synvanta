@@ -62,4 +62,18 @@ public sealed class YzCallAttemptCoordinatorTests : IDisposable
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
+    [Fact]
+    public void non_increasing_reserve_rejected_without_writing_bad_file()
+    {
+        var store = new YzCallAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 5, 5801, Period));
+        var before = File.ReadAllText(store.FullPath);
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, YzCallAttemptCoordinator.Reserve(store, 2, 5802, Period));
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 6, 5802, Period));
+        var read = store.Read();
+        Assert.Equal(YzCallAttemptFileStatus.Valid, read.Status);
+        Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
 }

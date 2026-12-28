@@ -20,6 +20,7 @@ public static class VideoRewardAttemptCoordinator
         NotReserved = 5,
         NotPending = 6,
         Unavailable = 7,
+        IdNotIncreasing = 8,
     }
 
     public static CoordinatorOutcome Reserve(VideoRewardAttemptFileStore store, long attemptId, string dayKey, int shareId, long sentUnixMs)
@@ -32,9 +33,12 @@ public static class VideoRewardAttemptCoordinator
         var current = read.Status == VideoRewardAttemptFileStatus.Valid ? read.Ledger! : VideoRewardAttemptLedger.Empty;
         var transition = VideoRewardAttemptRules.Reserve(current, attemptId, dayKey, shareId, sentUnixMs);
         if (!transition.Accepted)
+        {
+            if (transition.Reason == "video-reward-attempt-id-not-increasing") return CoordinatorOutcome.IdNotIncreasing;
             return transition.Reason == "video-reward-attempt-id-already-recorded"
                 ? CoordinatorOutcome.AlreadyRecorded
                 : CoordinatorOutcome.Unavailable;
+        }
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 

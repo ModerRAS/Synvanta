@@ -47,4 +47,14 @@ public sealed class PearlDailyFreeAttemptRulesTests
         }
         Assert.Equal("pearl-daily-free-attempt-ledger-full", PearlDailyFreeAttemptRules.Reserve(state, PearlDailyFreeAttemptRules.MaxKeptAttempts + 1, "2026-12-29", 1000).Reason);
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = PearlDailyFreeAttemptRules.Reserve(PearlDailyFreeAttemptLedger.Empty, 5, "2026-12-28", 1000);
+        Assert.True(first.Accepted);
+        var smaller = PearlDailyFreeAttemptRules.Reserve(first.State, 2, "2026-12-29", 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("pearl-daily-free-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
+        Assert.True(PearlDailyFreeAttemptRules.Reserve(first.State, 6, "2026-12-29", 1001).Accepted);
+    }
 }

@@ -32,15 +32,15 @@ public sealed class WaterwheelBucketFailureStoreTests : IDisposable
     {
         var store = Store();
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
-        Assert.True(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 30_000, Utc));
-        Assert.False(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 60_000, Utc));
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.Pending, WaterwheelBucketFailureCoordinator.CheckPending(store, 1, Noon + 30_000, Utc));
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.NotPending, WaterwheelBucketFailureCoordinator.CheckPending(store, 1, Noon + 60_000, Utc));
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon + 60_000, Utc));
         var read = store.Read();
         Assert.Equal(WaterwheelBucketFailureFileStatus.Valid, read.Status);
         Assert.Equal(new WaterwheelBucketFailureState("2026-12-28", 1, 2, Noon + 60_000 + 120_000), Assert.Single(read.Entries));
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon + 180_000, Utc));
         Assert.Equal(new WaterwheelBucketFailureState("2026-12-28", 1, 3, null), Assert.Single(store.Read().Entries));
-        Assert.True(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 28_800_000L, Utc)); // same local day: exhausted bucket stays pending
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.Pending, WaterwheelBucketFailureCoordinator.CheckPending(store, 1, Noon + 28_800_000L, Utc)); // same local day: exhausted bucket stays pending
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketFailureCoordinator.RecordFailure(store, 0, Noon, Utc));
     }
 
@@ -51,8 +51,17 @@ public sealed class WaterwheelBucketFailureStoreTests : IDisposable
         Directory.CreateDirectory(_directory);
         File.WriteAllText(store.FullPath, @"{""version"":1,""entries"":[{""dayKey"":""not-a-date"",""bucketNo"":1,""failureCount"":1,""retryAfterUnixMs"":100}]}");
         Assert.Equal(WaterwheelBucketFailureFileStatus.Invalid, store.Read().Status);
+        // Corrupt stored state is Unavailable, never NotPending (which would allow a receive).
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.Unavailable, WaterwheelBucketFailureCoordinator.CheckPending(store, 1, Noon, Utc));
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
         Assert.Equal(@"{""version"":1,""entries"":[{""dayKey"":""not-a-date"",""bucketNo"":1,""failureCount"":1,""retryAfterUnixMs"":100}]}", File.ReadAllText(store.FullPath));
+    }
+
+    [Fact]
+    public void Check_pending_with_null_store_is_unavailable_never_not_pending()
+    {
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.Unavailable,
+            WaterwheelBucketFailureCoordinator.CheckPending(null!, 1, Noon, Utc));
     }
 
     [Fact]
@@ -63,11 +72,11 @@ public sealed class WaterwheelBucketFailureStoreTests : IDisposable
         Assert.NotNull(lease);
         Assert.Null(leaseError);
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
-        Assert.False(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon, Utc));
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.Unavailable, WaterwheelBucketFailureCoordinator.CheckPending(store, 1, Noon, Utc));
         Assert.False(File.Exists(store.FullPath));
         lease.Dispose();
         Assert.Equal(WaterwheelBucketFailureCoordinator.CoordinatorOutcome.Recorded, WaterwheelBucketFailureCoordinator.RecordFailure(store, 1, Noon, Utc));
-        Assert.True(WaterwheelBucketFailureCoordinator.IsPending(store, 1, Noon + 30_000, Utc));
+        Assert.Equal(WaterwheelBucketFailureCoordinator.PendingGate.Pending, WaterwheelBucketFailureCoordinator.CheckPending(store, 1, Noon + 30_000, Utc));
     }
 
     public void Dispose()

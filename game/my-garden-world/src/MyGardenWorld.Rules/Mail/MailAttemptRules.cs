@@ -84,8 +84,10 @@ public static class MailAttemptRules
         if (attemptId <= 0) return Rejected(state, "mail-attempt-id-invalid");
         if (!IsValidKey(key)) return Rejected(state, "mail-attempt-key-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "mail-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "mail-attempt-id-not-increasing");
         if (state.Entries.Any(e => Equals(e.Key, key))) return Rejected(state, "mail-attempt-target-already-recorded");
         var next = state with { Entries = state.Entries.Add(new(attemptId, key!, MailAttemptPhase.Reserved)).Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId)) };
+        if (!IsValid(next)) return Rejected(state, "mail-attempt-state-invalid");
         return new(true, "mail-attempt-reserved", next);
     }
 

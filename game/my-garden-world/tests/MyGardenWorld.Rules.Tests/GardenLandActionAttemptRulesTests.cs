@@ -53,4 +53,14 @@ public sealed class GardenLandActionAttemptRulesTests
         Assert.Equal(2, attempted.Count); Assert.Equal(3L, attempted[0]); Assert.Equal(7L, attempted[1]);
         Assert.Empty(GardenLandActionAttemptRules.AttemptedLandIdsForDay(second.State, "2026-12-28", GardenLandActionKind.Plant));
     }
+
+    [Fact]
+    public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
+    {
+        var first = GardenLandActionAttemptRules.Reserve(GardenLandActionAttemptLedger.Empty, 5, "2026-12-28", GardenLandActionKind.Plant, 5, 42, 1000);
+        Assert.True(first.Accepted);
+        var smaller = GardenLandActionAttemptRules.Reserve(first.State, 2, "2026-12-28", GardenLandActionKind.Plant, 6, 42, 1001);
+        Assert.False(smaller.Accepted); Assert.Equal("garden-land-action-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
+        Assert.True(GardenLandActionAttemptRules.Reserve(first.State, 6, "2026-12-28", GardenLandActionKind.Plant, 6, 42, 1001).Accepted);
+    }
 }

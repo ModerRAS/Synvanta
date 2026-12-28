@@ -92,12 +92,15 @@ public static class FlowerRackGoldCollectAttemptRules
         if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || string.IsNullOrWhiteSpace(collectKey) || plannedMatureGold <= 0 || sentUnixMs < 0)
             return Rejected(state, "flower-rack-gold-collect-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-gold-collect-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "flower-rack-gold-collect-attempt-id-not-increasing");
         if (state.Entries.Any(e => e.DayKey == dayKey && e.CollectKey == collectKey))
             return Rejected(state, "flower-rack-gold-collect-attempt-collect-day-already-attempted");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "flower-rack-gold-collect-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, collectKey, plannedMatureGold, sentUnixMs, FlowerRackGoldCollectAttemptPhase.Reserved, NoRejection));
-        return new(true, "flower-rack-gold-collect-attempt-reserved", new(entries));
+        var next = new FlowerRackGoldCollectAttemptLedger(entries);
+        if (!IsValid(next)) return Rejected(state, "flower-rack-gold-collect-attempt-state-invalid");
+        return new(true, "flower-rack-gold-collect-attempt-reserved", next);
     }
 
     public static FlowerRackGoldCollectAttemptTransition MarkPending(FlowerRackGoldCollectAttemptLedger? state, long attemptId)

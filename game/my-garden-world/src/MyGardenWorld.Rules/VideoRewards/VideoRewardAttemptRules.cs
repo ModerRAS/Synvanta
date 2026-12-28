@@ -85,13 +85,16 @@ public static class VideoRewardAttemptRules
         var entry = VideoRewardCatalogRules.Entries.FirstOrDefault(e => e.ShareId == shareId);
         if (entry is null) return Rejected(state, "video-reward-attempt-unknown-entry");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "video-reward-attempt-id-already-recorded");
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "video-reward-attempt-id-not-increasing");
         if (state.Entries.Count(e => e.DayKey == dayKey && e.ShareId == shareId && e.Phase != VideoRewardAttemptPhase.Rejected) >= entry.DailyLimit)
             return Rejected(state, "video-reward-attempt-daily-limit");
         if (state.Entries.Length >= MaxKeptAttempts)
             return Rejected(state, "video-reward-attempt-ledger-full");
         var entries = state.Entries.Add(new(attemptId, dayKey, shareId, sentUnixMs, VideoRewardAttemptPhase.Reserved, NoRejection))
             .Sort((a, b) => a.AttemptId.CompareTo(b.AttemptId));
-        return new(true, "video-reward-attempt-reserved", state with { Entries = entries });
+        var next = state with { Entries = entries };
+        if (!IsValid(next)) return Rejected(state, "video-reward-attempt-state-invalid");
+        return new(true, "video-reward-attempt-reserved", next);
     }
 
     public static VideoRewardAttemptTransition MarkPending(VideoRewardAttemptLedger? state, long attemptId)

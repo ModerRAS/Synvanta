@@ -6,6 +6,7 @@ namespace MyGardenWorld.Game.MaterialShop;
 public sealed class MaterialShopRefreshAttemptFileStore
 {
     private readonly string _path;
+    private readonly object _gate = new();
 
     public MaterialShopRefreshAttemptFileStore(string path)
     {
@@ -15,30 +16,49 @@ public sealed class MaterialShopRefreshAttemptFileStore
 
     public MaterialShopRefreshAttemptFileStoreReadStatus TryRead(out MaterialShopRefreshAttemptLedger ledger)
     {
-        ledger = MaterialShopRefreshAttemptLedger.Empty;
-        if (!File.Exists(_path)) return MaterialShopRefreshAttemptFileStoreReadStatus.Missing;
-        string text;
-        try
+        lock (_gate)
         {
-            text = File.ReadAllText(_path);
+            ledger = MaterialShopRefreshAttemptLedger.Empty;
+            string text;
+            try
+            {
+                text = File.ReadAllText(_path);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return MaterialShopRefreshAttemptFileStoreReadStatus.Missing;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return MaterialShopRefreshAttemptFileStoreReadStatus.Invalid;
+            }
+            return MaterialShopRefreshAttemptCodec.TryDeserialize(text, out ledger)
+                ? MaterialShopRefreshAttemptFileStoreReadStatus.Ok
+                : MaterialShopRefreshAttemptFileStoreReadStatus.Invalid;
         }
-        catch (IOException)
-        {
-            return MaterialShopRefreshAttemptFileStoreReadStatus.Invalid;
-        }
-        return MaterialShopRefreshAttemptCodec.TryDeserialize(text, out ledger)
-            ? MaterialShopRefreshAttemptFileStoreReadStatus.Ok
-            : MaterialShopRefreshAttemptFileStoreReadStatus.Invalid;
     }
 
     public bool TryWrite(MaterialShopRefreshAttemptLedger ledger)
     {
-        var directory = Path.GetDirectoryName(_path);
-        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-        var temp = _path + ".tmp";
-        File.WriteAllText(temp, MaterialShopRefreshAttemptCodec.Serialize(ledger));
-        File.Move(temp, _path, overwrite: true);
-        return true;
+        lock (_gate)
+        {
+            if (Directory.Exists(_path)) return false;
+            try
+            {
+                var json = MaterialShopRefreshAttemptCodec.Serialize(ledger);
+                var directory = Path.GetDirectoryName(_path);
+                if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+                var temp = _path + ".tmp";
+                File.WriteAllText(temp, json);
+                File.Move(temp, _path, overwrite: true);
+                if (!string.Equals(File.ReadAllText(_path), json, StringComparison.Ordinal)) return false;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return false;
+            }
+        }
     }
 
     public bool TryAcquireExclusiveLease(out MaterialShopRefreshAttemptFileLease lease)

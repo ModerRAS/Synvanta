@@ -83,8 +83,12 @@ public static class FreeWaterAttemptRules
         }
         if (state.Entries.Length >= MaxKeptAttempts)
             return FreeWaterAttemptTransition.Rejected("free-water-attempt-ledger-full");
-        return FreeWaterAttemptTransition.AcceptedState(new FreeWaterAttemptLedger(
-            state.Entries.Add(new FreeWaterAttemptEntry(attemptId, dayKey, slotIndex, sentUnixMs, FreeWaterAttemptPhase.Reserved, -1))));
+        if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId)
+            return FreeWaterAttemptTransition.Rejected("free-water-attempt-id-not-increasing");
+        var next = new FreeWaterAttemptLedger(
+            state.Entries.Add(new FreeWaterAttemptEntry(attemptId, dayKey, slotIndex, sentUnixMs, FreeWaterAttemptPhase.Reserved, -1)));
+        if (!IsValid(next)) return FreeWaterAttemptTransition.Rejected("free-water-attempt-invalid-ledger");
+        return FreeWaterAttemptTransition.AcceptedState(next);
     }
 
     public static FreeWaterAttemptTransition MarkPending(FreeWaterAttemptLedger? state, long attemptId)
