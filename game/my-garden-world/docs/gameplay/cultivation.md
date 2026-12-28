@@ -93,6 +93,10 @@
 9. **分享默认关闭与奖励归属**：新实现分享默认关闭；奖励确认以分享域验收为准，本域不重复实现发放。
 10. **数值单测**：开种 `1/3/30min/2min/24h/300`、领取 `1/30min/300`、分享 `1/3/30min` 与旧源码常量一致。
 
+## 8.1 已落地（round347）
+
+- `MyGardenWorld.Host/CultivationAttemptHostComposition.cs`：培育尝试账本 Host 组合，仅注册配置与 `CultivationAttemptFileStore` 单例；不注册 IStrategy/执行器/传输/回执发送，不发送。
+
 ## 9. 未验证与待确认
 
 - **开种判定细则**：订单"缺花"的具体口径（哪类订单、需求缺口计算、是否考虑已有培育中同花）、材料需求字段与"足够"的阈值来自 `work/cultivation-start-reward.mjs`，本文未逐行复核【待核实】。
