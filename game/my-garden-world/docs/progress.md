@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-28（round359）customer-orders 提交尝试持久化链：`CustomerOrderSubmitAttemptRules` + `CustomerOrderSubmitAttemptCodec`（严格 v1 JSON，7 字段）+ `CustomerOrderSubmitAttemptFileStore`（原子写/ExclusiveLease）+ `CustomerOrderSubmitAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `CustomerOrderSubmitAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, npcId, orderFingerprint) 至多一次尝试，拒绝/未知锁定不重试当日，满 500 失败关闭。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1592 通过/0 失败。仍不发送。
+>
 > 2026-12-28（round358 审计整改）P0-1/P1：`ReceiptProofBinding` 移除 `IsBound`，`BindingDescription` 降为描述性签发标签；`CyclicStoryReceiptConfirmation`/`CyclicNoteReceiptConfirmation` 与两个 `*ReceiptAdoptionStore` 改为从原始 `Observation` 重验（`Applied`/`AppliedNoChange` + `ActionId` 链接 + 恰一不同严格回执 + `granted` + 唯一合法确认转移），`CyclicStoryVerifier`/`CyclicNoteVerifier` 以 `BindingDescription` 签发 proof 并与采纳兼容（新增 verifier→adoption 端到端测试与伪造拒绝测试）。P1：12 条 `*AttemptRules` 的 `Reserve` 达 `MaxKeptAttempts=500` 时失败关闭拒绝（`*attempt-ledger-full`），不再截断丢锁；`CustomerOrderSubmitAttemptRules` 漏网 `RemoveRange` 同步修复；新增 `AttemptLedgerFullFailClosedTests` 23 个。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1575 通过/0 失败。仍为本地声明模型，无受信任签发者、真实授权/发送/到账。
 >
 > 2026-12-28（round357）flower-rack 出售尝试持久化链：`FlowerRackSellAttemptRules` + Codec（严格 v1 JSON，7 字段）+ `FlowerRackSellAttemptFileStore`（原子写/ExclusiveLease）+ `FlowerRackSellAttemptCoordinator`（Reserve→Pending→Confirmed/LockedUnknown/Rejected，租约忙 Unavailable，写后回读验证）+ Host 组合 `FlowerRackSellAttemptHostComposition`（仅配置与存储单例）；每 (dayKey, sellKey) 至多一次尝试，拒绝/未知锁定不重试当日。17 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1556 通过/0 失败/0 跳过（1539+17）。仍不发送。

@@ -149,3 +149,7 @@
 
 - 新增 `CustomerOrderRejectAdmissionFilePreflight` 只读预检：策略未启用/未确认/无证据时先拒且不访问文件；启用后在实际冷却文件租约下读取快照，强制覆盖调用方提供的Cooldowns再跑纯拒单准入。坏/忙状态CooldownStateUnavailable。
 - 纯准入通过后额外拒绝已存在且ReadOnly属性的数据文件；文件缺失或其它可写性未实测，声明可写仍是调用方事实，不能把Candidate当可执行授权。3新Game真实临时目录测试；本轮完整实跑Rules609+Game187=796，零警告错误。不写冷却、不执行拒单、不发送；无真实证据/分类/Host。
+
+## 当前实现进度（round359）
+
+- 顾客订单提交尝试持久化链：`CustomerOrderSubmitAttemptRules`（每 (dayKey, npcId, orderFingerprint) 至多一次；Reserved→Pending→Confirmed/LockedUnknown/Rejected 五阶段；拒绝分类 StockInsufficient/OrderNotReady/DoubleGoldGate/ExperienceGuard；达上限 500 时 Reserve 失败关闭拒绝 `customer-order-submit-attempt-ledger-full`，不截断丢锁）+ `CustomerOrderSubmitAttemptCodec`（严格 v1 JSON，7 字段）+ `CustomerOrderSubmitAttemptFileStore`（原子写/ExclusiveLease，错误 customer-order-submit-attempt-file-lock-busy/unavailable）+ `CustomerOrderSubmitAttemptCoordinator`（Reserve/MarkPending/MarkConfirmed/MarkLockedUnknown/MarkRejected，租约忙 Unavailable，写后回读序列化等值验证）+ Host 组合 `CustomerOrderSubmitAttemptHostComposition`（仅配置与存储单例，不注册 IStrategy/执行器/传输/发送）。17 新测试；完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1592 通过/0 失败。仍不发送；确认只接受调用方声明的权威订单板证据。
