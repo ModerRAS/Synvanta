@@ -21,7 +21,30 @@ public static class MailClaimPreflight
         ArgumentNullException.ThrowIfNull(store);
         var report = MailClaimPreflightPlanner.Plan(syncValue, config, policy, guardPolicy,
             currentExperience, requiredExperience, nowUnixMs);
-        var read = store.Read();
+        return FinishFromRead(report, store.Read());
+    }
+
+    /// <summary>
+    /// Same read-only filtering as <see cref="Evaluate"/>, but the attempt file is read under the store's
+    /// cooperative exclusive lease so a concurrent coordinator cannot interleave a write with the read.
+    /// A busy lease fails closed exactly like an invalid file: every proposed request is dropped and the
+    /// lock error is reported.
+    /// </summary>
+    public static PreflightResult EvaluateUnderLease(MailAttemptFileStore store, JsonNode? syncValue,
+        MailTemplateConfig? config, MailClaimPreflightPolicy? policy, ExperienceGuardPolicy? guardPolicy,
+        decimal? currentExperience, decimal? requiredExperience, long nowUnixMs)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        var report = MailClaimPreflightPlanner.Plan(syncValue, config, policy, guardPolicy,
+            currentExperience, requiredExperience, nowUnixMs);
+        using var lease = store.TryAcquireExclusiveLease(out var leaseError);
+        if (lease is null)
+            return new(WithProposed(report, Array.Empty<MailClaimPlannedRequest>()), leaseError ?? "mail-attempt-file-lock-unavailable");
+        return FinishFromRead(report, store.Read());
+    }
+
+    private static PreflightResult FinishFromRead(MailClaimPreflightReport report, MailAttemptFileRead read)
+    {
         if (read.Status == MailAttemptFileStatus.Invalid)
             return new(WithProposed(report, Array.Empty<MailClaimPlannedRequest>()), read.Error);
         var ledger = read.Ledger ?? MailAttemptLedger.Empty;

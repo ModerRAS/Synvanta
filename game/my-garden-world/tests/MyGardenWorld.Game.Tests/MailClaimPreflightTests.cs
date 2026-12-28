@@ -39,6 +39,10 @@ public sealed class MailClaimPreflightTests : IDisposable
         MailClaimPreflight.Evaluate(store, Sync(), Config(), new MailClaimPreflightPolicy(true),
             ExperienceGuardPolicy.Default, 900m, 1000m, NowMs);
 
+    private static MailClaimPreflight.PreflightResult EvaluateUnderLease(MailAttemptFileStore store) =>
+        MailClaimPreflight.EvaluateUnderLease(store, Sync(), Config(), new MailClaimPreflightPolicy(true),
+            ExperienceGuardPolicy.Default, 900m, 1000m, NowMs);
+
     [Fact]
     public void Fresh_store_proposes_all_claimable_mails_without_writing()
     {
@@ -48,6 +52,49 @@ public sealed class MailClaimPreflightTests : IDisposable
         Assert.Equal(MailClaimPreflightPlanner.PhaseReady, result.Report.Phase);
         Assert.Equal(2, result.Report.ProposedRequests.Count);
         Assert.False(File.Exists(store.FullPath)); // read-only: preflight never writes a reservation
+    }
+
+    [Fact]
+    public void Under_lease_fresh_store_proposes_all_and_leaves_no_lock_or_data_file()
+    {
+        var store = Store();
+        var result = EvaluateUnderLease(store);
+        Assert.Null(result.StoreError);
+        Assert.Equal(MailClaimPreflightPlanner.PhaseReady, result.Report.Phase);
+        Assert.Equal(2, result.Report.ProposedRequests.Count);
+        Assert.False(File.Exists(store.FullPath));
+        Assert.False(File.Exists(store.FullPath + ".lock"));
+    }
+
+    [Fact]
+    public void Under_lease_reserved_mail_is_dropped_and_file_is_unchanged()
+    {
+        var store = Store();
+        Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 1, 2, 0));
+        var before = File.ReadAllText(store.FullPath);
+        var result = EvaluateUnderLease(store);
+        Assert.Null(result.StoreError);
+        Assert.Equal(MailClaimPreflightPlanner.PhaseReady, result.Report.Phase);
+        Assert.Single(result.Report.ProposedRequests);
+        Assert.Equal(1L, result.Report.ProposedRequests[0].MsId);
+        Assert.Equal(before, File.ReadAllText(store.FullPath));
+        Assert.False(File.Exists(store.FullPath + ".lock"));
+    }
+
+    [Fact]
+    public void Under_lease_busy_lock_fails_closed_and_recovers_after_release()
+    {
+        var store = Store();
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        var busy = EvaluateUnderLease(store);
+        Assert.Equal("mail-attempt-file-lock-busy", busy.StoreError);
+        Assert.Empty(busy.Report.ProposedRequests);
+        Assert.Equal(MailClaimPreflightPlanner.PhaseIdle, busy.Report.Phase);
+        held.Dispose();
+        var after = EvaluateUnderLease(store);
+        Assert.Null(after.StoreError);
+        Assert.Equal(2, after.Report.ProposedRequests.Count);
     }
 
     [Fact]

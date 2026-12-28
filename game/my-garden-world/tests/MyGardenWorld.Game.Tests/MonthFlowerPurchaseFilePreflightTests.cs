@@ -26,6 +26,56 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
     }
 
     [Fact]
+    public void Under_lease_missing_file_evaluates_clean_and_leaves_no_lock_or_data_file()
+    {
+        var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
+        try
+        {
+            var store = new MonthFlowerAttemptFileStore(path);
+            var result = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
+            Assert.True(result.Evaluated); Assert.Null(result.Error); Assert.Equal(MonthFlowerLedgerStatus.Clean, result.LedgerStatus);
+            Assert.True(result.Eligibility!.Eligible);
+            Assert.False(File.Exists(path)); Assert.False(File.Exists(path + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void Under_lease_busy_lock_is_not_evaluated_and_recovers_after_release()
+    {
+        var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
+        try
+        {
+            var store = new MonthFlowerAttemptFileStore(path);
+            using var held = store.TryAcquireExclusiveLease(out _);
+            Assert.NotNull(held);
+            var busy = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
+            Assert.False(busy.Evaluated); Assert.Equal("month-flower-attempt-lock-busy", busy.Error);
+            Assert.Equal(MonthFlowerLedgerStatus.Unknown, busy.LedgerStatus); Assert.Null(busy.Eligibility);
+            held.Dispose();
+            var after = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
+            Assert.True(after.Evaluated); Assert.True(after.Eligibility!.Eligible);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void Under_lease_invalid_file_is_not_evaluated_and_file_is_unchanged()
+    {
+        var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
+        try
+        {
+            Directory.CreateDirectory(dir); File.WriteAllText(path, "{\"version\":1,\"attemptsThisCycle\":0}");
+            var store = new MonthFlowerAttemptFileStore(path);
+            var before = File.ReadAllText(path);
+            var result = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
+            Assert.False(result.Evaluated); Assert.Equal("month-flower-attempt-schema-invalid", result.Error);
+            Assert.Equal(before, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void Persisted_confirmed_state_selects_current_vs_other_and_rejects_caller_projected_status_spoof()
     {
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
