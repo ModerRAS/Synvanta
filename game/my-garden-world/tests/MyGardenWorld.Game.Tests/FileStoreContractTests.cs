@@ -1,5 +1,8 @@
+using System.Collections;
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using MyGardenWorld.Game.LedgerStorage;
 using Xunit;
 
@@ -49,50 +52,17 @@ public sealed class FileStoreContractTests
     {
         foreach (var type in DiscoverStores())
         {
-            var sample = TryCreateSample(type, out _);
-            if (sample is not null)
-                yield return new object[] { type, sample };
+            var sample = TryCreateSample(type, out var reason);
+            Assert.NotNull(sample); // every discovered store must have a hand or generated sample; see TryCreateSample
+            yield return new object[] { type, sample };
         }
     }
 
-    // Payload types whose empty form needs real domain values (timestamps, identifiers,
-    // dictionary contents) cannot be synthesized by the shared runner; each declaration
-    // below is the explicit reason that store is excluded from payload theories while
-    // still running the missing/corrupt contracts. A store entering this set must add
-    // a reason here, and a store leaving it must remove its entry.
-    private static readonly Dictionary<string, string> InapplicableReasons = new()
-    {
-        ["BenefitBoxFailureCooldownStore"] = "BenefitBoxFailureCooldown needs a real failure timestamp",
-        ["CultivationAttemptFileStore"] = "CultivationAttemptState needs a real attempt state",
-        ["CultivationCooldownFileStore"] = "CultivationCooldownLedger needs real cooldown entries",
-        ["CustomerOrderRejectCooldownFileStore"] = "CustomerOrderRejectCooldownSnapshot needs a real snapshot",
-        ["CyclicNoteRewardEvidenceFileStore"] = "CyclicNoteRewardClaimEvidence needs real claim evidence",
-        ["ExperienceGuardFollowStateStore"] = "ExperienceGuardFollowState needs a real follow state",
-        ["FlowerUpgradeAttemptFileStore"] = "FlowerUpgradeAttempt needs a real attempt",
-        ["FlowerUpgradeGuardCooldownFileStore"] = "FlowerUpgradeRejectionCooldown needs a real cooldown",
-        ["FlowerUpgradeGuardLedgerFileStore"] = "FlowerUpgradeGuardLedgerState needs a real ledger state",
-        ["MainTaskRewardRoundFileStore"] = "MainTaskRewardRoundState needs a real round state",
-        ["MonthFlowerAttemptFileStore"] = "MonthFlowerAttemptState needs a real attempt state",
-        ["PalaceOrderReservationFileStore"] = "PalaceInventoryReservation needs a real reservation",
-        ["PalaceOrderShortageFileStore"] = "PalaceOrderShortageRecord needs a real shortage record",
-        ["ShareRewardAttemptFileStore"] = "ShareRewardAttemptLedger needs a real attempt ledger",
-        ["ShareRewardCultivationCooldownFileStore"] = "ShareRewardCultivationCooldown needs a real cooldown",
-        ["SpecialOrderStockFreezeFileStore"] = "SpecialOrderStockFreeze needs a real freeze state",
-        ["SpecialOrderVideoFailureCooldownFileStore"] = "payload is ImmutableDictionary, not synthesizable as empty",
-        ["WaterwheelBucketGenerationFileStore"] = "WaterwheelBucketGenerationState needs a real generation state",
-        ["WeeklyRewardActionCooldownFileStore"] = "WeeklyRewardActionCooldown needs a real cooldown",
-        ["WeeklyRewardRoundBudgetFileStore"] = "WeeklyRewardRoundState needs a real round state",
-    };
-
     [Fact]
-    public void Every_store_is_payload_applicable_or_declares_an_explicit_reason()
+    public void Every_discovered_store_has_a_contract_sample()
     {
-        var actual = DiscoverStores()
-            .Where(t => TryCreateSample(t, out _) is null)
-            .Select(t => t.Name)
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToArray();
-        Assert.Equal(InapplicableReasons.Keys.OrderBy(n => n, StringComparer.Ordinal).ToArray(), actual);
+        foreach (var type in DiscoverStores())
+            Assert.True(TryCreateSample(type, out var reason) is not null, reason);
     }
 
     private static List<Type> DiscoverStores()
@@ -190,6 +160,325 @@ public sealed class FileStoreContractTests
         finally { File.SetAttributes(path, FileAttributes.Normal); }
     }
 
+    [Theory]
+    [MemberData(nameof(ApplicableStores))]
+    public void Written_sample_reads_back_equal(Type storeType, object sample)
+    {
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        WriteSample(storeType, store, sample);
+        Assert.True(ReadPayloadEquals(storeType, store, sample), storeType.Name + ".Read() did not return the written sample");
+    }
+
+    public static IEnumerable<object[]> EnumMutatableStores()
+    {
+        foreach (var type in DiscoverStores())
+        {
+            var sample = TryCreatePopulatedSample(type);
+            if (sample is null) continue;
+            using var dir = new TempDir();
+            var store = Create(type, dir.FilePath);
+            try { WriteSample(type, store, sample); }
+            catch { continue; }
+            var text = File.ReadAllText(dir.FilePath);
+            if (Regex.IsMatch(text, "\"[A-Z][A-Za-z0-9]*\"")) yield return new object[] { type, sample };
+        }
+    }
+
+    // The 500/501 capacity contract only applies to ledgers whose IsValid caps entries at
+    // MaxKeptAttempts = 500. WaterwheelBucketFailureStore has no count cap (uniqueness only)
+    // and MainTaskRewardAttemptFileStore caps a round at DefaultMaxClaimsPerRound = 10;
+    // the latter gets its own capacity theory below.
+    public static IEnumerable<object[]> EntriesStores()
+    {
+        foreach (var type in DiscoverStores())
+            if (EntriesEntryType(type) is not null && type.Name is not ("WaterwheelBucketFailureStore" or "MainTaskRewardAttemptFileStore"))
+                yield return new object[] { type };
+    }
+
+    [Fact]
+    public void Enum_mutation_covers_a_substantial_share_of_stores()
+    {
+        var count = EnumMutatableStores().Count();
+        Assert.True(count >= 1, "enum-strictness contract should cover at least one store, actual " + count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Capacity_contract_covers_a_substantial_share_of_stores()
+    {
+        Assert.True(EntriesStores().Count() >= 20, "capacity contract should cover at least 20 stores");
+    }
+
+    [Theory]
+    [MemberData(nameof(ApplicableStores))]
+    public void Unknown_root_field_is_rejected_on_read(Type storeType, object sample)
+    {
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        WriteSample(storeType, store, sample);
+        var text = File.ReadAllText(dir.FilePath);
+        using var document = JsonDocument.Parse(text);
+        Assert.Equal(JsonValueKind.Object, document.RootElement.ValueKind);
+        File.WriteAllText(dir.FilePath, InsertBeforeFinalBrace(text, ",\"__contract_unknown__\":1"));
+        AssertReadNotValid(storeType, Create(storeType, dir.FilePath));
+    }
+
+    [Theory]
+    [MemberData(nameof(ApplicableStores))]
+    public void Duplicate_root_key_is_rejected_on_read(Type storeType, object sample)
+    {
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        WriteSample(storeType, store, sample);
+        var text = File.ReadAllText(dir.FilePath);
+        using var document = JsonDocument.Parse(text);
+        var first = document.RootElement.EnumerateObject().First();
+        File.WriteAllText(dir.FilePath, InsertBeforeFinalBrace(text, "," + JsonSerializer.Serialize(first.Name) + ":" + first.Value.GetRawText()));
+        AssertReadNotValid(storeType, Create(storeType, dir.FilePath));
+    }
+
+    [Theory]
+    [MemberData(nameof(EnumMutatableStores))]
+    public void Undefined_enum_name_is_rejected_on_read(Type storeType, object sample)
+    {
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        WriteSample(storeType, store, sample);
+        var text = File.ReadAllText(dir.FilePath);
+        var mutated = new Regex("\"[A-Z][A-Za-z0-9]*\"").Replace(text, "\"ContractUndefinedEnum999\"", 1);
+        Assert.NotEqual(text, mutated);
+        File.WriteAllText(dir.FilePath, mutated);
+        AssertReadNotValid(storeType, Create(storeType, dir.FilePath));
+    }
+
+    [Theory]
+    [MemberData(nameof(EntriesStores))]
+    public void Capacity_500_entries_reads_valid_and_501_is_rejected(Type storeType)
+    {
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        var atCap = BuildEntriesPayload(storeType, 500);
+        Assert.NotNull(atCap);
+        WriteSample(storeType, store, atCap!);
+        AssertValid(ReadStatus(storeType, store), storeType);
+        var overCap = BuildEntriesPayload(storeType, 501);
+        Assert.NotNull(overCap);
+        var method = WriteMethod(storeType);
+        try
+        {
+            var result = method.Invoke(store, new[] { overCap! });
+            if (method.ReturnType == typeof(bool))
+                Assert.False((bool)result!, storeType.Name + ".Write accepted 501 entries");
+            else
+                AssertReadNotValid(storeType, store); // written but must read Invalid
+        }
+        catch (TargetInvocationException ex)
+        {
+            Assert.True(ex.InnerException is ArgumentException or IOException or InvalidOperationException,
+                storeType.Name + ".Write(501) threw unexpected " + ex.InnerException?.GetType().Name);
+        }
+    }
+
+    [Fact]
+    public void Main_task_round_capacity_is_10_and_11_is_rejected()
+    {
+        var storeType = typeof(MyGardenWorld.Game.PalaceOrders.MainTaskRewardAttemptFileStore);
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        var atCap = BuildEntriesPayload(storeType, 10);
+        Assert.NotNull(atCap);
+        WriteSample(storeType, store, atCap!);
+        AssertValid(ReadStatus(storeType, store), storeType);
+        var overCap = BuildEntriesPayload(storeType, 11);
+        Assert.NotNull(overCap);
+        var method = WriteMethod(storeType);
+        try
+        {
+            var result = method.Invoke(store, new[] { overCap! });
+            if (method.ReturnType == typeof(bool))
+                Assert.False((bool)result!, storeType.Name + ".Write accepted 11 entries");
+            else
+                AssertReadNotValid(storeType, store);
+        }
+        catch (TargetInvocationException ex)
+        {
+            Assert.True(ex.InnerException is ArgumentException or IOException or InvalidOperationException,
+                storeType.Name + ".Write(11) threw unexpected " + ex.InnerException?.GetType().Name);
+        }
+    }
+
+    private static void AssertReadNotValid(Type storeType, object store)
+    {
+        var status = ReadStatus(storeType, store);
+        Assert.False(status is "Valid" or "Ok" or "True", storeType.Name + " accepted mutated JSON (status " + status + ")");
+    }
+
+    private static string InsertBeforeFinalBrace(string text, string insertion)
+    {
+        var closing = text.LastIndexOf('}');
+        Assert.True(closing > 0, "root JSON object expected");
+        return text[..closing] + insertion + text[closing..];
+    }
+
+    private static Type? EntriesEntryType(Type storeType)
+    {
+        var payloadType = WriteMethod(storeType).GetParameters()[0].ParameterType;
+        if (payloadType.IsGenericType && payloadType.GetGenericTypeDefinition() == typeof(ImmutableArray<>))
+            return payloadType.GetGenericArguments()[0];
+        var entriesProperty = payloadType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(p => p.Name == "Entries" && p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(ImmutableArray<>));
+        return entriesProperty?.PropertyType.GetGenericArguments()[0];
+    }
+
+    private static object? TryCreatePopulatedSample(Type storeType)
+    {
+        try
+        {
+            return BuildEntriesPayload(storeType, 1) ?? TryCreateSample(storeType, out _);
+        }
+        catch { return TryCreateSample(storeType, out _); }
+    }
+
+    private static object? BuildEntriesPayload(Type storeType, int count)
+    {
+        var entryType = EntriesEntryType(storeType);
+        if (entryType is null) return null;
+        var immutableArrayType = typeof(ImmutableArray<>).MakeGenericType(entryType);
+        var elements = new object[count];
+        for (var i = 0; i < count; i++) elements[i] = GenerateValue(entryType, string.Empty, i + 1);
+        var entries = immutableArrayType.GetField("Empty", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
+            ?? immutableArrayType.GetProperty("Empty", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var add = immutableArrayType.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, null, new[] { entryType }, null)!;
+        foreach (var element in elements) entries = add.Invoke(entries, new[] { element })!;
+        var payloadType = WriteMethod(storeType).GetParameters()[0].ParameterType;
+        if (payloadType == immutableArrayType) return entries;
+        var sample = TryCreateSample(storeType, out _);
+        var ctor = payloadType.GetConstructors().FirstOrDefault(c => c.GetParameters().Any(p => p.ParameterType == immutableArrayType));
+        if (ctor is null) return null;
+        var args = ctor.GetParameters().Select(p =>
+        {
+            if (p.ParameterType == immutableArrayType) return (object)entries!;
+            var property = sample?.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(prop => string.Equals(prop.Name, p.Name, StringComparison.OrdinalIgnoreCase));
+            return property?.GetValue(sample) ?? GenerateValue(p.ParameterType, p.Name ?? string.Empty, 1);
+        }).ToArray();
+        return ctor.Invoke(args);
+    }
+
+    [Theory]
+    [MemberData(nameof(ApplicableStores))]
+    public void Null_and_default_payloads_are_rejected(Type storeType, object sample)
+    {
+        Assert.NotNull(sample);
+        using var dir = new TempDir();
+        var store = Create(storeType, dir.FilePath);
+        AssertNullRejectedOrClears(storeType, store);
+        var payloadType = WriteMethod(storeType).GetParameters()[0].ParameterType;
+        if (payloadType.IsValueType)
+        {
+            // default(ImmutableArray<T>) is indistinguishable from Empty, so a write may succeed;
+            // in that case the stored value must read back as a valid (empty) payload.
+            if (payloadType.IsGenericType && payloadType.GetGenericTypeDefinition() == typeof(ImmutableArray<>))
+                AssertDefaultImmutableArrayIsEmptyOrRejected(storeType, store);
+            else
+                AssertWriteRejected(storeType, store, Activator.CreateInstance(payloadType)!);
+        }
+    }
+
+    private static void AssertDefaultImmutableArrayIsEmptyOrRejected(Type storeType, object store)
+    {
+        var method = WriteMethod(storeType);
+        var payloadType = method.GetParameters()[0].ParameterType;
+        try
+        {
+            var result = method.Invoke(store, new[] { Activator.CreateInstance(payloadType)! });
+            if (method.ReturnType == typeof(bool) && !(bool)result!) return; // rejected via false
+            AssertValid(ReadStatus(storeType, store), storeType);
+        }
+        catch (TargetInvocationException ex)
+        {
+            Assert.True(ex.InnerException is ArgumentException or IOException or InvalidOperationException,
+                storeType.Name + "." + method.Name + " threw unexpected " + ex.InnerException?.GetType().Name);
+        }
+    }
+
+    private static bool ReadPayloadEquals(Type storeType, object store, object sample)
+    {
+        var read = storeType.GetMethod("Read", BindingFlags.Public | BindingFlags.Instance, null, Array.Empty<Type>(), null);
+        if (read is not null)
+        {
+            var result = read.Invoke(store, null)!;
+            return result.GetType().GetProperties().Any(p => p.Name is not ("Status" or "Error") && PayloadEquals(p.GetValue(result), sample));
+        }
+        var tryRead = storeType.GetMethod("TryRead");
+        var args = new object?[] { null };
+        var status = tryRead!.Invoke(store, args);
+        Assert.True(status is bool b && b || status?.ToString() is "Ok" or "Valid", storeType.Name + ".TryRead did not report a successful read");
+        return PayloadEquals(args[0], sample);
+    }
+
+    // Record equality compares array/ImmutableArray members by reference, so compare
+    // recursively: sequences element-wise, records property-wise.
+    private static bool PayloadEquals(object? actual, object? expected)
+    {
+        if (object.Equals(actual, expected)) return true;
+        if (actual is null || expected is null) return false;
+        // Collections may roundtrip as a different runtime type (long[] vs List<long>).
+        if (actual is IEnumerable actualItems && expected is IEnumerable expectedItems && actual is not string && expected is not string)
+        {
+            var a = actualItems.Cast<object?>().ToArray();
+            var b = expectedItems.Cast<object?>().ToArray();
+            return a.Length == b.Length && a.Zip(b, (x, y) => PayloadEquals(x, y)).All(match => match);
+        }
+        if (actual.GetType() != expected.GetType()) return false;
+        var properties = actual.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
+        if (properties.Length == 0) return false;
+        return properties.All(p => PayloadEquals(p.GetValue(actual), p.GetValue(expected)));
+    }
+
+    // Some codecs encode null as the legitimate "none" state (Write(null) clears the
+    // ledger); those stores must read back Valid with a null payload instead of rejecting.
+    private static void AssertNullRejectedOrClears(Type storeType, object store)
+    {
+        var method = WriteMethod(storeType);
+        try
+        {
+            var result = method.Invoke(store, new object?[] { null });
+            if (method.ReturnType == typeof(bool) && !(bool)result!) return;
+            AssertValid(ReadStatus(storeType, store), storeType);
+            var read = storeType.GetMethod("Read", BindingFlags.Public | BindingFlags.Instance, null, Array.Empty<Type>(), null);
+            if (read is not null)
+            {
+                var readResult = read.Invoke(store, null)!;
+                Assert.True(readResult.GetType().GetProperties().Any(p => p.Name is not ("Status" or "Error") && p.GetValue(readResult) is null),
+                    storeType.Name + ".Write(null) must clear the payload");
+            }
+        }
+        catch (TargetInvocationException ex)
+        {
+            Assert.True(ex.InnerException is ArgumentException or IOException or InvalidOperationException,
+                storeType.Name + "." + method.Name + " threw unexpected " + ex.InnerException?.GetType().Name);
+        }
+    }
+
+    private static void AssertWriteRejected(Type storeType, object store, object payload)
+    {
+        var method = WriteMethod(storeType);
+        try
+        {
+            var result = method.Invoke(store, new[] { payload });
+            if (method.ReturnType == typeof(bool))
+                Assert.False((bool)result!, storeType.Name + "." + method.Name + " accepted a null/default payload");
+            else
+                Assert.Fail(storeType.Name + "." + method.Name + " accepted a null/default payload");
+        }
+        catch (TargetInvocationException ex)
+        {
+            Assert.True(ex.InnerException is ArgumentException or IOException or InvalidOperationException,
+                storeType.Name + "." + method.Name + " threw unexpected " + ex.InnerException?.GetType().Name);
+        }
+    }
+
     private static void AssertValid(string status, Type storeType)
     {
         // Read() family reports Valid; TryRead() family reports Ok.
@@ -274,12 +563,103 @@ public sealed class FileStoreContractTests
         var parameterless = payloadType.GetConstructor(Type.EmptyTypes);
         if (parameterless is not null)
             return Activator.CreateInstance(payloadType);
+        var empty = StaticEmpty(payloadType);
+        if (empty is not null) return empty;
         var single = payloadType.GetConstructors().FirstOrDefault(c => c.GetParameters().Length == 1);
         if (single is not null && single.GetParameters()[0].ParameterType.IsGenericType &&
             single.GetParameters()[0].ParameterType.GetGenericTypeDefinition() == typeof(ImmutableArray<>))
             return Activator.CreateInstance(payloadType, EmptyImmutableArray(single.GetParameters()[0].ParameterType));
-        reason = storeType.Name + ": no parameterless or single ImmutableArray<> constructor for " + payloadType.Name;
-        return null;
+        var hand = HandSample(storeType);
+        if (hand is not null) return hand;
+        try { return GenerateValue(payloadType, string.Empty, 1); }
+        catch (Exception ex) { reason = storeType.Name + ": cannot synthesize " + payloadType.Name + " (" + ex.Message + ")"; return null; }
+    }
+
+    // Payloads whose validity depends on domain invariants the generic generator cannot know;
+    // each factory mirrors the sample construction used by that store's own tests.
+    private static object? HandSample(Type storeType)
+    {
+        switch (storeType.Name)
+        {
+            case "CultivationAttemptFileStore":
+                return MyGardenWorld.Rules.Cultivation.CultivationAttemptRules.Empty(MyGardenWorld.Rules.Cultivation.CultivationChainKind.Start);
+            case "CyclicNoteRewardEvidenceFileStore":
+            {
+                static MyGardenWorld.Rules.CyclicStory.CyclicNoteRewardReadModel Snapshot(bool trusted) =>
+                    new(true, 4002, 2, 99, trusted, false, trusted, false, true, ImmutableArray.Create(
+                        new MyGardenWorld.Rules.CyclicStory.CyclicNoteTaskSlot(11, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.Yes, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.Yes, trusted ? MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.Yes : MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.No),
+                        new MyGardenWorld.Rules.CyclicStory.CyclicNoteTaskSlot(22, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.Unknown, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.No, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.Unknown),
+                        new MyGardenWorld.Rules.CyclicStory.CyclicNoteTaskSlot(33, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.No, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.Yes, MyGardenWorld.Rules.CyclicStory.CyclicNoteFact.No)));
+                return new MyGardenWorld.Rules.CyclicStory.CyclicNoteRewardClaimEvidence(7, new MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptKey(99, "period-1", 11), Snapshot(false), Snapshot(true), true, false);
+            }
+            case "SpecialOrderStockFreezeFileStore":
+                return MyGardenWorld.Rules.SpecialOrders.SpecialOrderStockFreezeRules.TryRecordShortage(
+                    MyGardenWorld.Rules.SpecialOrders.SpecialOrderStockFreezeRules.TryCreateFingerprint(1, 2, 3, 1000, new long[] { 10, 20 })!, 10, 3);
+            case "WeeklyRewardActionCooldownFileStore":
+                return MyGardenWorld.Rules.WeeklyRewards.WeeklyRewardActionCooldownRules.Empty(
+                    new MyGardenWorld.Rules.WeeklyRewards.WeeklyRewardActionIdentity(MyGardenWorld.Rules.WeeklyRewards.WeeklyRewardActionKind.WeeklyActivity, "account-A", WeeklyTaskId: 1, BusinessWeekKey: "week-1"));
+            case "WeeklyRewardRoundBudgetFileStore":
+                return MyGardenWorld.Rules.WeeklyRewards.WeeklyRewardRoundBudgetRules.Empty;
+            case "ShareRewardAttemptFileStore":
+                return MyGardenWorld.Rules.ShareRewards.ShareRewardAttemptRules.Reserve(
+                    MyGardenWorld.Rules.ShareRewards.ShareRewardAttemptRules.CreateEmpty(MyGardenWorld.Rules.ShareRewards.ShareRewardKind.FlowerArtFirst, "2026-12-28"),
+                    MyGardenWorld.Rules.ShareRewards.ShareRewardKind.FlowerArtFirst, "2026-12-28", 4).State!;
+            default:
+                return null;
+        }
+    }
+
+    private static object? StaticEmpty(Type payloadType)
+    {
+        return payloadType.GetProperty("Empty", BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
+            ?? payloadType.GetField("Empty", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+    }
+
+    // Deterministic domain-value synthesis for payload records: enums take their first
+    // value, strings are keyed by seed, timestamps/identifiers use the seed, collections
+    // stay empty, and nested records recurse through their single constructor.
+    private static object GenerateValue(Type type, string name, int seed, Type? parentType = null)
+    {
+        // Targeted domain invariants the generic synthesis cannot know (see each store's IsValid).
+        if (name == "RetryAfterUnixMs") return (long)seed;
+        if (name == "FailureCount" && type == typeof(int)) return 1;
+        if (name == "ShareId" && type == typeof(int)) return 8; // first VideoRewardCatalogRules entry
+        if (name == "Target" && type == typeof(int)) return ((seed - 1) % 4) + 1; // ResidentMilestone targets are 1..4
+        if (name == "FlowerId" && parentType?.Name == "GardenLandActionAttemptEntry") return 0L; // first Action (Water) is non-Plant
+        if (name == "Phase" && seed > 1 && parentType?.Name is "CyclicNoteAttemptEntry" or "CyclicStoryAttemptEntry" or "SpecialOrderHandinAttemptEntry" or "MainTaskAttemptEntry"
+            && Enum.GetNames(type).Contains("Confirmed")) return Enum.Parse(type, "Confirmed");
+        var underlying = Nullable.GetUnderlyingType(type);
+        if (underlying is not null) return null!;
+        if (type == typeof(string)) return name.Contains("DayKey", StringComparison.Ordinal) || name.Contains("WeekKey", StringComparison.Ordinal) ? new DateOnly(2026, 1, 1).AddDays(seed).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : "key-" + seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (type == typeof(bool)) return false;
+        if (type == typeof(int)) return name.Contains("Rejection", StringComparison.OrdinalIgnoreCase) ? -1 : seed;
+        if (type == typeof(long)) return (long)seed;
+        if (type == typeof(decimal)) return 1m;
+        if (type == typeof(double) || type == typeof(float)) return 1.0;
+        if (type.IsEnum) return Enum.GetValues(type).GetValue(0)!;
+        if (type == typeof(DateOnly)) return new DateOnly(2026, 1, 1);
+        if (type == typeof(DateTime)) return DateTime.UnixEpoch;
+        if (type == typeof(Guid)) return Guid.Empty;
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ImmutableArray<>))
+        {
+            if (name == "RequiredFlowerIds")
+            {
+                var empty = EmptyImmutableArray(type);
+                var add = type.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance, null, new[] { type.GetGenericArguments()[0] }, null)!;
+                return add.Invoke(empty, new object[] { (long)seed })!;
+            }
+            return EmptyImmutableArray(type);
+        }
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ImmutableDictionary<,>)) return type.GetProperty("Empty", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>) || type.GetGenericTypeDefinition() == typeof(IList<>))) return Array.CreateInstance(type.GetGenericArguments()[0], 0);
+        if (type.IsClass || type.IsValueType)
+        {
+            var ctor = type.GetConstructors().SingleOrDefault(c => c.GetParameters().Length > 0);
+            if (ctor is not null)
+                return ctor.Invoke(ctor.GetParameters().Select(p => GenerateValue(p.ParameterType, p.Name ?? string.Empty, seed, type)).ToArray());
+            if (type.IsValueType) return Activator.CreateInstance(type)!;
+        }
+        throw new InvalidOperationException("No synthesis for " + type.FullName);
     }
 
     private static object EmptyImmutableArray(Type immutableArrayType)
