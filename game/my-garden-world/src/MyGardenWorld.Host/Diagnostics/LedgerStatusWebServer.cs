@@ -114,17 +114,27 @@ public static class LedgerStatusJsonRenderer
 /// <c>http://127.0.0.1:{port}/</c>; there is no fallback to another address when the port is busy.
 /// Serves <c>GET /</c> (HTML) and <c>GET /api/status</c> (JSON), each re-probing the state directory.
 /// Requests whose <c>Host</c> header is not the loopback host are rejected with 403, non-GET with
-/// 405 and unknown paths with 404. It never writes files and never sends game requests.
+/// 405 and unknown paths with 404. At most <c>MaxConcurrentRequests</c> handlers run at once;
+/// a request arriving while every slot is busy is shed immediately with 503 instead of
+/// queueing behind a blocked write. It never writes files and never sends game requests.
 /// </summary>
 public sealed class LedgerStatusWebServer : IDisposable
 {
     private const int MaxProbeBodyBytes = 64 * 1024;
     private static readonly TimeSpan DefaultWriteTimeout = TimeSpan.FromSeconds(5);
+    // Bounded concurrency for the accept loop: at most this many handlers run
+    // at once. A request arriving while all slots are busy is shed immediately
+    // with 503 instead of queueing behind a blocked write (see RunAsync).
+    private const int MaxConcurrentRequests = 16;
 
     private readonly string _stateDirectory;
     private readonly int _port;
     private readonly TimeSpan _writeTimeout;
     private HttpListener? _listener;
+    private readonly SemaphoreSlim _requestGate = new(MaxConcurrentRequests, MaxConcurrentRequests);
+    // Handlers dispatched by the accept loop; only the accept loop adds to
+    // this list and it is drained (bounded) when the loop exits.
+    private readonly List<Task> _inFlight = new();
     private bool _disposed;
 
     public LedgerStatusWebServer(string stateDirectory, int port, TimeSpan? writeTimeout = null)
@@ -235,13 +245,82 @@ public sealed class LedgerStatusWebServer : IDisposable
                     if (cancellationToken.IsCancellationRequested) break;
                     throw;
                 }
-                await HandleAsync(context).ConfigureAwait(false);
+                // Dispatch instead of awaiting: a handler stuck writing to a
+                // client that never reads must not stop the next request from
+                // being accepted. The semaphore attempt is non-blocking, so a
+                // request arriving while all MaxConcurrentRequests slots are
+                // busy is shed with 503 (also dispatched, not written inline)
+                // instead of queueing behind a blocked write.
+                if (!_requestGate.Wait(0, CancellationToken.None))
+                {
+                    _inFlight.Add(Task.Run(() => WriteServiceUnavailableAsync(context), CancellationToken.None));
+                    continue;
+                }
+                var handled = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await HandleAsync(context).ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        // HandleAsync already absorbs client faults; never let
+                        // a handler fault escape into the accept loop.
+                    }
+                    finally
+                    {
+                        _requestGate.Release();
+                    }
+                }, CancellationToken.None);
+                _inFlight.Add(handled);
             }
         }
         finally
         {
+            // Drain in-flight handlers (bounded: each handler's write is
+            // bounded by _writeTimeout) before closing the listener, so a
+            // response is not cut off mid-write by shutdown.
+            await DrainInFlightAsync().ConfigureAwait(false);
             listener.Close();
             _listener = null;
+        }
+    }
+
+    private async Task DrainInFlightAsync()
+    {
+        if (_inFlight.Count == 0) return;
+        var all = Task.WhenAll(_inFlight);
+        // Observe late faults even if the bounded wait below times out.
+        _ = all.ContinueWith(
+            static task => { _ = task.Exception; },
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+        try
+        {
+            await all.WaitAsync(_writeTimeout + TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Timeout (or a faulted handler): proceed to close the listener.
+            // Remaining handlers are bounded by _writeTimeout and absorb
+            // their own faults; their late exceptions are observed above.
+        }
+        foreach (var task in _inFlight)
+        {
+            _ = task.Exception;
+        }
+        _inFlight.Clear();
+    }
+
+    private async Task WriteServiceUnavailableAsync(HttpListenerContext context)
+    {
+        try
+        {
+            await WriteAsync(context, 503, "text/plain; charset=utf-8", "Service unavailable: too many concurrent requests.\n").ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // WriteAsync already absorbs write faults; a shed request must
+            // never fault the accept loop.
         }
     }
 
@@ -354,5 +433,6 @@ public sealed class LedgerStatusWebServer : IDisposable
         _disposed = true;
         _listener?.Close();
         _listener = null;
+        _requestGate.Dispose();
     }
 }

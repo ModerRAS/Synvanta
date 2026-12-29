@@ -34,7 +34,7 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         // the loop is free while the original task settles, and its late fault
         // (if any) is observed by the continuation, not left unobserved.
         stream.Release();
-        await stream.Completion;
+        await stream.Completion.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -51,7 +51,8 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
             () => closed++);
         await Task.Delay(50);
         stream.Fault(new IOException("simulated write fault"));
-        await write;
+        // Bounded: the 30 second write timeout must not let this test hang.
+        await write.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, aborted);
         Assert.Equal(0, closed);
     }
@@ -96,7 +97,76 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token));
         Assert.Equal("my-garden-world-ledger-status", doc.RootElement.GetProperty("app").GetString());
         cts.Cancel();
-        await run;
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Server_HandlesNormalRequestWhileNonReadingClientIsStillBlocked()
+    {
+        var port = PickFreePort();
+        // Long write timeout: if the accept loop awaited the first handler,
+        // the second request would be queued behind a write that can only
+        // finish (by abort) after this timeout.
+        using var server = new LedgerStatusWebServer(_directory, port, TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = Task.Run(() => server.RunAsync(cts.Token), cts.Token);
+        using var raw = new TcpClient();
+        raw.ReceiveBufferSize = 1024;
+        await raw.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+        var request = $"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n";
+        await raw.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request), cts.Token);
+        // Give the server time to accept and start the (blocked) first handler.
+        await Task.Delay(500, cts.Token);
+        var started = DateTimeOffset.UtcNow;
+        using var client = new HttpClient();
+        using var response = await client.GetAsync(server.Url + "api/status", cts.Token);
+        var elapsed = DateTimeOffset.UtcNow - started;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(elapsed < TimeSpan.FromSeconds(2), $"normal request took {elapsed} while the first client was still not reading; it must not queue behind the blocked write");
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token));
+        Assert.Equal("my-garden-world-ledger-status", doc.RootElement.GetProperty("app").GetString());
+        Assert.True(raw.Connected, "the slow client must still be open when the normal request completed");
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Server_Returns503ImmediatelyWhenConcurrencyCapIsSaturated()
+    {
+        var port = PickFreePort();
+        // 16 is LedgerStatusWebServer's concurrency cap: saturate it with
+        // non-reading clients whose writes stay blocked, then a normal
+        // request must be shed with 503 instead of queueing.
+        using var server = new LedgerStatusWebServer(_directory, port, TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = Task.Run(() => server.RunAsync(cts.Token), cts.Token);
+        var slowClients = new List<TcpClient>();
+        try
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                var raw = new TcpClient();
+                raw.ReceiveBufferSize = 1024;
+                await raw.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+                var request = $"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n";
+                await raw.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request), cts.Token);
+                slowClients.Add(raw);
+            }
+            // Give the server time to accept all 16 and start their handlers.
+            await Task.Delay(1000, cts.Token);
+            var started = DateTimeOffset.UtcNow;
+            using var client = new HttpClient();
+            using var response = await client.GetAsync(server.Url + "api/status", cts.Token);
+            var elapsed = DateTimeOffset.UtcNow - started;
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            Assert.True(elapsed < TimeSpan.FromSeconds(2), $"503 took {elapsed}; shedding must not queue behind blocked writes");
+        }
+        finally
+        {
+            foreach (var raw in slowClients) raw.Dispose();
+        }
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
     [Fact]
@@ -126,7 +196,7 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
         Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(3), "oversized Content-Length must be rejected from headers");
         cts.Cancel();
-        await serve;
+        await serve.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -156,7 +226,7 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
         Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(5), "oversized chunked body must be rejected at the cap");
         cts.Cancel();
-        await serve;
+        await serve.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -191,7 +261,7 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         Assert.True(elapsed >= TimeSpan.FromMilliseconds(500), $"elapsed {elapsed} should wait for the probe timeout");
         Assert.True(elapsed < TimeSpan.FromSeconds(5), $"elapsed {elapsed} should not hang on a stalled body");
         cts.Cancel();
-        await serve;
+        await serve.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     private static int PickFreePort()
