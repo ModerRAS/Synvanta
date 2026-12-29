@@ -11,7 +11,7 @@ public sealed record ExperienceGuardFollowStateFileRead(ExperienceGuardFollowSta
 
 /// <summary>Explicit-path atomic file storage for the immutable follow-mode guard state. Read and Write never
 /// observe levels, evaluate the safety valve or dispatch actions.</summary>
-public sealed class ExperienceGuardFollowStateStore
+public sealed class ExperienceGuardFollowStateStore : IExperienceGuardFollowStateStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -54,11 +54,11 @@ public sealed class ExperienceGuardFollowStateStore
         }
     }
 
-public ExperienceGuardFollowStateFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "experience-guard-follow-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "experience-guard-follow-file", out errorMessage);
             return lease is null ? null : new ExperienceGuardFollowStateFileLease(lease);
         }
     }

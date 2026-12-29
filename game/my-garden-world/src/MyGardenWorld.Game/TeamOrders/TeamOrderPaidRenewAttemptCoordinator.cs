@@ -25,7 +25,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(TeamOrderPaidRenewAttemptFileStore store, long attemptId, string challengeKey, long costYuanbao, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(ITeamOrderPaidRenewAttemptStore store, long attemptId, string challengeKey, long costYuanbao, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(TeamOrderPaidRenewAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(ITeamOrderPaidRenewAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(TeamOrderPaidRenewAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(ITeamOrderPaidRenewAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(TeamOrderPaidRenewAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(ITeamOrderPaidRenewAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(TeamOrderPaidRenewAttemptFileStore store, long attemptId, TeamOrderPaidRenewRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(ITeamOrderPaidRenewAttemptStore store, long attemptId, TeamOrderPaidRenewRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class TeamOrderPaidRenewAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(TeamOrderPaidRenewAttemptFileStore store, TeamOrderPaidRenewAttemptLedger next)
+    private static bool TryWriteAndVerify(ITeamOrderPaidRenewAttemptStore store, TeamOrderPaidRenewAttemptLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

@@ -12,8 +12,8 @@ public sealed record CultivationAttemptCoordinatorResult(CultivationAttemptCoord
 /// </summary>
 public sealed class CultivationAttemptCoordinator
 {
-    private readonly CultivationAttemptFileStore _store;
-    public CultivationAttemptCoordinator(CultivationAttemptFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly ICultivationAttemptStore _store;
+    public CultivationAttemptCoordinator(ICultivationAttemptStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public CultivationAttemptCoordinatorResult Reserve(CultivationChainKind kind, long flowerId) => Execute(kind, state => CultivationAttemptRules.Reserve(state, flowerId));
     public CultivationAttemptCoordinatorResult MarkInFlight(CultivationChainKind kind) => Execute(kind, CultivationAttemptRules.MarkInFlight);

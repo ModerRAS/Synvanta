@@ -16,7 +16,7 @@ public static class BenefitBoxFailureCooldownCoordinator
         Unavailable = 2,
     }
 
-    public static CoordinatorOutcome RecordOrdinaryFailure(BenefitBoxFailureCooldownStore store, long nowUnixMs)
+    public static CoordinatorOutcome RecordOrdinaryFailure(IBenefitBoxFailureCooldownStore store, long nowUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -27,7 +27,7 @@ public static class BenefitBoxFailureCooldownCoordinator
         return Apply(store, current, current.RecordOrdinaryFailure(nowUnixMs));
     }
 
-    public static CoordinatorOutcome RecordAuthoritativeSuccess(BenefitBoxFailureCooldownStore store)
+    public static CoordinatorOutcome RecordAuthoritativeSuccess(IBenefitBoxFailureCooldownStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -38,7 +38,7 @@ public static class BenefitBoxFailureCooldownCoordinator
         return Apply(store, current, current.RecordAuthoritativeSuccess());
     }
 
-    private static CoordinatorOutcome Apply(BenefitBoxFailureCooldownStore store, BenefitBoxFailureCooldown current, BenefitBoxFailureCooldown next)
+    private static CoordinatorOutcome Apply(IBenefitBoxFailureCooldownStore store, BenefitBoxFailureCooldown current, BenefitBoxFailureCooldown next)
     {
         if (next.Equals(current)) return CoordinatorOutcome.Unchanged;
         try { store.Write(next); }

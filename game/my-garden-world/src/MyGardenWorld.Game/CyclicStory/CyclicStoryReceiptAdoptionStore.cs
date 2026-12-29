@@ -21,7 +21,7 @@ public static class CyclicStoryReceiptAdoptionStore
         Unavailable = 3,
     }
 
-    public static AdoptionOutcome TryAdopt(CyclicStoryAttemptFileStore store, Observation observation, ActionId actionId,
+    public static AdoptionOutcome TryAdopt(ICyclicStoryAttemptStore store, Observation observation, ActionId actionId,
         long batchId, string periodKey, long orderIdx)
     {
         if (store is null || observation is null)
@@ -42,7 +42,7 @@ public static class CyclicStoryReceiptAdoptionStore
         };
     }
 
-    private static AdoptionOutcome TryWriteAndVerify(CyclicStoryAttemptFileStore store, CyclicStoryAttemptLedger adopted)
+    private static AdoptionOutcome TryWriteAndVerify(ICyclicStoryAttemptStore store, CyclicStoryAttemptLedger adopted)
     {
         try
         {

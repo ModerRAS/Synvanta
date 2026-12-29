@@ -12,7 +12,7 @@ public static class MailReceiptEvaluator
 {
     public sealed record EvaluationResult(MailReceiptRules.ReceiptEvaluation Verdict, MailReceiptRules.MailReceipt? Receipt, string? Error);
 
-    public static EvaluationResult Evaluate(MailAttemptFileStore store, string? receiptJson)
+    public static EvaluationResult Evaluate(IMailAttemptStore store, string? receiptJson)
     {
         ArgumentNullException.ThrowIfNull(store);
         if (!MailReceiptRules.TryReadReceipt(receiptJson, out var receipt, out var error))

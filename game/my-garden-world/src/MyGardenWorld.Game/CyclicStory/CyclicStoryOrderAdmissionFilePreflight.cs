@@ -20,7 +20,7 @@ public sealed class CyclicStoryOrderAdmissionFilePreflight
 {
     private readonly CyclicStoryAttemptCoordinator _coordinator;
 
-    public CyclicStoryOrderAdmissionFilePreflight(CyclicStoryAttemptFileStore store)
+    public CyclicStoryOrderAdmissionFilePreflight(ICyclicStoryAttemptStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _coordinator = new CyclicStoryAttemptCoordinator(store);

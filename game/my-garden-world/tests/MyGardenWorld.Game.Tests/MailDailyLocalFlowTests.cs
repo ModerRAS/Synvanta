@@ -38,7 +38,7 @@ public sealed class MailDailyLocalFlowTests : IDisposable
     private static MailTemplateConfig Config() => MailTemplateConfigReader.Create(
         [new JsonObject { ["id"] = 10, ["key"] = "$normal", ["hours"] = 24 }]);
 
-    private static MailClaimPreflight.PreflightResult Preflight(MailAttemptFileStore store) =>
+    private static MailClaimPreflight.PreflightResult Preflight(IReadOnlyMailAttemptStore store) =>
         MailClaimPreflight.Evaluate(store, Sync(), Config(), new MailClaimPreflightPolicy(true),
             ExperienceGuardPolicy.Default, 900m, 1000m, NowMs);
 

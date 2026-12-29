@@ -12,7 +12,7 @@ public sealed record PearlDailyFreeAttemptFileRead(PearlDailyFreeAttemptFileStat
 /// Explicit-path atomic file storage for the pure pearl daily-free attempt ledger. Never sends a request,
 /// observes a receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
-public sealed class PearlDailyFreeAttemptFileStore
+public sealed class PearlDailyFreeAttemptFileStore : IPearlDailyFreeAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -54,11 +54,11 @@ public sealed class PearlDailyFreeAttemptFileStore
         }
     }
 
-    public PearlDailyFreeAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "pearl-daily-free-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "pearl-daily-free-attempt-file", out errorMessage);
             return lease is null ? null : new PearlDailyFreeAttemptFileLease(lease);
         }
     }

@@ -89,4 +89,50 @@ public sealed class FlowerUpgradeAttemptCoordinatorTests : IDisposable
             FlowerUpgradeAttemptCoordinator.MarkDispatched(store, 1000));
         Assert.Equal(before, File.ReadAllText(store.FullPath));
     }
+
+    [Fact]
+    public void in_memory_substitute_runs_create_dispatch_observe_lock_busy_and_write_failure_mapping()
+    {
+        var store = new InMemoryAttemptStore();
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Applied, FlowerUpgradeAttemptCoordinator.Create(store, 1, 42, 3, Cost()));
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Applied, FlowerUpgradeAttemptCoordinator.MarkDispatched(store, 1000));
+        var evidence = FlowerUpgradeEvidenceEvaluator.Evaluate(3, 4, 1000, 900, null, null, Cost());
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Applied, FlowerUpgradeAttemptCoordinator.Observe(store, evidence));
+        Assert.Equal(FlowerUpgradeAttemptPhase.Confirmed, store.Read().Attempt!.Phase);
+
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Unavailable, FlowerUpgradeAttemptCoordinator.Create(store, 2, 42, 3, Cost()));
+
+        var failing = new InMemoryAttemptStore { ThrowOnWrite = true };
+        Assert.Equal(FlowerUpgradeAttemptCoordinator.CoordinatorOutcome.Unavailable, FlowerUpgradeAttemptCoordinator.Create(failing, 1, 42, 3, Cost()));
+        Assert.Null(failing.Read().Attempt);
+    }
+
+    private sealed class InMemoryAttemptStore : IFlowerUpgradeAttemptStore
+    {
+        private FlowerUpgradeAttempt? _attempt;
+        private bool _held;
+        public bool ThrowOnWrite { get; set; }
+        public FlowerUpgradeAttemptFileRead Read() => _attempt is null
+            ? new(FlowerUpgradeAttemptFileStatus.Missing, null, null)
+            : new(FlowerUpgradeAttemptFileStatus.Valid, _attempt, null);
+        public void Write(FlowerUpgradeAttempt? attempt)
+        {
+            if (ThrowOnWrite) throw new IOException("in-memory write failed.");
+            _attempt = attempt;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_held) { errorMessage = "in-memory-lock-busy"; return null; }
+            _held = true; errorMessage = null;
+            return new InMemoryLease(() => _held = false);
+        }
+        private sealed class InMemoryLease : ILedgerLease
+        {
+            private Action? _release;
+            public InMemoryLease(Action release) => _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

@@ -12,8 +12,8 @@ public sealed record MonthFlowerAttemptCoordinatorResult(MonthFlowerAttemptCoord
 /// </summary>
 public sealed class MonthFlowerAttemptCoordinator
 {
-    private readonly MonthFlowerAttemptFileStore _store;
-    public MonthFlowerAttemptCoordinator(MonthFlowerAttemptFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly IMonthFlowerAttemptStore _store;
+    public MonthFlowerAttemptCoordinator(IMonthFlowerAttemptStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public MonthFlowerAttemptCoordinatorResult Reserve(long flowerId) => Execute(state => MonthFlowerAttemptRules.Reserve(state, flowerId));
     public MonthFlowerAttemptCoordinatorResult MarkInFlight() => Execute(MonthFlowerAttemptRules.MarkInFlight);

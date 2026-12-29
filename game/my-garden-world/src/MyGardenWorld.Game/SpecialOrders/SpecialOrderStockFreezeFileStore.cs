@@ -10,7 +10,7 @@ public sealed record SpecialOrderStockFreezeFileRead(SpecialOrderStockFreezeFile
 
 /// <summary>Explicit-path atomic file storage for the special-order stock freeze. Read and Write never
 /// record shortages, evaluate freezes or submit orders.</summary>
-public sealed class SpecialOrderStockFreezeFileStore
+public sealed class SpecialOrderStockFreezeFileStore : ISpecialOrderStockFreezeStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -51,11 +51,11 @@ public sealed class SpecialOrderStockFreezeFileStore
         }
     }
 
-    public SpecialOrderStockFreezeFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "special-stock-freeze-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "special-stock-freeze-ledger", out errorMessage);
             return lease is null ? null : new SpecialOrderStockFreezeFileLease(lease);
         }
     }

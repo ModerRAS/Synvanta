@@ -18,55 +18,55 @@ public sealed record WeeklyRewardAdmissionFilePreflightResult(
 /// </summary>
 public static class WeeklyRewardAdmissionFilePreflight
 {
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateWeeklyActivity(WeeklyActivityRewardPolicy? policy, WeeklyActivityRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateWeeklyActivity(WeeklyActivityRewardPolicy? policy, WeeklyActivityRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetReadStore? budgetStore, IWeeklyRewardActionCooldownReadStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return Compose(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesWeeklyActivity);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateWeeklyActivityUnderLease(WeeklyActivityRewardPolicy? policy, WeeklyActivityRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateWeeklyActivityUnderLease(WeeklyActivityRewardPolicy? policy, WeeklyActivityRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetStore? budgetStore, IWeeklyRewardActionCooldownStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return ComposeUnderLease(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesWeeklyActivity);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateScoreBox(ScoreBoxRewardPolicy? policy, ScoreBoxRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateScoreBox(ScoreBoxRewardPolicy? policy, ScoreBoxRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetReadStore? budgetStore, IWeeklyRewardActionCooldownReadStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return Compose(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesScoreBox);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateScoreBoxUnderLease(ScoreBoxRewardPolicy? policy, ScoreBoxRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateScoreBoxUnderLease(ScoreBoxRewardPolicy? policy, ScoreBoxRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetStore? budgetStore, IWeeklyRewardActionCooldownStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return ComposeUnderLease(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesScoreBox);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateSysLevel(SysLevelRewardPolicy? policy, SysLevelRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateSysLevel(SysLevelRewardPolicy? policy, SysLevelRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetReadStore? budgetStore, IWeeklyRewardActionCooldownReadStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return Compose(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesSysLevel);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateSysLevelUnderLease(SysLevelRewardPolicy? policy, SysLevelRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateSysLevelUnderLease(SysLevelRewardPolicy? policy, SysLevelRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetStore? budgetStore, IWeeklyRewardActionCooldownStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return ComposeUnderLease(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesSysLevel);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateRoadNode(RoadNodeRewardPolicy? policy, RoadNodeRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateRoadNode(RoadNodeRewardPolicy? policy, RoadNodeRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetReadStore? budgetStore, IWeeklyRewardActionCooldownReadStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return Compose(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesRoadNode);
     }
 
-    public static WeeklyRewardAdmissionFilePreflightResult EvaluateRoadNodeUnderLease(RoadNodeRewardPolicy? policy, RoadNodeRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore)
+    public static WeeklyRewardAdmissionFilePreflightResult EvaluateRoadNodeUnderLease(RoadNodeRewardPolicy? policy, RoadNodeRewardEvidence? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetStore? budgetStore, IWeeklyRewardActionCooldownStore? cooldownStore)
     {
         var eligibility = WeeklyGrowthRewardEligibilityRules.Evaluate(policy, evidence);
         return ComposeUnderLease(eligibility, evidence, action, nowUnixMs, budgetStore, cooldownStore, WeeklyRewardActionBindingRules.MatchesRoadNode);
     }
 
-    private static WeeklyRewardAdmissionFilePreflightResult Compose<T>(WeeklyRewardDecision eligibility, T? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore, Func<WeeklyRewardActionIdentity?, T?, bool> matches)
+    private static WeeklyRewardAdmissionFilePreflightResult Compose<T>(WeeklyRewardDecision eligibility, T? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetReadStore? budgetStore, IWeeklyRewardActionCooldownReadStore? cooldownStore, Func<WeeklyRewardActionIdentity?, T?, bool> matches)
         where T : class
     {
         if (evidence is not null && !matches(action, evidence))
@@ -76,7 +76,7 @@ public static class WeeklyRewardAdmissionFilePreflight
         return FinishFromReads(eligibility, action, nowUnixMs, budgetStore.Read(), cooldownStore.Read());
     }
 
-    private static WeeklyRewardAdmissionFilePreflightResult ComposeUnderLease<T>(WeeklyRewardDecision eligibility, T? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, WeeklyRewardRoundBudgetFileStore? budgetStore, WeeklyRewardActionCooldownFileStore? cooldownStore, Func<WeeklyRewardActionIdentity?, T?, bool> matches)
+    private static WeeklyRewardAdmissionFilePreflightResult ComposeUnderLease<T>(WeeklyRewardDecision eligibility, T? evidence, WeeklyRewardActionIdentity? action, long nowUnixMs, IWeeklyRewardRoundBudgetStore? budgetStore, IWeeklyRewardActionCooldownStore? cooldownStore, Func<WeeklyRewardActionIdentity?, T?, bool> matches)
         where T : class
     {
         if (evidence is not null && !matches(action, evidence))

@@ -13,7 +13,7 @@ public sealed record WaterwheelBucketAttemptFileRead(WaterwheelBucketAttemptFile
 /// Explicit-path atomic file storage for the pure waterwheel bucket attempt ledger. Never sends a request,
 /// observes a receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
-public sealed class WaterwheelBucketAttemptFileStore
+public sealed class WaterwheelBucketAttemptFileStore : IWaterwheelBucketAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -57,11 +57,11 @@ public sealed class WaterwheelBucketAttemptFileStore
         }
     }
 
-public WaterwheelBucketAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "waterwheel-bucket-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "waterwheel-bucket-attempt-file", out errorMessage);
             return lease is null ? null : new WaterwheelBucketAttemptFileLease(lease);
         }
     }

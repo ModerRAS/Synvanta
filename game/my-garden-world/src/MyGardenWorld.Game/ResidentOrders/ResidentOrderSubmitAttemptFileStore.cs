@@ -25,7 +25,7 @@ public sealed record ResidentOrderSubmitAttemptFileRead(ResidentOrderSubmitAttem
 
 /// </summary>
 
-public sealed class ResidentOrderSubmitAttemptFileStore
+public sealed class ResidentOrderSubmitAttemptFileStore : IResidentOrderSubmitAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class ResidentOrderSubmitAttemptFileStore
 
 
 
-    public ResidentOrderSubmitAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class ResidentOrderSubmitAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "resident-order-submit-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "resident-order-submit-attempt-file", out errorMessage);
 
             return lease is null ? null : new ResidentOrderSubmitAttemptFileLease(lease);
 

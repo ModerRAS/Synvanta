@@ -5,9 +5,9 @@ namespace MyGardenWorld.Game.MaterialShop;
 /// <summary>Coordinates durable material-shop refresh attempts under an exclusive file lease. Missing files start from Empty; Invalid or a busy lease fails closed. Writes are re-read and verified before success.</summary>
 public sealed class MaterialShopRefreshAttemptCoordinator
 {
-    private readonly MaterialShopRefreshAttemptFileStore _store;
+    private readonly IMaterialShopRefreshAttemptStore _store;
 
-    public MaterialShopRefreshAttemptCoordinator(MaterialShopRefreshAttemptFileStore store) => _store = store;
+    public MaterialShopRefreshAttemptCoordinator(IMaterialShopRefreshAttemptStore store) => _store = store;
 
     public MaterialShopRefreshAttemptOperationResult Reserve(string dayKey, int refreshNo, int expectedCostYuanbao, long expectedMrCountAfter)
     {

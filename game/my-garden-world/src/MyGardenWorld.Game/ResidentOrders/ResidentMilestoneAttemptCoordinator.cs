@@ -25,7 +25,7 @@ public static class ResidentMilestoneAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(ResidentMilestoneAttemptFileStore store, long attemptId, string dayKey, int target, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IResidentMilestoneAttemptStore store, long attemptId, string dayKey, int target, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -48,7 +48,7 @@ public static class ResidentMilestoneAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(ResidentMilestoneAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IResidentMilestoneAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -61,7 +61,7 @@ public static class ResidentMilestoneAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(ResidentMilestoneAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IResidentMilestoneAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -74,7 +74,7 @@ public static class ResidentMilestoneAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(ResidentMilestoneAttemptFileStore store, long attemptId, ResidentMilestoneRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IResidentMilestoneAttemptStore store, long attemptId, ResidentMilestoneRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -87,7 +87,7 @@ public static class ResidentMilestoneAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(ResidentMilestoneAttemptFileStore store, ResidentMilestoneAttemptLedger next)
+    private static bool TryWriteAndVerify(IResidentMilestoneAttemptStore store, ResidentMilestoneAttemptLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

@@ -25,7 +25,7 @@ public sealed record WeeklyRewardActionCooldownFileRead(WeeklyRewardActionCooldo
 
 /// </summary>
 
-public sealed class WeeklyRewardActionCooldownFileStore
+public sealed class WeeklyRewardActionCooldownFileStore : IWeeklyRewardActionCooldownStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class WeeklyRewardActionCooldownFileStore
 
 
 
-    public WeeklyRewardActionCooldownFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class WeeklyRewardActionCooldownFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-cooldown-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-cooldown-file", out errorMessage);
 
             return lease is null ? null : new WeeklyRewardActionCooldownFileLease(lease);
 

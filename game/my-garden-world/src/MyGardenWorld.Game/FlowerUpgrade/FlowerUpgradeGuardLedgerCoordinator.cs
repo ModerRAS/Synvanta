@@ -5,17 +5,15 @@ namespace MyGardenWorld.Game.FlowerUpgrade;
 public sealed record FlowerUpgradeLedgerOperation(bool Accepted, string Reason, FlowerUpgradeGuardLedgerState? State);
 
 /// <summary>Coordinates explicit-file ledger reads and durable transitions. It never sends or schedules requests.</summary>
-public sealed class FlowerUpgradeGuardLedgerCoordinator
+public sealed class FlowerUpgradeGuardLedgerCoordinator : IFlowerUpgradeGuardLedgerReader
 {
-    private readonly FlowerUpgradeGuardLedgerFileStore _store;
+    private readonly IFlowerUpgradeGuardLedgerStore _store;
     private readonly object _gate = new();
 
-    public FlowerUpgradeGuardLedgerCoordinator(FlowerUpgradeGuardLedgerFileStore store)
+    public FlowerUpgradeGuardLedgerCoordinator(IFlowerUpgradeGuardLedgerStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
     }
-
-    public string Path => _store.FullPath;
 
     public FlowerUpgradeLedgerOperation Read(long nowUnixMs, TimeZoneInfo timeZone)
     {

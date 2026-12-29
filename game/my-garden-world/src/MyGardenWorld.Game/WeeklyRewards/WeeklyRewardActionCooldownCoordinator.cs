@@ -12,9 +12,9 @@ public sealed record WeeklyRewardCooldownCoordinatorResult(WeeklyRewardCooldownC
 /// </summary>
 public sealed class WeeklyRewardActionCooldownCoordinator
 {
-    private readonly WeeklyRewardActionCooldownFileStore _store;
+    private readonly IWeeklyRewardActionCooldownStore _store;
     private readonly WeeklyRewardActionIdentity _identity;
-    public WeeklyRewardActionCooldownCoordinator(WeeklyRewardActionCooldownFileStore store, WeeklyRewardActionIdentity identity)
+    public WeeklyRewardActionCooldownCoordinator(IWeeklyRewardActionCooldownStore store, WeeklyRewardActionIdentity identity)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         if (!WeeklyRewardActionIdentity.IsValid(identity)) throw new ArgumentException("A valid expected weekly action identity is required.", nameof(identity));

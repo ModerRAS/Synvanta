@@ -33,7 +33,7 @@ public sealed record SpecialOrderHandinAttemptFileRead(
 
 /// </summary>
 
-public sealed class SpecialOrderHandinAttemptFileStore
+public sealed class SpecialOrderHandinAttemptFileStore : ISpecialOrderHandinAttemptStore
 
 {
 
@@ -114,7 +114,7 @@ public sealed class SpecialOrderHandinAttemptFileStore
 
 
 
-    public SpecialOrderHandinAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -122,7 +122,7 @@ public sealed class SpecialOrderHandinAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "special-handin-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "special-handin-attempt-file", out errorMessage);
 
             return lease is null ? null : new SpecialOrderHandinAttemptFileLease(lease);
 

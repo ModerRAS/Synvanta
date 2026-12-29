@@ -64,4 +64,49 @@ public sealed class FlowerArtFirstShareCoordinatorTests : IDisposable
         Assert.Equal(MyGardenWorld.Rules.FlowerRack.FlowerArtFirstSharePhase.Rejected, final.Ledger!.Entries[1].Phase);
         Assert.Equal(2, final.Ledger.Entries[1].Rejection);
     }
+
+    [Fact]
+    public void in_memory_substitute_runs_main_flow_lock_busy_and_write_failure_mapping()
+    {
+        var store = new InMemoryFirstShareStore();
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Reserved, FlowerArtFirstShareCoordinator.Reserve(store, 1, "2026-12-28", 301722, 0));
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Pending, FlowerArtFirstShareCoordinator.MarkPending(store, 1));
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Confirmed, FlowerArtFirstShareCoordinator.MarkConfirmed(store, 1));
+        Assert.Equal(MyGardenWorld.Rules.FlowerRack.FlowerArtFirstSharePhase.Confirmed, store.Read().Ledger!.Entries[0].Phase);
+
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Unavailable, FlowerArtFirstShareCoordinator.Reserve(store, 2, "2026-12-29", 301723, 0));
+
+        store.ThrowOnWrite = true;
+        Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Unavailable, FlowerArtFirstShareCoordinator.Reserve(store, 2, "2026-12-29", 301723, 0));
+        Assert.Single(store.Read().Ledger!.Entries);
+    }
+
+    private sealed class InMemoryFirstShareStore : IFlowerArtFirstShareStore
+    {
+        private MyGardenWorld.Rules.FlowerRack.FlowerArtFirstShareLedger? _ledger;
+        private bool _held;
+        public bool ThrowOnWrite { get; set; }
+        public FlowerArtFirstShareFileRead Read() => _ledger is null
+            ? new(FlowerArtFirstShareFileStatus.Missing, null, null)
+            : new(FlowerArtFirstShareFileStatus.Valid, _ledger, null);
+        public void Write(MyGardenWorld.Rules.FlowerRack.FlowerArtFirstShareLedger ledger)
+        {
+            if (ThrowOnWrite) throw new IOException("in-memory write failed.");
+            _ledger = ledger;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_held) { errorMessage = "in-memory-lock-busy"; return null; }
+            _held = true; errorMessage = null;
+            return new InMemoryLease(() => _held = false);
+        }
+        private sealed class InMemoryLease : ILedgerLease
+        {
+            private Action? _release;
+            public InMemoryLease(Action release) => _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

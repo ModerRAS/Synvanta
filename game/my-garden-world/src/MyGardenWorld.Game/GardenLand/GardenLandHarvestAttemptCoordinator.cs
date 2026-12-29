@@ -25,7 +25,7 @@ public static class GardenLandHarvestAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(GardenLandHarvestAttemptFileStore store, long attemptId, string dayKey, long landId, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IGardenLandHarvestAttemptStore store, long attemptId, string dayKey, long landId, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class GardenLandHarvestAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(GardenLandHarvestAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IGardenLandHarvestAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class GardenLandHarvestAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(GardenLandHarvestAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IGardenLandHarvestAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class GardenLandHarvestAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(GardenLandHarvestAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IGardenLandHarvestAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class GardenLandHarvestAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(GardenLandHarvestAttemptFileStore store, long attemptId, GardenLandHarvestRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IGardenLandHarvestAttemptStore store, long attemptId, GardenLandHarvestRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class GardenLandHarvestAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(GardenLandHarvestAttemptFileStore store, GardenLandHarvestAttemptLedger state)
+    private static bool TryWriteAndVerify(IGardenLandHarvestAttemptStore store, GardenLandHarvestAttemptLedger state)
     {
         try
         {

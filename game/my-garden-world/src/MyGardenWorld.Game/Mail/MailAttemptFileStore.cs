@@ -25,7 +25,7 @@ public sealed record MailAttemptFileRead(MailAttemptFileStatus Status, MailAttem
 
 /// </summary>
 
-public sealed class MailAttemptFileStore
+public sealed class MailAttemptFileStore : IMailAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class MailAttemptFileStore
 
 
 
-    public MailAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class MailAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "mail-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "mail-attempt-file", out errorMessage);
 
             return lease is null ? null : new MailAttemptFileLease(lease);
 

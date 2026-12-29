@@ -12,7 +12,7 @@ public sealed record WeeklyRewardRoundBudgetFileRead(WeeklyRewardRoundBudgetFile
 /// Explicit-path JSON storage for one pure weekly/growth round budget. No phase is advanced, no claim is dispatched
 /// and no evidence is verified here. Optional OS leases only constrain cooperating callers; Write does not take one.
 /// </summary>
-public sealed class WeeklyRewardRoundBudgetFileStore
+public sealed class WeeklyRewardRoundBudgetFileStore : IWeeklyRewardRoundBudgetStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -53,11 +53,11 @@ public sealed class WeeklyRewardRoundBudgetFileStore
         }
     }
 
-    public WeeklyRewardRoundBudgetFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-round-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-round-file", out errorMessage);
             return lease is null ? null : new WeeklyRewardRoundBudgetFileLease(lease);
         }
     }

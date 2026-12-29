@@ -11,7 +11,7 @@ public sealed record BenefitBoxFailureCooldownFileRead(BenefitBoxFailureCooldown
 
 /// <summary>Explicit-path atomic file storage for the benefit-box failure cooldown. Read and Write never
 /// classify failures, evaluate the planner or dispatch actions.</summary>
-public sealed class BenefitBoxFailureCooldownStore
+public sealed class BenefitBoxFailureCooldownStore : IBenefitBoxFailureCooldownStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -54,11 +54,11 @@ public sealed class BenefitBoxFailureCooldownStore
         }
     }
 
-public BenefitBoxFailureCooldownFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "benefit-box-cooldown-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "benefit-box-cooldown-ledger", out errorMessage);
             return lease is null ? null : new BenefitBoxFailureCooldownFileLease(lease);
         }
     }

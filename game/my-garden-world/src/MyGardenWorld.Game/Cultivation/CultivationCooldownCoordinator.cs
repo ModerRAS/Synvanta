@@ -12,8 +12,8 @@ public sealed record CultivationCooldownCoordinatorResult(CultivationCooldownCoo
 /// </summary>
 public sealed class CultivationCooldownCoordinator
 {
-    private readonly CultivationCooldownFileStore _store;
-    public CultivationCooldownCoordinator(CultivationCooldownFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly ICultivationCooldownStore _store;
+    public CultivationCooldownCoordinator(ICultivationCooldownStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public CultivationCooldownCoordinatorResult RecordBusinessRejection(CultivationChainKind chain, long nowUnixMs) =>
         Execute(chain, cooldown => CultivationFailureCooldownRules.RecordBusinessRejection(cooldown, nowUnixMs));

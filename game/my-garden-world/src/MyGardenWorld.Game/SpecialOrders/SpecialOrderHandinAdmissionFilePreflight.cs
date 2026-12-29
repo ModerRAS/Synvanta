@@ -18,7 +18,7 @@ public sealed class SpecialOrderHandinAdmissionFilePreflight
 {
     private readonly SpecialOrderHandinAttemptCoordinator _coordinator;
 
-    public SpecialOrderHandinAdmissionFilePreflight(SpecialOrderHandinAttemptFileStore store)
+    public SpecialOrderHandinAdmissionFilePreflight(ISpecialOrderHandinAttemptStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _coordinator = new SpecialOrderHandinAttemptCoordinator(store);

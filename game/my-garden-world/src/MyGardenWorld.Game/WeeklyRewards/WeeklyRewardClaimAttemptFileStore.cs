@@ -12,7 +12,7 @@ public sealed record WeeklyRewardClaimAttemptFileRead(WeeklyRewardClaimAttemptFi
 /// Explicit-path atomic file storage for the pure weekly-reward claim attempt ledger. Never sends a request,
 /// observes a receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
-public sealed class WeeklyRewardClaimAttemptFileStore
+public sealed class WeeklyRewardClaimAttemptFileStore : IWeeklyRewardClaimAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -53,11 +53,11 @@ public sealed class WeeklyRewardClaimAttemptFileStore
         }
     }
 
-    public WeeklyRewardClaimAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-reward-claim-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-reward-claim-attempt-file", out errorMessage);
             return lease is null ? null : new WeeklyRewardClaimAttemptFileLease(lease);
         }
     }

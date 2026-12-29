@@ -36,11 +36,11 @@ public sealed class MailClaimPreflightTests : IDisposable
     private static MailTemplateConfig Config() => MailTemplateConfigReader.Create(
         [new JsonObject { ["id"] = 10, ["key"] = "$normal", ["hours"] = 24 }]);
 
-    private static MailClaimPreflight.PreflightResult Evaluate(MailAttemptFileStore store) =>
+    private static MailClaimPreflight.PreflightResult Evaluate(IReadOnlyMailAttemptStore store) =>
         MailClaimPreflight.Evaluate(store, Sync(), Config(), new MailClaimPreflightPolicy(true),
             ExperienceGuardPolicy.Default, 900m, 1000m, NowMs);
 
-    private static MailClaimPreflight.PreflightResult EvaluateUnderLease(MailAttemptFileStore store) =>
+    private static MailClaimPreflight.PreflightResult EvaluateUnderLease(IMailAttemptStore store) =>
         MailClaimPreflight.EvaluateUnderLease(store, Sync(), Config(), new MailClaimPreflightPolicy(true),
             ExperienceGuardPolicy.Default, 900m, 1000m, NowMs);
 

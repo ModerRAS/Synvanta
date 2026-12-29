@@ -22,7 +22,7 @@ public static class PearlHireAttemptCoordinator
         IdNotIncreasing = 7,
     }
 
-    public static CoordinatorOutcome Reserve(PearlHireAttemptFileStore store, long attemptId, long cycleId, long candidateUid)
+    public static CoordinatorOutcome Reserve(IPearlHireAttemptStore store, long attemptId, long cycleId, long candidateUid)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -41,7 +41,7 @@ public static class PearlHireAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkAttempted(PearlHireAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkAttempted(IPearlHireAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -54,7 +54,7 @@ public static class PearlHireAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Attempted : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(PearlHireAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IPearlHireAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -67,7 +67,7 @@ public static class PearlHireAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(PearlHireAttemptFileStore store, PearlHireAttemptLedger next)
+    private static bool TryWriteAndVerify(IPearlHireAttemptStore store, PearlHireAttemptLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

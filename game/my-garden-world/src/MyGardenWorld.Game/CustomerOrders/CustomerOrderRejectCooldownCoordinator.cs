@@ -25,9 +25,9 @@ public sealed record CustomerOrderRejectCooldownCoordinatorResult(
 /// </summary>
 public sealed class CustomerOrderRejectCooldownCoordinator
 {
-    private readonly CustomerOrderRejectCooldownFileStore _store;
+    private readonly ICustomerOrderRejectCooldownStore _store;
 
-    public CustomerOrderRejectCooldownCoordinator(CustomerOrderRejectCooldownFileStore store)
+    public CustomerOrderRejectCooldownCoordinator(ICustomerOrderRejectCooldownStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;

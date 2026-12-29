@@ -25,7 +25,7 @@ public sealed record ResidentMilestoneAttemptFileRead(ResidentMilestoneAttemptFi
 
 /// </summary>
 
-public sealed class ResidentMilestoneAttemptFileStore
+public sealed class ResidentMilestoneAttemptFileStore : IResidentMilestoneAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class ResidentMilestoneAttemptFileStore
 
 
 
-    public ResidentMilestoneAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class ResidentMilestoneAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "resident-milestone-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "resident-milestone-attempt-file", out errorMessage);
 
             return lease is null ? null : new ResidentMilestoneAttemptFileLease(lease);
 

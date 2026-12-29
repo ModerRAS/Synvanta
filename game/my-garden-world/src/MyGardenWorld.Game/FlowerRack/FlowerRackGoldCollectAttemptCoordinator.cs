@@ -25,7 +25,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(FlowerRackGoldCollectAttemptFileStore store, long attemptId, string dayKey, string collectKey, int plannedMatureGold, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IFlowerRackGoldCollectAttemptStore store, long attemptId, string dayKey, string collectKey, int plannedMatureGold, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(FlowerRackGoldCollectAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IFlowerRackGoldCollectAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(FlowerRackGoldCollectAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IFlowerRackGoldCollectAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(FlowerRackGoldCollectAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IFlowerRackGoldCollectAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(FlowerRackGoldCollectAttemptFileStore store, long attemptId, FlowerRackGoldCollectRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IFlowerRackGoldCollectAttemptStore store, long attemptId, FlowerRackGoldCollectRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class FlowerRackGoldCollectAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(FlowerRackGoldCollectAttemptFileStore store, FlowerRackGoldCollectAttemptLedger state)
+    private static bool TryWriteAndVerify(IFlowerRackGoldCollectAttemptStore store, FlowerRackGoldCollectAttemptLedger state)
     {
         try
         {

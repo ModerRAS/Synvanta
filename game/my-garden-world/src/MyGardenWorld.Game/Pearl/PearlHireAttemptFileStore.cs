@@ -25,7 +25,7 @@ public sealed record PearlHireAttemptFileRead(PearlHireAttemptFileStatus Status,
 
 /// </summary>
 
-public sealed class PearlHireAttemptFileStore
+public sealed class PearlHireAttemptFileStore : IPearlHireAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class PearlHireAttemptFileStore
 
 
 
-    public PearlHireAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class PearlHireAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "pearl-hire-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "pearl-hire-attempt-file", out errorMessage);
 
             return lease is null ? null : new PearlHireAttemptFileLease(lease);
 

@@ -11,7 +11,7 @@ public static class YzCallReceiptEvaluator
 {
     public sealed record EvaluationResult(YzCallReceiptRules.ReceiptEvaluation Verdict, YzCallReceiptRules.YzCallReceipt? Receipt, string? Error);
 
-    public static EvaluationResult Evaluate(YzCallAttemptFileStore store, string? receiptJson)
+    public static EvaluationResult Evaluate(IYzCallAttemptLeasedReadStore store, string? receiptJson)
     {
         ArgumentNullException.ThrowIfNull(store);
         if (!YzCallReceiptRules.TryReadReceipt(receiptJson, out var receipt, out var error))

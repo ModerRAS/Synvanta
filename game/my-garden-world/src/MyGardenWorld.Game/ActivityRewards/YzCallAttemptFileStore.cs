@@ -13,7 +13,7 @@ public sealed record YzCallAttemptFileRead(YzCallAttemptFileStatus Status, YzCal
 /// <see cref="IAtomicLedgerStorage"/>. Never sends a request, observes a receipt or advances a
 /// phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
-public sealed class YzCallAttemptFileStore
+public sealed class YzCallAttemptFileStore : IYzCallAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -55,11 +55,11 @@ public sealed class YzCallAttemptFileStore
         }
     }
 
-    public YzCallAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "yzcall-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "yzcall-attempt-file", out errorMessage);
             return lease is null ? null : new YzCallAttemptFileLease(lease);
         }
     }

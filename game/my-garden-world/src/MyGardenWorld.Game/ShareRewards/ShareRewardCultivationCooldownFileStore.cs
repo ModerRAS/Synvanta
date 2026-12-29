@@ -16,7 +16,7 @@ public sealed record ShareRewardCooldownOperation(bool Accepted, string Reason, 
 /// Explicit-path persistence for only the cultivation failure cooldown. Updates require an explicit call after
 /// authoritative classification; there is no response parsing, timer, retry, SDK call, or share dispatch.
 /// </summary>
-public sealed class ShareRewardCultivationCooldownFileStore
+public sealed class ShareRewardCultivationCooldownFileStore : IShareRewardCultivationCooldownReadStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;

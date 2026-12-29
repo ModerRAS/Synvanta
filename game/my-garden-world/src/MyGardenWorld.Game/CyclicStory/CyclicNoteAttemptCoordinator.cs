@@ -24,9 +24,9 @@ public sealed record CyclicNoteAttemptCoordinatorResult(
 /// </summary>
 public sealed class CyclicNoteAttemptCoordinator
 {
-    private readonly CyclicNoteAttemptFileStore _store;
+    private readonly ICyclicNoteAttemptStore _store;
 
-    public CyclicNoteAttemptCoordinator(CyclicNoteAttemptFileStore store)
+    public CyclicNoteAttemptCoordinator(ICyclicNoteAttemptStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
@@ -275,13 +275,13 @@ public sealed class CyclicNoteAttemptCoordinator
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ConfirmInFlightFromEvidenceAndArchive(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        ICyclicNoteRewardEvidenceStore evidenceStore,
         bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
         var review = ReviewRewardClaimEvidence(evidence);
         var holdsEvidenceLease = review.Status == CyclicNoteRewardEvidenceReviewStatus.Confirmed
-            && Directory.Exists(Path.GetDirectoryName(evidenceStore.FullPath));
+            && evidenceStore.ParentDirectoryExists();
         var evidenceLeaseError = "cyclic-note-evidence-file-lock-unavailable";
         using var ownedEvidenceLease = holdsEvidenceLease ? evidenceStore.TryAcquireExclusiveLease(out evidenceLeaseError) : null;
         if (holdsEvidenceLease && ownedEvidenceLease is null)
@@ -313,13 +313,13 @@ public sealed class CyclicNoteAttemptCoordinator
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ResolveUnknownFromEvidenceAndArchive(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        ICyclicNoteRewardEvidenceStore evidenceStore,
         bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
         var review = ReviewRewardClaimEvidence(evidence);
         var holdsEvidenceLease = review.Status == CyclicNoteRewardEvidenceReviewStatus.Confirmed
-            && Directory.Exists(Path.GetDirectoryName(evidenceStore.FullPath));
+            && evidenceStore.ParentDirectoryExists();
         var evidenceLeaseError = "cyclic-note-evidence-file-lock-unavailable";
         using var ownedEvidenceLease = holdsEvidenceLease ? evidenceStore.TryAcquireExclusiveLease(out evidenceLeaseError) : null;
         if (holdsEvidenceLease && ownedEvidenceLease is null)
@@ -349,7 +349,7 @@ public sealed class CyclicNoteAttemptCoordinator
     /// </summary>
     public CyclicNoteRewardEvidenceArchiveResult ArchiveConfirmedEvidence(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        ICyclicNoteRewardEvidenceStore evidenceStore,
         bool allowOverwriteExistingDifferentEvidence = false)
     {
         ArgumentNullException.ThrowIfNull(evidenceStore);
@@ -374,7 +374,7 @@ public sealed class CyclicNoteAttemptCoordinator
     /// </summary>
     private static CyclicNoteRewardEvidenceArchiveResult PersistPolicyGuardedArchive(
         CyclicNoteRewardClaimEvidence? evidence,
-        CyclicNoteRewardEvidenceFileStore evidenceStore,
+        ICyclicNoteRewardEvidenceStore evidenceStore,
         CyclicNoteAttemptLedger ledger,
         bool allowOverwriteExistingDifferentEvidence,
         bool evidenceLeaseHeld = false)

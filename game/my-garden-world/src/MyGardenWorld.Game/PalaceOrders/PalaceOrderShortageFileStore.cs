@@ -10,7 +10,7 @@ public sealed record PalaceOrderShortageFileRead(PalaceOrderShortageFileStatus S
 
 /// <summary>Explicit-path atomic file storage for the palace order shortage record. Read and Write never
 /// record shortages, evaluate recovery or submit orders.</summary>
-public sealed class PalaceOrderShortageFileStore
+public sealed class PalaceOrderShortageFileStore : IPalaceOrderShortageStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -51,11 +51,11 @@ public sealed class PalaceOrderShortageFileStore
         }
     }
 
-    public PalaceOrderShortageFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "palace-shortage-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "palace-shortage-ledger", out errorMessage);
             return lease is null ? null : new PalaceOrderShortageFileLease(lease);
         }
     }

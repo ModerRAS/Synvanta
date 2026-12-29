@@ -20,7 +20,7 @@ public static class YzCallAttemptCoordinator
         IdNotIncreasing = 5,
     }
 
-    public static CoordinatorOutcome Reserve(YzCallAttemptFileStore store, long attemptId, long batchId, DateOnly period)
+    public static CoordinatorOutcome Reserve(IYzCallAttemptStore store, long attemptId, long batchId, DateOnly period)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -39,7 +39,7 @@ public static class YzCallAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkAttempted(YzCallAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkAttempted(IYzCallAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -52,7 +52,7 @@ public static class YzCallAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Attempted : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(YzCallAttemptFileStore store, YzCallAttemptLedger next)
+    private static bool TryWriteAndVerify(IYzCallAttemptStore store, YzCallAttemptLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

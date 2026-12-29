@@ -17,7 +17,7 @@ public static class ExperienceGuardFollowStateCoordinator
     }
 
     public static (CoordinatorOutcome Outcome, FollowStateTransition? Transition) ApplyAuthoritativeObservation(
-        ExperienceGuardFollowStateStore store, long observedLevel, decimal? observedCurrentExp,
+        IExperienceGuardFollowStateStore store, long observedLevel, decimal? observedCurrentExp,
         decimal? observedRequiredExp, decimal? actualExpDelta, decimal? deduplicatedDelta,
         ExperienceGuardFollowPolicy? policy = null)
     {
@@ -34,7 +34,7 @@ public static class ExperienceGuardFollowStateCoordinator
     }
 
     public static (CoordinatorOutcome Outcome, FollowStateTransition? Transition) TryManualRearm(
-        ExperienceGuardFollowStateStore store, bool confirmed, long ceilingLevel)
+        IExperienceGuardFollowStateStore store, bool confirmed, long ceilingLevel)
     {
         if (store is null) return (CoordinatorOutcome.Unavailable, null);
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class ExperienceGuardFollowStateCoordinator
         return TryWriteAndVerify(store, transition.State) ? (CoordinatorOutcome.Applied, transition) : (CoordinatorOutcome.Unavailable, null);
     }
 
-    private static bool TryWriteAndVerify(ExperienceGuardFollowStateStore store, ExperienceGuardFollowState next)
+    private static bool TryWriteAndVerify(IExperienceGuardFollowStateStore store, ExperienceGuardFollowState next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

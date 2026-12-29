@@ -25,7 +25,7 @@ public sealed record ShareRewardAttemptFileRead(ShareRewardAttemptFileStatus Sta
 
 /// </summary>
 
-public sealed class ShareRewardAttemptFileStore
+public sealed class ShareRewardAttemptFileStore : IShareRewardAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class ShareRewardAttemptFileStore
 
 
 
-    public ShareRewardAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class ShareRewardAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "share-attempt-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "share-attempt-ledger", out errorMessage);
 
             return lease is null ? null : new ShareRewardAttemptFileLease(lease);
 

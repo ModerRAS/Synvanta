@@ -12,8 +12,8 @@ public sealed record WeeklyRewardBudgetCoordinatorResult(WeeklyRewardBudgetCoord
 /// </summary>
 public sealed class WeeklyRewardRoundBudgetCoordinator
 {
-    private readonly WeeklyRewardRoundBudgetFileStore _store;
-    public WeeklyRewardRoundBudgetCoordinator(WeeklyRewardRoundBudgetFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly IWeeklyRewardRoundBudgetStore _store;
+    public WeeklyRewardRoundBudgetCoordinator(IWeeklyRewardRoundBudgetStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public WeeklyRewardBudgetCoordinatorResult Reserve(WeeklyRewardActionIdentity? action) => Execute(state => WeeklyRewardRoundBudgetRules.Reserve(state, action));
     public WeeklyRewardBudgetCoordinatorResult MarkInFlight() => Execute(WeeklyRewardRoundBudgetRules.MarkInFlight);

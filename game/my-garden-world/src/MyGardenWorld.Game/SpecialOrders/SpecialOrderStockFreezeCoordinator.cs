@@ -19,7 +19,7 @@ public static class SpecialOrderStockFreezeCoordinator
 
     public sealed record FreezeEvaluation(SpecialOrderStockFreezeDecision Decision, bool StoreUnavailable);
 
-    public static CoordinatorOutcome RecordShortage(SpecialOrderStockFreezeFileStore store, SpecialOrderFingerprint? fingerprint, long missingFlowerId, long observedInventoryAtError)
+    public static CoordinatorOutcome RecordShortage(ISpecialOrderStockFreezeStore store, SpecialOrderFingerprint? fingerprint, long missingFlowerId, long observedInventoryAtError)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -39,7 +39,7 @@ public static class SpecialOrderStockFreezeCoordinator
             : CoordinatorOutcome.Unavailable;
     }
 
-    public static FreezeEvaluation EvaluateFreeze(SpecialOrderStockFreezeFileStore store, SpecialOrderFingerprint? currentFingerprint, long? observedMissingInventory)
+    public static FreezeEvaluation EvaluateFreeze(ISpecialOrderStockFreezeReadStore store, SpecialOrderFingerprint? currentFingerprint, long? observedMissingInventory)
     {
         if (store is null)
             return new(new SpecialOrderStockFreezeDecision(true, "special-stock-freeze-store-unavailable-conservative"), true);

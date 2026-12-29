@@ -13,7 +13,7 @@ public sealed record MainTaskAttemptLedgerFileRead(MainTaskAttemptLedgerFileStat
 /// Explicit-path storage for the pure ordered per-task reward attempt ledger. No attempt is added, no task is
 /// rewarded and no evidence is confirmed here. Optional OS leases are cooperative; Write never acquires one.
 /// </summary>
-public sealed class MainTaskRewardAttemptFileStore
+public sealed class MainTaskRewardAttemptFileStore : IMainTaskRewardAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -57,11 +57,11 @@ public sealed class MainTaskRewardAttemptFileStore
         }
     }
 
-public MainTaskAttemptLedgerFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "main-task-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "main-task-attempt-file", out errorMessage);
             return lease is null ? null : new MainTaskAttemptLedgerFileLease(lease);
         }
     }

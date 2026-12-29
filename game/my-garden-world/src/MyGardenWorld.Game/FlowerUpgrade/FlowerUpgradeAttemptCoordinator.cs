@@ -17,7 +17,7 @@ public static class FlowerUpgradeAttemptCoordinator
         Unavailable = 2,
     }
 
-    public static CoordinatorOutcome Create(FlowerUpgradeAttemptFileStore store, long attemptId, long flowerId, int fromLevel, FlowerUpgradeCostRow? cost)
+    public static CoordinatorOutcome Create(IFlowerUpgradeAttemptStore store, long attemptId, long flowerId, int fromLevel, FlowerUpgradeCostRow? cost)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -29,7 +29,7 @@ public static class FlowerUpgradeAttemptCoordinator
         return Apply(store, transition);
     }
 
-    public static CoordinatorOutcome MarkDispatched(FlowerUpgradeAttemptFileStore store, long nowUnixMs)
+    public static CoordinatorOutcome MarkDispatched(IFlowerUpgradeAttemptStore store, long nowUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -39,7 +39,7 @@ public static class FlowerUpgradeAttemptCoordinator
         return Apply(store, FlowerUpgradeAttemptRules.MarkDispatched(read.Attempt, nowUnixMs));
     }
 
-    public static CoordinatorOutcome MarkOutcomeUnknown(FlowerUpgradeAttemptFileStore store)
+    public static CoordinatorOutcome MarkOutcomeUnknown(IFlowerUpgradeAttemptStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -49,7 +49,7 @@ public static class FlowerUpgradeAttemptCoordinator
         return Apply(store, FlowerUpgradeAttemptRules.MarkOutcomeUnknown(read.Attempt));
     }
 
-    public static CoordinatorOutcome RecordBusinessRejection(FlowerUpgradeAttemptFileStore store)
+    public static CoordinatorOutcome RecordBusinessRejection(IFlowerUpgradeAttemptStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -59,7 +59,7 @@ public static class FlowerUpgradeAttemptCoordinator
         return Apply(store, FlowerUpgradeAttemptRules.RecordBusinessRejection(read.Attempt));
     }
 
-    public static CoordinatorOutcome Observe(FlowerUpgradeAttemptFileStore store, FlowerUpgradeEvidence? evidence)
+    public static CoordinatorOutcome Observe(IFlowerUpgradeAttemptStore store, FlowerUpgradeEvidence? evidence)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -69,7 +69,7 @@ public static class FlowerUpgradeAttemptCoordinator
         return Apply(store, FlowerUpgradeAttemptRules.Observe(read.Attempt, evidence));
     }
 
-    private static CoordinatorOutcome Apply(FlowerUpgradeAttemptFileStore store, FlowerUpgradeAttemptTransition transition)
+    private static CoordinatorOutcome Apply(IFlowerUpgradeAttemptStore store, FlowerUpgradeAttemptTransition transition)
     {
         if (!transition.Accepted) return CoordinatorOutcome.Rejected;
         if (transition.State is null) return CoordinatorOutcome.Rejected;

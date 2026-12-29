@@ -33,7 +33,7 @@ public sealed record CustomerOrderRejectCooldownFileRead(
 
 /// </summary>
 
-public sealed class CustomerOrderRejectCooldownFileStore
+public sealed class CustomerOrderRejectCooldownFileStore : ICustomerOrderRejectCooldownStore
 
 {
 
@@ -58,6 +58,13 @@ public sealed class CustomerOrderRejectCooldownFileStore
 
 
     public string FullPath => _path;
+
+
+
+    public bool IsExistingReadOnlyFile()
+    {
+        return File.Exists(_path) && (File.GetAttributes(_path) & FileAttributes.ReadOnly) != 0;
+    }
 
 
 
@@ -114,7 +121,7 @@ public sealed class CustomerOrderRejectCooldownFileStore
 
 
 
-    public CustomerOrderRejectCooldownFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -122,7 +129,7 @@ public sealed class CustomerOrderRejectCooldownFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "customer-order-cooldown-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "customer-order-cooldown-file", out errorMessage);
 
             return lease is null ? null : new CustomerOrderRejectCooldownFileLease(lease);
 

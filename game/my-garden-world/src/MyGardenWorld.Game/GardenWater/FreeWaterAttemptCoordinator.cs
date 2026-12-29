@@ -25,7 +25,7 @@ public static class FreeWaterAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(FreeWaterAttemptFileStore store, long attemptId, string dayKey, long slotIndex, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IFreeWaterAttemptStore store, long attemptId, string dayKey, long slotIndex, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -46,7 +46,7 @@ public static class FreeWaterAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(FreeWaterAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IFreeWaterAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -59,7 +59,7 @@ public static class FreeWaterAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(FreeWaterAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IFreeWaterAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -72,7 +72,7 @@ public static class FreeWaterAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(FreeWaterAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IFreeWaterAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -85,7 +85,7 @@ public static class FreeWaterAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(FreeWaterAttemptFileStore store, long attemptId, FreeWaterRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IFreeWaterAttemptStore store, long attemptId, FreeWaterRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -98,7 +98,7 @@ public static class FreeWaterAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteVerified(FreeWaterAttemptFileStore store, FreeWaterAttemptLedger state)
+    private static bool TryWriteVerified(IFreeWaterAttemptStore store, FreeWaterAttemptLedger state)
     {
         try
         {

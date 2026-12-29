@@ -28,9 +28,9 @@ public sealed record CyclicStoryInFlightContinuationReview(bool Eligible, string
 /// </summary>
 public sealed class CyclicStoryAttemptCoordinator
 {
-    private readonly CyclicStoryAttemptFileStore _store;
+    private readonly ICyclicStoryAttemptStore _store;
 
-    public CyclicStoryAttemptCoordinator(CyclicStoryAttemptFileStore store)
+    public CyclicStoryAttemptCoordinator(ICyclicStoryAttemptStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;

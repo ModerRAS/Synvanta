@@ -25,7 +25,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(WeeklyRewardClaimAttemptFileStore store, long attemptId, string weekKey, WeeklyRewardClaimFamily family, string claimKey, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IWeeklyRewardClaimAttemptStore store, long attemptId, string weekKey, WeeklyRewardClaimFamily family, string claimKey, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(WeeklyRewardClaimAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IWeeklyRewardClaimAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(WeeklyRewardClaimAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IWeeklyRewardClaimAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(WeeklyRewardClaimAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IWeeklyRewardClaimAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(WeeklyRewardClaimAttemptFileStore store, long attemptId, WeeklyRewardClaimRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IWeeklyRewardClaimAttemptStore store, long attemptId, WeeklyRewardClaimRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class WeeklyRewardClaimAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(WeeklyRewardClaimAttemptFileStore store, WeeklyRewardClaimAttemptLedger state)
+    private static bool TryWriteAndVerify(IWeeklyRewardClaimAttemptStore store, WeeklyRewardClaimAttemptLedger state)
     {
         try
         {

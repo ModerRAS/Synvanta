@@ -23,7 +23,7 @@ public static class VideoRewardAttemptCoordinator
         IdNotIncreasing = 8,
     }
 
-    public static CoordinatorOutcome Reserve(VideoRewardAttemptFileStore store, long attemptId, string dayKey, int shareId, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IVideoRewardAttemptStore store, long attemptId, string dayKey, int shareId, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -42,7 +42,7 @@ public static class VideoRewardAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(VideoRewardAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IVideoRewardAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -55,7 +55,7 @@ public static class VideoRewardAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(VideoRewardAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IVideoRewardAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -68,7 +68,7 @@ public static class VideoRewardAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(VideoRewardAttemptFileStore store, long attemptId, VideoRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IVideoRewardAttemptStore store, long attemptId, VideoRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -81,7 +81,7 @@ public static class VideoRewardAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(VideoRewardAttemptFileStore store, VideoRewardAttemptLedger next)
+    private static bool TryWriteAndVerify(IVideoRewardAttemptStore store, VideoRewardAttemptLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

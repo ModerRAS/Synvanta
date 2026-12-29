@@ -5,7 +5,7 @@ using MyGardenWorld.Rules.MaterialShop;
 namespace MyGardenWorld.Game.MaterialShop;
 
 /// <summary>Atomic file store for the material-shop refresh attempt ledger, backed by the shared <see cref="IAtomicLedgerStorage"/>.</summary>
-public sealed class MaterialShopRefreshAttemptFileStore
+public sealed class MaterialShopRefreshAttemptFileStore : IMaterialShopRefreshAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -42,7 +42,7 @@ public sealed class MaterialShopRefreshAttemptFileStore
         }
     }
 
-    public bool TryAcquireExclusiveLease(out MaterialShopRefreshAttemptFileLease lease)
+    public bool TryAcquireExclusiveLease(out ILedgerLease lease)
     {
         var acquired = _storage.TryAcquireExclusiveLock(_path, "material-shop-refresh-attempt-file", out _);
         if (acquired is null)

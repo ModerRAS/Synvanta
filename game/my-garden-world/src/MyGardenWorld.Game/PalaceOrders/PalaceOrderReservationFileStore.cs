@@ -10,7 +10,7 @@ public sealed record PalaceOrderReservationFileRead(PalaceOrderReservationFileSt
 
 /// <summary>Explicit-path atomic file storage for the palace inventory reservation. Read and Write never
 /// reserve stock, deduct inventory or submit orders.</summary>
-public sealed class PalaceOrderReservationFileStore
+public sealed class PalaceOrderReservationFileStore : IPalaceOrderReservationStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -51,11 +51,11 @@ public sealed class PalaceOrderReservationFileStore
         }
     }
 
-    public PalaceOrderReservationFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "palace-reservation-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "palace-reservation-ledger", out errorMessage);
             return lease is null ? null : new PalaceOrderReservationFileLease(lease);
         }
     }

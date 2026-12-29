@@ -66,4 +66,48 @@ public sealed class FlowerRackGoldCollectAttemptCoordinatorTests
         Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
     }
 
+    [Fact]
+    public void in_memory_substitute_runs_main_flow_lock_busy_and_write_failure_mapping()
+    {
+        var store = new InMemoryGoldCollectStore();
+        Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackGoldCollectAttemptCoordinator.Reserve(store, 1, "2026-12-28", "rack-batch-1", 3, 1000));
+        Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Pending, FlowerRackGoldCollectAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Confirmed, FlowerRackGoldCollectAttemptCoordinator.MarkConfirmed(store, 1));
+        Assert.Equal(FlowerRackGoldCollectAttemptPhase.Confirmed, store.Read().Ledger!.Entries[0].Phase);
+
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Unavailable, FlowerRackGoldCollectAttemptCoordinator.Reserve(store, 2, "2026-12-28", "rack-batch-2", 1, 1001));
+
+        store.ThrowOnWrite = true;
+        Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Unavailable, FlowerRackGoldCollectAttemptCoordinator.Reserve(store, 2, "2026-12-28", "rack-batch-2", 1, 1001));
+        Assert.Single(store.Read().Ledger!.Entries);
+    }
+
+    private sealed class InMemoryGoldCollectStore : IFlowerRackGoldCollectAttemptStore
+    {
+        private FlowerRackGoldCollectAttemptLedger? _ledger;
+        private bool _held;
+        public bool ThrowOnWrite { get; set; }
+        public FlowerRackGoldCollectAttemptFileRead Read() => _ledger is null
+            ? new(FlowerRackGoldCollectAttemptFileStatus.Missing, null, null)
+            : new(FlowerRackGoldCollectAttemptFileStatus.Valid, _ledger, null);
+        public void Write(FlowerRackGoldCollectAttemptLedger ledger)
+        {
+            if (ThrowOnWrite) throw new IOException("in-memory write failed.");
+            _ledger = ledger;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_held) { errorMessage = "in-memory-lock-busy"; return null; }
+            _held = true; errorMessage = null;
+            return new InMemoryLease(() => _held = false);
+        }
+        private sealed class InMemoryLease : ILedgerLease
+        {
+            private Action? _release;
+            public InMemoryLease(Action release) => _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

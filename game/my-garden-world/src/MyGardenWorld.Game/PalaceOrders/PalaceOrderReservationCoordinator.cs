@@ -20,7 +20,7 @@ public static class PalaceOrderReservationCoordinator
 
     public sealed record ReservationEvaluation(bool Intact, long? AvailableForOtherUse, bool StoreUnavailable);
 
-    public static CoordinatorOutcome Reserve(PalaceOrderReservationFileStore store, long orderId, long requiredQuantity, long inventoryQuantity, long inventoryVersion)
+    public static CoordinatorOutcome Reserve(IPalaceOrderReservationStore store, long orderId, long requiredQuantity, long inventoryQuantity, long inventoryVersion)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -37,7 +37,7 @@ public static class PalaceOrderReservationCoordinator
             : CoordinatorOutcome.Unavailable;
     }
 
-    public static ReservationEvaluation Evaluate(PalaceOrderReservationFileStore store, long orderId, long requiredQuantity, long inventoryQuantity, long inventoryVersion)
+    public static ReservationEvaluation Evaluate(IPalaceOrderReservationReadStore store, long orderId, long requiredQuantity, long inventoryQuantity, long inventoryVersion)
     {
         if (store is null) return new(false, null, true);
         using var lease = store.TryAcquireExclusiveLease(out _);

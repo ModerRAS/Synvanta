@@ -10,7 +10,7 @@ public sealed record CultivationCooldownPreflightResult(bool Evaluated, string? 
 /// </summary>
 public static class CultivationCooldownReadOnlyPreflight
 {
-    public static CultivationCooldownPreflightResult EvaluateStart(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationCooldownFileStore? store)
+    public static CultivationCooldownPreflightResult EvaluateStart(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, ICultivationCooldownStoreRead? store)
     {
         var loaded = Load(store, CultivationChainKind.Start);
         if (loaded.Result is not null) return loaded.Result;
@@ -19,7 +19,7 @@ public static class CultivationCooldownReadOnlyPreflight
         return new(true, null, CultivationChainKind.Start, loaded.Cooldown, decision);
     }
 
-    public static CultivationCooldownPreflightResult EvaluateRecv(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationCooldownFileStore? store)
+    public static CultivationCooldownPreflightResult EvaluateRecv(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, ICultivationCooldownStoreRead? store)
     {
         var loaded = Load(store, CultivationChainKind.Recv);
         if (loaded.Result is not null) return loaded.Result;
@@ -28,7 +28,7 @@ public static class CultivationCooldownReadOnlyPreflight
         return new(true, null, CultivationChainKind.Recv, loaded.Cooldown, decision);
     }
 
-    public static CultivationCooldownPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationCooldownFileStore? store)
+    public static CultivationCooldownPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, ICultivationCooldownStore? store)
     {
         var loaded = LoadUnderLease(store, CultivationChainKind.Start);
         if (loaded.Result is not null) return loaded.Result;
@@ -37,7 +37,7 @@ public static class CultivationCooldownReadOnlyPreflight
         return new(true, null, CultivationChainKind.Start, loaded.Cooldown, decision);
     }
 
-    public static CultivationCooldownPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationCooldownFileStore? store)
+    public static CultivationCooldownPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, ICultivationCooldownStore? store)
     {
         var loaded = LoadUnderLease(store, CultivationChainKind.Recv);
         if (loaded.Result is not null) return loaded.Result;
@@ -46,13 +46,13 @@ public static class CultivationCooldownReadOnlyPreflight
         return new(true, null, CultivationChainKind.Recv, loaded.Cooldown, decision);
     }
 
-    private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) Load(CultivationCooldownFileStore? store, CultivationChainKind chain)
+    private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) Load(ICultivationCooldownStoreRead? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-cooldown-store-missing", chain, null, null), null);
         return LoadFromRead(store.Read(), chain);
     }
 
-    private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) LoadUnderLease(CultivationCooldownFileStore? store, CultivationChainKind chain)
+    private static (CultivationCooldownPreflightResult? Result, CultivationFailureCooldown? Cooldown) LoadUnderLease(ICultivationCooldownStore? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-cooldown-store-missing", chain, null, null), null);
         using var lease = store.TryAcquireExclusiveLease(out var leaseError);

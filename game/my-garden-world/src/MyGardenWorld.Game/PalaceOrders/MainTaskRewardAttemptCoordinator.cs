@@ -12,8 +12,8 @@ public sealed record MainTaskAttemptCoordinatorResult(MainTaskAttemptCoordinator
 /// </summary>
 public sealed class MainTaskRewardAttemptCoordinator
 {
-    private readonly MainTaskRewardAttemptFileStore _store;
-    public MainTaskRewardAttemptCoordinator(MainTaskRewardAttemptFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    private readonly IMainTaskRewardAttemptStore _store;
+    public MainTaskRewardAttemptCoordinator(IMainTaskRewardAttemptStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public MainTaskAttemptCoordinatorResult Reserve(long taskId) => Execute(state => MainTaskRewardAttemptRules.Reserve(state, taskId));
     public MainTaskAttemptCoordinatorResult MarkInFlight() => Execute(MainTaskRewardAttemptRules.MarkInFlight);

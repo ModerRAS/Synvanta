@@ -14,7 +14,7 @@ public static class MailClaimPreflight
 {
     public sealed record PreflightResult(MailClaimPreflightReport Report, string? StoreError);
 
-    public static PreflightResult Evaluate(MailAttemptFileStore store, JsonNode? syncValue,
+    public static PreflightResult Evaluate(IReadOnlyMailAttemptStore store, JsonNode? syncValue,
         MailTemplateConfig? config, MailClaimPreflightPolicy? policy, ExperienceGuardPolicy? guardPolicy,
         decimal? currentExperience, decimal? requiredExperience, long nowUnixMs)
     {
@@ -30,7 +30,7 @@ public static class MailClaimPreflight
     /// A busy lease fails closed exactly like an invalid file: every proposed request is dropped and the
     /// lock error is reported.
     /// </summary>
-    public static PreflightResult EvaluateUnderLease(MailAttemptFileStore store, JsonNode? syncValue,
+    public static PreflightResult EvaluateUnderLease(IMailAttemptStore store, JsonNode? syncValue,
         MailTemplateConfig? config, MailClaimPreflightPolicy? policy, ExperienceGuardPolicy? guardPolicy,
         decimal? currentExperience, decimal? requiredExperience, long nowUnixMs)
     {

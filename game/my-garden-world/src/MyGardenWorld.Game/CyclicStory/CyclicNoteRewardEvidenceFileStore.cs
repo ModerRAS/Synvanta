@@ -33,7 +33,7 @@ public sealed record CyclicNoteRewardEvidenceFileRead(
 
 /// </summary>
 
-public sealed class CyclicNoteRewardEvidenceFileStore
+public sealed class CyclicNoteRewardEvidenceFileStore : ICyclicNoteRewardEvidenceStore
 
 {
 
@@ -58,6 +58,14 @@ public sealed class CyclicNoteRewardEvidenceFileStore
 
 
     public string FullPath => _path;
+
+
+
+    public bool ParentDirectoryExists()
+    {
+        var parent = Path.GetDirectoryName(_path);
+        return !string.IsNullOrEmpty(parent) && Directory.Exists(parent);
+    }
 
 
 
@@ -147,7 +155,7 @@ public sealed class CyclicNoteRewardEvidenceFileStore
         }
     }
 
-    public CyclicNoteRewardEvidenceFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -155,7 +163,7 @@ public sealed class CyclicNoteRewardEvidenceFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "cyclic-note-evidence-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "cyclic-note-evidence-file", out errorMessage);
 
             return lease is null ? null : new CyclicNoteRewardEvidenceFileLease(lease);
 

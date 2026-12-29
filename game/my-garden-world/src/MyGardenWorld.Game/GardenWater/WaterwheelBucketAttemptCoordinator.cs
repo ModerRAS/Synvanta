@@ -25,7 +25,7 @@ public static class WaterwheelBucketAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(WaterwheelBucketAttemptFileStore store, long attemptId, string dayKey, long bucketNo, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IWaterwheelBucketAttemptStore store, long attemptId, string dayKey, long bucketNo, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class WaterwheelBucketAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(WaterwheelBucketAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IWaterwheelBucketAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class WaterwheelBucketAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(WaterwheelBucketAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IWaterwheelBucketAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class WaterwheelBucketAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(WaterwheelBucketAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IWaterwheelBucketAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class WaterwheelBucketAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(WaterwheelBucketAttemptFileStore store, long attemptId, WaterwheelBucketRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IWaterwheelBucketAttemptStore store, long attemptId, WaterwheelBucketRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class WaterwheelBucketAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(WaterwheelBucketAttemptFileStore store, WaterwheelBucketAttemptLedger state)
+    private static bool TryWriteAndVerify(IWaterwheelBucketAttemptStore store, WaterwheelBucketAttemptLedger state)
     {
         try
         {

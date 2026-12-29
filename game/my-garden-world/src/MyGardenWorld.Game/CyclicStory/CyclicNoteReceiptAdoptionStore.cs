@@ -21,7 +21,7 @@ public static class CyclicNoteReceiptAdoptionStore
         Unavailable = 3,
     }
 
-    public static AdoptionOutcome TryAdopt(CyclicNoteAttemptFileStore store, Observation observation, ActionId actionId,
+    public static AdoptionOutcome TryAdopt(ICyclicNoteAttemptStore store, Observation observation, ActionId actionId,
         long batchId, string periodKey, long taskId)
     {
         if (store is null || observation is null)
@@ -42,7 +42,7 @@ public static class CyclicNoteReceiptAdoptionStore
         };
     }
 
-    private static AdoptionOutcome TryWriteAndVerify(CyclicNoteAttemptFileStore store, CyclicNoteAttemptLedger adopted)
+    private static AdoptionOutcome TryWriteAndVerify(ICyclicNoteAttemptStore store, CyclicNoteAttemptLedger adopted)
     {
         try
         {

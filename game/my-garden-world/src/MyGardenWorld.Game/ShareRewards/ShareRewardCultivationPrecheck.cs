@@ -11,7 +11,7 @@ public static class ShareRewardCultivationPrecheck
 {
     public static ShareTargetEligibility Evaluate(ShareRewardSettings? settings,
         IReadOnlyCollection<CultivationShareObservation>? cultivatedFlowers,
-        int attemptsThisRun, ShareRewardAttemptCoordinator ledger, ShareRewardCultivationCooldownFileStore cooldowns,
+        int attemptsThisRun, ShareRewardAttemptCoordinator ledger, IShareRewardCultivationCooldownReadStore cooldowns,
         long nowUnixMs, TimeZoneInfo timeZone)
     {
         ArgumentNullException.ThrowIfNull(ledger);
@@ -34,7 +34,7 @@ public static class ShareRewardCultivationPrecheck
     /// reads; a busy lease fails closed as unavailable ledger/cooldown.</summary>
     public static ShareTargetEligibility EvaluateUnderLease(ShareRewardSettings? settings,
         IReadOnlyCollection<CultivationShareObservation>? cultivatedFlowers,
-        int attemptsThisRun, ShareRewardAttemptCoordinator ledger, ShareRewardCultivationCooldownFileStore cooldowns,
+        int attemptsThisRun, ShareRewardAttemptCoordinator ledger, IShareRewardCultivationCooldownReadStore cooldowns,
         long nowUnixMs, TimeZoneInfo timeZone)
     {
         ArgumentNullException.ThrowIfNull(ledger);

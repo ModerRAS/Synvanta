@@ -33,7 +33,7 @@ public sealed record CyclicStoryAttemptFileRead(
 
 /// </summary>
 
-public sealed class CyclicStoryAttemptFileStore
+public sealed class CyclicStoryAttemptFileStore : ICyclicStoryAttemptStore
 
 {
 
@@ -114,7 +114,7 @@ public sealed class CyclicStoryAttemptFileStore
 
 
 
-    public CyclicStoryAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -122,7 +122,7 @@ public sealed class CyclicStoryAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "cyclic-story-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "cyclic-story-attempt-file", out errorMessage);
 
             return lease is null ? null : new CyclicStoryAttemptFileLease(lease);
 

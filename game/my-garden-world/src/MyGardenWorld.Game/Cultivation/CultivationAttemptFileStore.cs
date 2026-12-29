@@ -25,7 +25,7 @@ public sealed record CultivationAttemptFileRead(CultivationAttemptFileStatus Sta
 
 /// </summary>
 
-public sealed class CultivationAttemptFileStore
+public sealed class CultivationAttemptFileStore : ICultivationAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class CultivationAttemptFileStore
 
 
 
-    public CultivationAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class CultivationAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "cultivation-attempt", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "cultivation-attempt", out errorMessage);
 
             return lease is null ? null : new CultivationAttemptFileLease(lease);
 

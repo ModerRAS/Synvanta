@@ -25,7 +25,7 @@ public sealed record MonthFlowerAttemptFileRead(MonthFlowerAttemptFileStatus Sta
 
 /// </summary>
 
-public sealed class MonthFlowerAttemptFileStore
+public sealed class MonthFlowerAttemptFileStore : IMonthFlowerAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class MonthFlowerAttemptFileStore
 
 
 
-    public MonthFlowerAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class MonthFlowerAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "month-flower-attempt", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "month-flower-attempt", out errorMessage);
 
             return lease is null ? null : new MonthFlowerAttemptFileLease(lease);
 
@@ -139,4 +139,3 @@ public sealed class MonthFlowerAttemptFileLease : ILedgerLease
     public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
-

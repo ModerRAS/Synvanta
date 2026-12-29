@@ -12,7 +12,7 @@ public sealed record CustomerOrderSubmitAttemptFileRead(CustomerOrderSubmitAttem
 /// Explicit-path atomic file storage for the pure customer-order submit attempt ledger. Never sends a request,
 /// observes a receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
-public sealed class CustomerOrderSubmitAttemptFileStore
+public sealed class CustomerOrderSubmitAttemptFileStore : ICustomerOrderSubmitAttemptStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -53,11 +53,11 @@ public sealed class CustomerOrderSubmitAttemptFileStore
         }
     }
 
-    public CustomerOrderSubmitAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "customer-order-submit-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "customer-order-submit-attempt-file", out errorMessage);
             return lease is null ? null : new CustomerOrderSubmitAttemptFileLease(lease);
         }
     }

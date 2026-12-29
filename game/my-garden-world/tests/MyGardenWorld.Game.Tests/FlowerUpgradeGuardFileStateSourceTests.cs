@@ -158,4 +158,36 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
+
+    [Fact]
+    public void read_only_reader_substitute_exposes_day_state_without_any_file_store()
+    {
+        var state = new FlowerUpgradeGuardLedgerState("2026-12-31", 2, 30, null);
+        var source = new FlowerUpgradeGuardFileStateSource(
+            new StubLedgerReader(new FlowerUpgradeLedgerOperation(true, "ok", state)), new RunEvidence(1), new Clock(T0), Utc8);
+        var read = source.Read();
+        Assert.NotNull(read);
+        Assert.Equal(1, read!.UpgradesThisRun);
+        Assert.Equal(2, read.UpgradesToday);
+        Assert.Equal(30, read.GoldSpentToday);
+        Assert.Equal(state, read.Ledger);
+    }
+
+    [Fact]
+    public void read_only_reader_substitute_failure_maps_to_unknown_precondition()
+    {
+        var source = new FlowerUpgradeGuardFileStateSource(
+            new StubLedgerReader(new FlowerUpgradeLedgerOperation(false, "in-memory-lock-busy", null)), new RunEvidence(0), new Clock(T0), Utc8);
+        Assert.Null(source.Read());
+        var decision = new FlowerUpgradeGuardPreconditionEvaluator(Inputs, source, new Clock(T0), Utc8)
+            .Evaluate(FlowerUpgradeGuardPreconditionEvaluator.CreateArguments(23001), Projection());
+        Assert.Equal(PreconditionStatus.Unknown, decision.Status);
+    }
+
+    private sealed class StubLedgerReader : IFlowerUpgradeGuardLedgerReader
+    {
+        private readonly FlowerUpgradeLedgerOperation _operation;
+        public StubLedgerReader(FlowerUpgradeLedgerOperation operation) => _operation = operation;
+        public FlowerUpgradeLedgerOperation Read(long nowUnixMs, TimeZoneInfo timeZone) => _operation;
+    }
 }

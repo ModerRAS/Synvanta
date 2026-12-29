@@ -20,7 +20,7 @@ public static class MailAttemptCoordinator
         IdNotIncreasing = 5,
     }
 
-    public static CoordinatorOutcome Reserve(MailAttemptFileStore store, long attemptId, long msId, long allId)
+    public static CoordinatorOutcome Reserve(IMailAttemptStore store, long attemptId, long msId, long allId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -39,7 +39,7 @@ public static class MailAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkAttempted(MailAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkAttempted(IMailAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -52,7 +52,7 @@ public static class MailAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Attempted : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(MailAttemptFileStore store, MailAttemptLedger next)
+    private static bool TryWriteAndVerify(IMailAttemptStore store, MailAttemptLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

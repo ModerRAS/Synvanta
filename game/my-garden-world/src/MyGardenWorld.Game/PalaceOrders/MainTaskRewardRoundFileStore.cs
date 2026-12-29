@@ -11,7 +11,7 @@ public sealed record MainTaskRewardRoundFileRead(MainTaskRewardRoundFileStatus S
 
 /// <summary>Explicit-path atomic file storage for the main-task reward round budget. Read and Write never
 /// reserve, settle, roll or dispatch claims.</summary>
-public sealed class MainTaskRewardRoundFileStore
+public sealed class MainTaskRewardRoundFileStore : IMainTaskRewardRoundStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -55,11 +55,11 @@ public sealed class MainTaskRewardRoundFileStore
         }
     }
 
-public MainTaskRewardRoundFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "main-task-round-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "main-task-round-ledger", out errorMessage);
             return lease is null ? null : new MainTaskRewardRoundFileLease(lease);
         }
     }

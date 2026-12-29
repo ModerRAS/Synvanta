@@ -25,7 +25,7 @@ public sealed record TeamOrderPaidRenewAttemptFileRead(TeamOrderPaidRenewAttempt
 
 /// </summary>
 
-public sealed class TeamOrderPaidRenewAttemptFileStore
+public sealed class TeamOrderPaidRenewAttemptFileStore : ITeamOrderPaidRenewAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class TeamOrderPaidRenewAttemptFileStore
 
 
 
-    public TeamOrderPaidRenewAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class TeamOrderPaidRenewAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "team-order-paid-renew-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "team-order-paid-renew-attempt-file", out errorMessage);
 
             return lease is null ? null : new TeamOrderPaidRenewAttemptFileLease(lease);
 
@@ -139,4 +139,3 @@ public sealed class TeamOrderPaidRenewAttemptFileLease : ILedgerLease
     public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
-

@@ -25,7 +25,7 @@ public static class PearlDailyFreeAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(PearlDailyFreeAttemptFileStore store, long attemptId, string dayKey, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IPearlDailyFreeAttemptStore store, long attemptId, string dayKey, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -46,23 +46,23 @@ public static class PearlDailyFreeAttemptCoordinator
         return WriteAndVerify(store, transition.State!) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(PearlDailyFreeAttemptFileStore store, long attemptId) =>
+    public static CoordinatorOutcome MarkPending(IPearlDailyFreeAttemptStore store, long attemptId) =>
         Advance(store, attemptId, state => PearlDailyFreeAttemptRules.MarkPending(state, attemptId),
             CoordinatorOutcome.Pending, CoordinatorOutcome.NotReserved);
 
-    public static CoordinatorOutcome MarkConfirmed(PearlDailyFreeAttemptFileStore store, long attemptId) =>
+    public static CoordinatorOutcome MarkConfirmed(IPearlDailyFreeAttemptStore store, long attemptId) =>
         Advance(store, attemptId, state => PearlDailyFreeAttemptRules.MarkConfirmed(state, attemptId),
             CoordinatorOutcome.Confirmed, CoordinatorOutcome.NotPending);
 
-    public static CoordinatorOutcome MarkLockedUnknown(PearlDailyFreeAttemptFileStore store, long attemptId) =>
+    public static CoordinatorOutcome MarkLockedUnknown(IPearlDailyFreeAttemptStore store, long attemptId) =>
         Advance(store, attemptId, state => PearlDailyFreeAttemptRules.MarkLockedUnknown(state, attemptId),
             CoordinatorOutcome.LockedUnknown, CoordinatorOutcome.NotPending);
 
-    public static CoordinatorOutcome MarkRejected(PearlDailyFreeAttemptFileStore store, long attemptId, PearlDailyFreeRejectionCategory category) =>
+    public static CoordinatorOutcome MarkRejected(IPearlDailyFreeAttemptStore store, long attemptId, PearlDailyFreeRejectionCategory category) =>
         Advance(store, attemptId, state => PearlDailyFreeAttemptRules.MarkRejected(state, attemptId, category),
             CoordinatorOutcome.Rejected, CoordinatorOutcome.NotPending);
 
-    private static CoordinatorOutcome Advance(PearlDailyFreeAttemptFileStore store, long attemptId,
+    private static CoordinatorOutcome Advance(IPearlDailyFreeAttemptStore store, long attemptId,
         Func<PearlDailyFreeAttemptLedger, PearlDailyFreeAttemptTransition> transition,
         CoordinatorOutcome success, CoordinatorOutcome notFrom)
     {
@@ -76,7 +76,7 @@ public static class PearlDailyFreeAttemptCoordinator
         return WriteAndVerify(store, result.State!) ? success : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool WriteAndVerify(PearlDailyFreeAttemptFileStore store, PearlDailyFreeAttemptLedger state)
+    private static bool WriteAndVerify(IPearlDailyFreeAttemptStore store, PearlDailyFreeAttemptLedger state)
     {
         try
         {

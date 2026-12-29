@@ -86,4 +86,60 @@ public sealed class FlowerUpgradeGuardLedgerCoordinatorTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
+
+    [Fact]
+    public void in_memory_substitute_runs_read_reserve_lock_busy_and_write_failure_mapping()
+    {
+        var store = new InMemoryGuardLedgerStore();
+        var coordinator = new FlowerUpgradeGuardLedgerCoordinator(store);
+        var empty = coordinator.Read(T0, Utc8);
+        Assert.True(empty.Accepted);
+        Assert.Equal("flower-upgrade-ledger-empty-day", empty.Reason);
+        Assert.Equal(0, empty.State!.AttemptsToday);
+
+        var reserved = coordinator.Reserve(T0, Utc8, Cost);
+        Assert.True(reserved.Accepted);
+        Assert.Equal(1, reserved.State!.AttemptsToday);
+        Assert.Equal(80, reserved.State!.GoldSpentToday);
+
+        using var held = store.TryAcquireExclusiveLease(out _);
+        Assert.NotNull(held);
+        Assert.Equal("in-memory-lock-busy", coordinator.Reserve(T0 + 1, Utc8, Cost).Reason);
+        held.Dispose();
+
+        Assert.True(coordinator.MarkInFlight(T0 + 1, Utc8).Accepted);
+        Assert.True(coordinator.Settle(FlowerUpgradeLedgerPhase.Confirmed, T0 + 1, Utc8).Accepted);
+        store.ThrowOnWrite = true;
+        var failed = coordinator.Reserve(T0 + 1, Utc8, Cost);
+        Assert.False(failed.Accepted);
+        Assert.Equal("flower-upgrade-ledger-write-failed", failed.Reason);
+        Assert.Equal(1, coordinator.Read(T0, Utc8).State!.AttemptsToday);
+    }
+
+    private sealed class InMemoryGuardLedgerStore : IFlowerUpgradeGuardLedgerStore
+    {
+        private FlowerUpgradeGuardLedgerState? _state;
+        private bool _held;
+        public bool ThrowOnWrite { get; set; }
+        public FlowerUpgradeLedgerFileRead Read() => _state is null
+            ? new(FlowerUpgradeLedgerFileStatus.Missing, null, null)
+            : new(FlowerUpgradeLedgerFileStatus.Valid, _state, null);
+        public void Write(FlowerUpgradeGuardLedgerState state)
+        {
+            if (ThrowOnWrite) throw new IOException("in-memory write failed.");
+            _state = state;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_held) { errorMessage = "in-memory-lock-busy"; return null; }
+            _held = true; errorMessage = null;
+            return new InMemoryLease(() => _held = false);
+        }
+        private sealed class InMemoryLease : ILedgerLease
+        {
+            private Action? _release;
+            public InMemoryLease(Action release) => _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

@@ -68,4 +68,45 @@ public sealed class FreeWaterAttemptCoordinatorTests
         Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
     }
 
+    [Fact]
+    public void substitute_store_runs_lifecycle_and_maps_busy_and_write_failure()
+    {
+        var store = new InMemoryFreeWaterAttemptStore();
+        Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Reserved, FreeWaterAttemptCoordinator.Reserve(store, 1, "2026-12-28", 0, 1000));
+        using (store.TryAcquireExclusiveLease(out _))
+        {
+            Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Unavailable, FreeWaterAttemptCoordinator.MarkPending(store, 1));
+        }
+        Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Pending, FreeWaterAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Confirmed, FreeWaterAttemptCoordinator.MarkConfirmed(store, 1));
+        store.FailWrites = true;
+        Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Unavailable, FreeWaterAttemptCoordinator.Reserve(store, 2, "2026-12-29", 1, 1001));
+    }
+
+    private sealed class InMemoryFreeWaterAttemptStore : IFreeWaterAttemptStore
+    {
+        private FreeWaterAttemptLedger? _ledger;
+        private bool _leaseHeld;
+        public bool FailWrites { get; set; }
+        public FreeWaterAttemptFileRead Read() => _ledger is null
+            ? new(FreeWaterAttemptFileStatus.Missing, null, null)
+            : new(FreeWaterAttemptFileStatus.Valid, _ledger, null);
+        public bool Write(FreeWaterAttemptLedger? ledger)
+        {
+            if (FailWrites || ledger is null) return false;
+            _ledger = ledger;
+            return true;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_leaseHeld) { errorMessage = "substitute lease held"; return null; }
+            _leaseHeld = true; errorMessage = null;
+            return new SubstituteLease(() => _leaseHeld = false);
+        }
+        private sealed class SubstituteLease(Action release) : ILedgerLease
+        {
+            private Action? _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

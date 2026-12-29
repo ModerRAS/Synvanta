@@ -19,12 +19,12 @@ public interface IFlowerUpgradeGuardRunEvidenceSource
 /// </summary>
 public sealed class FlowerUpgradeGuardFileStateSource : IFlowerUpgradeGuardStateSource
 {
-    private readonly FlowerUpgradeGuardLedgerCoordinator _coordinator;
+    private readonly IFlowerUpgradeGuardLedgerReader _coordinator;
     private readonly IFlowerUpgradeGuardRunEvidenceSource _runEvidence;
     private readonly IClock _clock;
     private readonly TimeZoneInfo _timeZone;
 
-    public FlowerUpgradeGuardFileStateSource(FlowerUpgradeGuardLedgerCoordinator coordinator,
+    public FlowerUpgradeGuardFileStateSource(IFlowerUpgradeGuardLedgerReader coordinator,
         IFlowerUpgradeGuardRunEvidenceSource runEvidence, IClock clock, TimeZoneInfo timeZone)
     {
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));

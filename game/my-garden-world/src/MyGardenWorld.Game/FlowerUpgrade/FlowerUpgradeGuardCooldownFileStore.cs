@@ -23,7 +23,7 @@ public interface IFlowerUpgradeGuardCooldownReader
 /// Explicit-path strict JSON persistence for only the rejection cooldown. Recording is explicit after authoritative
 /// business-rejection classification. It does not update the ledger, send requests, or schedule retries.
 /// </summary>
-public sealed class FlowerUpgradeGuardCooldownFileStore
+public sealed class FlowerUpgradeGuardCooldownFileStore : IFlowerUpgradeGuardCooldownStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -77,7 +77,7 @@ public sealed class FlowerUpgradeGuardCooldownFileStore
     public FlowerUpgradeCooldownOperation RecordAuthoritativeSuccess() =>
         Update(static current => current.RecordAuthoritativeSuccess(), "flower-upgrade-cooldown-cleared");
 
-    public FlowerUpgradeGuardRejectionCooldownReader AsReader() => new(this);
+    public IFlowerUpgradeGuardCooldownReader AsReader() => new FlowerUpgradeGuardRejectionCooldownReader(this);
 
     public sealed class FlowerUpgradeGuardRejectionCooldownReader : IFlowerUpgradeGuardCooldownReader
     {

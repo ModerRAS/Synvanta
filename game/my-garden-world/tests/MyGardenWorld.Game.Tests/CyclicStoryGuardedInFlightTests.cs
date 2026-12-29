@@ -55,7 +55,7 @@ public sealed class CyclicStoryGuardedInFlightTests
     [Fact]
     public void Read_only_review_matches_gate_without_writing_and_reports_busy_lease_or_nonpending_as_ineligible()
     {
-        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); var admitted = coordinator.AdmitAndReserveFirst(7, On, Green(), Period); var pending = Assert.IsType<CyclicStoryAttemptLedger>(admitted.Ledger); var raw = File.ReadAllText(path);
@@ -83,7 +83,7 @@ public sealed class CyclicStoryGuardedInFlightTests
     [Fact]
     public void PrepareRewardClaimArgument_rejects_pending_missing_invalid_or_terminal_attempt_and_reports_busy_lease()
     {
-        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); var admitted = coordinator.AdmitAndReserveFirst(7, On, Green(), Period); var pending = Assert.IsType<CyclicStoryAttemptLedger>(admitted.Ledger); var raw = File.ReadAllText(path);
@@ -100,7 +100,7 @@ public sealed class CyclicStoryGuardedInFlightTests
     [Fact]
     public void Fresh_gated_reward_argument_overload_requires_current_candidate_and_exact_key_without_writing_or_changing_default_view()
     {
-        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); var pendingRaw = File.ReadAllText(path);
@@ -122,7 +122,7 @@ public sealed class CyclicStoryGuardedInFlightTests
     [Fact]
     public void Continuation_review_reports_fresh_inflight_eligibility_read_only_and_matches_pending_busy_and_stale_cases()
     {
-        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); var raw = File.ReadAllText(path);
@@ -214,7 +214,7 @@ public sealed class CyclicStoryGuardedInFlightTests
     [Fact]
     public void Review_documented_argument_json_matches_actual_inflight_key_only_and_rejects_parse_mismatch_phase_or_busy_without_writing()
     {
-        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); var pendingRaw = File.ReadAllText(path);
@@ -234,7 +234,7 @@ public sealed class CyclicStoryGuardedInFlightTests
     [Fact]
     public void Fresh_gated_documented_argument_json_cross_check_requires_match_inflight_and_current_candidate_without_writing()
     {
-        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); CyclicStoryAttemptFileLease? held = null;
+        var root = TempDir(); var path = Path.Combine(root, "attempts.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); const string valid = "{\"batchId\":99,\"orderIdx\":0}"; Assert.Equal("cyclic-story-attempt-not-inflight", coordinator.ReviewDocumentedArgumentJson(7, valid, On, Green(), Period).Reason);

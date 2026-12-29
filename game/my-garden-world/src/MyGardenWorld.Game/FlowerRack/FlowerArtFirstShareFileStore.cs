@@ -25,7 +25,7 @@ public sealed record FlowerArtFirstShareFileRead(FlowerArtFirstShareFileStatus S
 
 /// </summary>
 
-public sealed class FlowerArtFirstShareFileStore
+public sealed class FlowerArtFirstShareFileStore : IFlowerArtFirstShareStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class FlowerArtFirstShareFileStore
 
 
 
-    public FlowerArtFirstShareFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class FlowerArtFirstShareFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-art-first-share-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-art-first-share-file", out errorMessage);
 
             return lease is null ? null : new FlowerArtFirstShareFileLease(lease);
 

@@ -25,7 +25,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(ResidentOrderSubmitAttemptFileStore store, long attemptId, string dayKey, long boxId, string orderId, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IResidentOrderSubmitAttemptStore store, long attemptId, string dayKey, long boxId, string orderId, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(ResidentOrderSubmitAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IResidentOrderSubmitAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(ResidentOrderSubmitAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IResidentOrderSubmitAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(ResidentOrderSubmitAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IResidentOrderSubmitAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(ResidentOrderSubmitAttemptFileStore store, long attemptId, ResidentOrderSubmitRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IResidentOrderSubmitAttemptStore store, long attemptId, ResidentOrderSubmitRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class ResidentOrderSubmitAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(ResidentOrderSubmitAttemptFileStore store, ResidentOrderSubmitAttemptLedger state)
+    private static bool TryWriteAndVerify(IResidentOrderSubmitAttemptStore store, ResidentOrderSubmitAttemptLedger state)
     {
         try
         {

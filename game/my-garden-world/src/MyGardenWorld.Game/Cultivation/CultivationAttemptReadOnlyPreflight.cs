@@ -10,7 +10,7 @@ public sealed record CultivationAttemptPreflightResult(bool Evaluated, string? E
 /// </summary>
 public static class CultivationAttemptReadOnlyPreflight
 {
-    public static CultivationAttemptPreflightResult EvaluateStart(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationAttemptFileStore? store)
+    public static CultivationAttemptPreflightResult EvaluateStart(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, ICultivationAttemptStoreRead? store)
     {
         var loaded = Load(store, CultivationChainKind.Start);
         if (loaded.Result is not null) return loaded.Result;
@@ -24,7 +24,7 @@ public static class CultivationAttemptReadOnlyPreflight
         return new(true, null, CultivationChainKind.Start, state, decision);
     }
 
-    public static CultivationAttemptPreflightResult EvaluateRecv(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationAttemptFileStore? store)
+    public static CultivationAttemptPreflightResult EvaluateRecv(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, ICultivationAttemptStoreRead? store)
     {
         var loaded = Load(store, CultivationChainKind.Recv);
         if (loaded.Result is not null) return loaded.Result;
@@ -38,7 +38,7 @@ public static class CultivationAttemptReadOnlyPreflight
         return new(true, null, CultivationChainKind.Recv, state, decision);
     }
 
-    public static CultivationAttemptPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationAttemptFileStore? store)
+    public static CultivationAttemptPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, ICultivationAttemptStore? store)
     {
         var loaded = LoadUnderLease(store, CultivationChainKind.Start);
         if (loaded.Result is not null) return loaded.Result;
@@ -52,7 +52,7 @@ public static class CultivationAttemptReadOnlyPreflight
         return new(true, null, CultivationChainKind.Start, state, decision);
     }
 
-    public static CultivationAttemptPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationAttemptFileStore? store)
+    public static CultivationAttemptPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, ICultivationAttemptStore? store)
     {
         var loaded = LoadUnderLease(store, CultivationChainKind.Recv);
         if (loaded.Result is not null) return loaded.Result;
@@ -66,13 +66,13 @@ public static class CultivationAttemptReadOnlyPreflight
         return new(true, null, CultivationChainKind.Recv, state, decision);
     }
 
-    private static (CultivationAttemptPreflightResult? Result, CultivationAttemptState? State) Load(CultivationAttemptFileStore? store, CultivationChainKind chain)
+    private static (CultivationAttemptPreflightResult? Result, CultivationAttemptState? State) Load(ICultivationAttemptStoreRead? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-attempt-store-missing", chain, null, null), null);
         return LoadFromRead(store.Read(), chain);
     }
 
-    private static (CultivationAttemptPreflightResult? Result, CultivationAttemptState? State) LoadUnderLease(CultivationAttemptFileStore? store, CultivationChainKind chain)
+    private static (CultivationAttemptPreflightResult? Result, CultivationAttemptState? State) LoadUnderLease(ICultivationAttemptStore? store, CultivationChainKind chain)
     {
         if (store is null) return (new(false, "cultivation-attempt-store-missing", chain, null, null), null);
         using var lease = store.TryAcquireExclusiveLease(out var leaseError);

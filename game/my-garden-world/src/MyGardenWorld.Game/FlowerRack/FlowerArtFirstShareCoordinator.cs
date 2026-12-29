@@ -23,7 +23,7 @@ public static class FlowerArtFirstShareCoordinator
         Rejected = 8,
     }
 
-    public static CoordinatorOutcome Reserve(FlowerArtFirstShareFileStore store, long attemptId, string dayKey, long flowerArtId, int cycleAttempts)
+    public static CoordinatorOutcome Reserve(IFlowerArtFirstShareStore store, long attemptId, string dayKey, long flowerArtId, int cycleAttempts)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -39,7 +39,7 @@ public static class FlowerArtFirstShareCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(FlowerArtFirstShareFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IFlowerArtFirstShareStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -52,7 +52,7 @@ public static class FlowerArtFirstShareCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(FlowerArtFirstShareFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IFlowerArtFirstShareStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -65,7 +65,7 @@ public static class FlowerArtFirstShareCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(FlowerArtFirstShareFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IFlowerArtFirstShareStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -78,7 +78,7 @@ public static class FlowerArtFirstShareCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(FlowerArtFirstShareFileStore store, long attemptId, FlowerArtFirstShareRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IFlowerArtFirstShareStore store, long attemptId, FlowerArtFirstShareRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -91,7 +91,7 @@ public static class FlowerArtFirstShareCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(FlowerArtFirstShareFileStore store, FlowerArtFirstShareLedger next)
+    private static bool TryWriteAndVerify(IFlowerArtFirstShareStore store, FlowerArtFirstShareLedger next)
     {
         try { store.Write(next); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { return false; }

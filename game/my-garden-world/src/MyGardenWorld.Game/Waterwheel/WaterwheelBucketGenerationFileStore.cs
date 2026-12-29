@@ -11,7 +11,7 @@ public sealed record WaterwheelBucketGenerationFileRead(WaterwheelBucketGenerati
 
 /// <summary>Explicit-path atomic file storage for the waterwheel bucket generation timer state. Read and
 /// Write never plan generations, claim buckets or select rewards.</summary>
-public sealed class WaterwheelBucketGenerationFileStore
+public sealed class WaterwheelBucketGenerationFileStore : IWaterwheelBucketGenerationStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -55,11 +55,11 @@ public sealed class WaterwheelBucketGenerationFileStore
         }
     }
 
-public WaterwheelBucketGenerationFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "waterwheel-generation-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "waterwheel-generation-ledger", out errorMessage);
             return lease is null ? null : new WaterwheelBucketGenerationFileLease(lease);
         }
     }

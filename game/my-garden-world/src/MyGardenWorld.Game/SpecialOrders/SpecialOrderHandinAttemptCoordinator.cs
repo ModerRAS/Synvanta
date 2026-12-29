@@ -24,9 +24,9 @@ public sealed record SpecialOrderHandinAttemptCoordinatorResult(
 /// </summary>
 public sealed class SpecialOrderHandinAttemptCoordinator
 {
-    private readonly SpecialOrderHandinAttemptFileStore _store;
+    private readonly ISpecialOrderHandinAttemptStore _store;
 
-    public SpecialOrderHandinAttemptCoordinator(SpecialOrderHandinAttemptFileStore store)
+    public SpecialOrderHandinAttemptCoordinator(ISpecialOrderHandinAttemptStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
     }

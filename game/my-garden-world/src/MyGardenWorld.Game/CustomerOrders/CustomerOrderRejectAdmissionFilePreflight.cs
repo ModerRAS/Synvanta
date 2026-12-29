@@ -19,9 +19,9 @@ public sealed record CustomerOrderRejectAdmissionFileResult(
 public sealed class CustomerOrderRejectAdmissionFilePreflight
 {
     private readonly CustomerOrderRejectCooldownCoordinator _coordinator;
-    private readonly CustomerOrderRejectCooldownFileStore _store;
+    private readonly ICustomerOrderRejectCooldownStore _store;
 
-    public CustomerOrderRejectAdmissionFilePreflight(CustomerOrderRejectCooldownFileStore store)
+    public CustomerOrderRejectAdmissionFilePreflight(ICustomerOrderRejectCooldownStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
@@ -43,7 +43,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflight
         if (!decision.Eligible) return new(CustomerOrderRejectAdmissionFileStatus.Rejected, decision.Reason, inspected.Snapshot);
         try
         {
-            if (File.Exists(_store.FullPath) && (File.GetAttributes(_store.FullPath) & FileAttributes.ReadOnly) != 0)
+            if (_store.IsExistingReadOnlyFile())
                 return new(CustomerOrderRejectAdmissionFileStatus.Rejected, "customer-order-reject-cooldown-file-readonly", inspected.Snapshot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

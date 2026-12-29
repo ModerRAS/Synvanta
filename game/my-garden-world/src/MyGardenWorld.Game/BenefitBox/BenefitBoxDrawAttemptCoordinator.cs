@@ -25,7 +25,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(BenefitBoxDrawAttemptFileStore store, long attemptId, string dayKey, long drawNo, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IBenefitBoxDrawAttemptStore store, long attemptId, string dayKey, long drawNo, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -46,7 +46,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(BenefitBoxDrawAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IBenefitBoxDrawAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -59,7 +59,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(BenefitBoxDrawAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IBenefitBoxDrawAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -72,7 +72,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(BenefitBoxDrawAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IBenefitBoxDrawAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -85,7 +85,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(BenefitBoxDrawAttemptFileStore store, long attemptId, BenefitBoxDrawRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IBenefitBoxDrawAttemptStore store, long attemptId, BenefitBoxDrawRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -98,7 +98,7 @@ public static class BenefitBoxDrawAttemptCoordinator
         return TryWriteVerified(store, transition.State!) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteVerified(BenefitBoxDrawAttemptFileStore store, BenefitBoxDrawAttemptLedger state)
+    private static bool TryWriteVerified(IBenefitBoxDrawAttemptStore store, BenefitBoxDrawAttemptLedger state)
     {
         try
         {

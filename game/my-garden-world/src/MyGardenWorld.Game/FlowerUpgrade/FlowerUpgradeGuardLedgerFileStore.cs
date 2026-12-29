@@ -27,7 +27,7 @@ public sealed record FlowerUpgradeLedgerFileRead(
 
 /// <summary>Explicit-path JSON file storage. Exclusive OS file leases are opt-in; there are no default paths, timers, or dispatch.</summary>
 
-public sealed class FlowerUpgradeGuardLedgerFileStore
+public sealed class FlowerUpgradeGuardLedgerFileStore : IFlowerUpgradeGuardLedgerStore
 
 {
 
@@ -108,7 +108,7 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 
 
 
-    public FlowerUpgradeLedgerFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -116,7 +116,7 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-upgrade-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-upgrade-ledger", out errorMessage);
 
             return lease is null ? null : new FlowerUpgradeLedgerFileLease(lease);
 

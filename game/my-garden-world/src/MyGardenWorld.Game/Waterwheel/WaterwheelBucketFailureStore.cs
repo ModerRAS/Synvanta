@@ -12,7 +12,7 @@ public sealed record WaterwheelBucketFailureFileRead(WaterwheelBucketFailureFile
 
 /// <summary>Explicit-path atomic file storage for waterwheel bucket failure states. Read and Write never
 /// record failures, evaluate backoff or dispatch receives.</summary>
-public sealed class WaterwheelBucketFailureStore
+public sealed class WaterwheelBucketFailureStore : IWaterwheelBucketFailureStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -55,11 +55,11 @@ public sealed class WaterwheelBucketFailureStore
         }
     }
 
-public WaterwheelBucketFailureFileLease? TryAcquireExclusiveLease(out string? error)
+public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "waterwheel-failure-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "waterwheel-failure-ledger", out errorMessage);
             return lease is null ? null : new WaterwheelBucketFailureFileLease(lease);
         }
     }

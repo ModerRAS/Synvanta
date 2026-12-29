@@ -12,13 +12,13 @@ public sealed record MonthFlowerPurchasePreflightResult(bool Evaluated, string? 
 /// </summary>
 public static class MonthFlowerPurchaseFilePreflight
 {
-    public static MonthFlowerPurchasePreflightResult Evaluate(MonthFlowerPurchasePolicy? policy, MonthFlowerPurchaseEvidence? evidence, MonthFlowerAttemptFileStore? store)
+    public static MonthFlowerPurchasePreflightResult Evaluate(MonthFlowerPurchasePolicy? policy, MonthFlowerPurchaseEvidence? evidence, IMonthFlowerAttemptReadStore? store)
     {
         if (store is null) return new(false, "month-flower-attempt-store-missing", MonthFlowerLedgerStatus.Unknown, null);
         return FinishFromRead(store.Read(), policy, evidence);
     }
 
-    public static MonthFlowerPurchasePreflightResult EvaluateUnderLease(MonthFlowerPurchasePolicy? policy, MonthFlowerPurchaseEvidence? evidence, MonthFlowerAttemptFileStore? store)
+    public static MonthFlowerPurchasePreflightResult EvaluateUnderLease(MonthFlowerPurchasePolicy? policy, MonthFlowerPurchaseEvidence? evidence, IMonthFlowerAttemptLeasedReadStore? store)
     {
         if (store is null) return new(false, "month-flower-attempt-store-missing", MonthFlowerLedgerStatus.Unknown, null);
         using var lease = store.TryAcquireExclusiveLease(out var leaseError);

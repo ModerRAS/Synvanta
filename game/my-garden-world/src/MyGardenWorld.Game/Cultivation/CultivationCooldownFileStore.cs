@@ -25,7 +25,7 @@ public sealed record CultivationCooldownFileRead(CultivationCooldownFileStatus S
 
 /// </summary>
 
-public sealed class CultivationCooldownFileStore
+public sealed class CultivationCooldownFileStore : ICultivationCooldownStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class CultivationCooldownFileStore
 
 
 
-    public CultivationCooldownFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class CultivationCooldownFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "cultivation-cooldown", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "cultivation-cooldown", out errorMessage);
 
             return lease is null ? null : new CultivationCooldownFileLease(lease);
 

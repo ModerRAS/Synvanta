@@ -27,11 +27,11 @@ public sealed record SpecialOrderVideoCooldownCoordinatorResult(
 /// </summary>
 public sealed class SpecialOrderVideoFailureCooldownCoordinator
 {
-    private readonly SpecialOrderVideoFailureCooldownFileStore _store;
+    private readonly ISpecialOrderVideoFailureCooldownStore _store;
     private readonly SpecialOrderVideoCooldownKey _expectedKey;
 
     public SpecialOrderVideoFailureCooldownCoordinator(
-        SpecialOrderVideoFailureCooldownFileStore store,
+        ISpecialOrderVideoFailureCooldownStore store,
         SpecialOrderVideoCooldownKey expectedKey)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));

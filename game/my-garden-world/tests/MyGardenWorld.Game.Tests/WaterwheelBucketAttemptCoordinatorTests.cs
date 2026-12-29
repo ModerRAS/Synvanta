@@ -66,4 +66,44 @@ public sealed class WaterwheelBucketAttemptCoordinatorTests
         Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
     }
 
+    [Fact]
+    public void substitute_store_runs_lifecycle_and_maps_busy_and_write_failure()
+    {
+        var store = new InMemoryWaterwheelBucketAttemptStore();
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 1, "2026-12-28", 4, 1000));
+        using (store.TryAcquireExclusiveLease(out _))
+        {
+            Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketAttemptCoordinator.Reserve(store, 2, "2026-12-28", 4, 1001));
+        }
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Pending, WaterwheelBucketAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Confirmed, WaterwheelBucketAttemptCoordinator.MarkConfirmed(store, 1));
+        var failingStore = new InMemoryWaterwheelBucketAttemptStore { FailWrites = true };
+        Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Unavailable, WaterwheelBucketAttemptCoordinator.Reserve(failingStore, 1, "2026-12-28", 4, 1000));
+    }
+
+    private sealed class InMemoryWaterwheelBucketAttemptStore : IWaterwheelBucketAttemptStore
+    {
+        private WaterwheelBucketAttemptLedger? _ledger;
+        private bool _leaseHeld;
+        public bool FailWrites { get; set; }
+        public WaterwheelBucketAttemptFileRead Read() => _ledger is null
+            ? new(WaterwheelBucketAttemptFileStatus.Missing, null, null)
+            : new(WaterwheelBucketAttemptFileStatus.Valid, _ledger, null);
+        public void Write(WaterwheelBucketAttemptLedger ledger)
+        {
+            if (FailWrites) throw new IOException("in-memory substitute write failure");
+            _ledger = ledger;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_leaseHeld) { errorMessage = "substitute lease held"; return null; }
+            _leaseHeld = true; errorMessage = null;
+            return new SubstituteLease(() => _leaseHeld = false);
+        }
+        private sealed class SubstituteLease(Action release) : ILedgerLease
+        {
+            private Action? _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

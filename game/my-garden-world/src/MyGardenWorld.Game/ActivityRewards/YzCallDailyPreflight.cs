@@ -14,14 +14,14 @@ public static class YzCallDailyPreflight
 {
     public sealed record PreflightResult(YzCallDailyDecision Decision, YzCallAttemptState AttemptState, string? StoreError);
 
-    public static PreflightResult Evaluate(YzCallAttemptFileStore store, JsonNode? syncValue, long nowUnixMs,
+    public static PreflightResult Evaluate(IYzCallAttemptReadStore store, JsonNode? syncValue, long nowUnixMs,
         DateOnly? trustedPeriod, YzCallDailyPolicy? policy)
     {
         ArgumentNullException.ThrowIfNull(store);
         return FinishFromRead(store.Read(), syncValue, nowUnixMs, trustedPeriod, policy);
     }
 
-    public static PreflightResult EvaluateUnderLease(YzCallAttemptFileStore store, JsonNode? syncValue, long nowUnixMs,
+    public static PreflightResult EvaluateUnderLease(IYzCallAttemptLeasedReadStore store, JsonNode? syncValue, long nowUnixMs,
         DateOnly? trustedPeriod, YzCallDailyPolicy? policy)
     {
         ArgumentNullException.ThrowIfNull(store);

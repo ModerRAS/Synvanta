@@ -10,9 +10,9 @@ public sealed record ShareRewardAttemptOperation(bool Accepted, string Reason, S
 /// </summary>
 public sealed class ShareRewardAttemptCoordinator
 {
-    private readonly ShareRewardAttemptFileStore _store;
+    private readonly IShareRewardAttemptStore _store;
 
-    public ShareRewardAttemptCoordinator(ShareRewardAttemptFileStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
+    public ShareRewardAttemptCoordinator(IShareRewardAttemptStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
     public ShareRewardAttemptOperation Read() => FromStoreRead(_store.Read());
 

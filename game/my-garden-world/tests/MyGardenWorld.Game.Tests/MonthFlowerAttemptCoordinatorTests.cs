@@ -65,4 +65,54 @@ public sealed class MonthFlowerAttemptCoordinatorTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
+
+    [Fact]
+    public void Coordinator_uses_substitute_store_port_and_maps_busy_lease_and_write_failure()
+    {
+        var store = new InMemoryMonthFlowerAttemptStore();
+        var coordinator = new MonthFlowerAttemptCoordinator(store);
+        var reserved = coordinator.Reserve(71);
+        Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, reserved.Status);
+        Assert.Equal(71, reserved.State!.PendingFlowerId);
+        using (store.TryAcquireExclusiveLease(out _))
+        {
+            var busy = new MonthFlowerAttemptCoordinator(store).Reserve(72);
+            Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Unavailable, busy.Status);
+            Assert.Equal("month-flower-attempt-lock-busy", busy.Reason);
+        }
+        var failing = new InMemoryMonthFlowerAttemptStore { FailWrites = true };
+        var failed = new MonthFlowerAttemptCoordinator(failing).Reserve(71);
+        Assert.Equal(MonthFlowerAttemptCoordinatorStatus.PersistenceFailed, failed.Status);
+        Assert.Equal("month-flower-attempt-persist-failed", failed.Reason);
+    }
+
+    private sealed class InMemoryMonthFlowerAttemptStore : IMonthFlowerAttemptStore
+    {
+        private MonthFlowerAttemptState? _state;
+        private bool _leaseHeld;
+        public bool FailWrites { get; set; }
+
+        public MonthFlowerAttemptFileRead Read() => _state is null
+            ? new(MonthFlowerAttemptFileStatus.Missing, null, null)
+            : new(MonthFlowerAttemptFileStatus.Valid, _state, null);
+
+        public void Write(MonthFlowerAttemptState state)
+        {
+            if (FailWrites) throw new IOException("in-memory substitute write failure");
+            _state = state;
+        }
+
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_leaseHeld) { errorMessage = "month-flower-attempt-lock-busy"; return null; }
+            _leaseHeld = true; errorMessage = null;
+            return new SubstituteLease(() => _leaseHeld = false);
+        }
+
+        private sealed class SubstituteLease(Action release) : ILedgerLease
+        {
+            private Action? _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

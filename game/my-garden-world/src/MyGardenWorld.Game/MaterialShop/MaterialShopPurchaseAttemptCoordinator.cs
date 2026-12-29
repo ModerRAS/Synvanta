@@ -25,7 +25,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         IdNotIncreasing = 10,
     }
 
-    public static CoordinatorOutcome Reserve(MaterialShopPurchaseAttemptFileStore store, long attemptId, string dayKey, long shopId, long goldCost, long sentUnixMs)
+    public static CoordinatorOutcome Reserve(IMaterialShopPurchaseAttemptStore store, long attemptId, string dayKey, long shopId, long goldCost, long sentUnixMs)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -47,7 +47,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkPending(MaterialShopPurchaseAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkPending(IMaterialShopPurchaseAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -60,7 +60,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkConfirmed(MaterialShopPurchaseAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkConfirmed(IMaterialShopPurchaseAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -73,7 +73,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkLockedUnknown(MaterialShopPurchaseAttemptFileStore store, long attemptId)
+    public static CoordinatorOutcome MarkLockedUnknown(IMaterialShopPurchaseAttemptStore store, long attemptId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -86,7 +86,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
-    public static CoordinatorOutcome MarkRejected(MaterialShopPurchaseAttemptFileStore store, long attemptId, MaterialShopPurchaseRejectionCategory category)
+    public static CoordinatorOutcome MarkRejected(IMaterialShopPurchaseAttemptStore store, long attemptId, MaterialShopPurchaseRejectionCategory category)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -99,7 +99,7 @@ public static class MaterialShopPurchaseAttemptCoordinator
         return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
-    private static bool TryWriteAndVerify(MaterialShopPurchaseAttemptFileStore store, MaterialShopPurchaseAttemptLedger state)
+    private static bool TryWriteAndVerify(IMaterialShopPurchaseAttemptStore store, MaterialShopPurchaseAttemptLedger state)
     {
         try
         {

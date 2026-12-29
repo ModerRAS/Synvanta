@@ -66,4 +66,44 @@ public sealed class GardenLandActionAttemptCoordinatorTests
         Assert.Equal(new long[] { 5, 6 }, read.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
     }
 
+    [Fact]
+    public void substitute_store_runs_lifecycle_and_maps_busy_and_write_failure()
+    {
+        var store = new InMemoryActionAttemptStore();
+        Assert.Equal(GardenLandActionAttemptCoordinator.CoordinatorOutcome.Reserved, GardenLandActionAttemptCoordinator.Reserve(store, 1, "2026-12-28", GardenLandActionKind.Plant, 5, 42, 1000));
+        using (store.TryAcquireExclusiveLease(out _))
+        {
+            Assert.Equal(GardenLandActionAttemptCoordinator.CoordinatorOutcome.Unavailable, GardenLandActionAttemptCoordinator.Reserve(store, 2, "2026-12-28", GardenLandActionKind.Water, 6, 0, 1001));
+        }
+        Assert.Equal(GardenLandActionAttemptCoordinator.CoordinatorOutcome.Pending, GardenLandActionAttemptCoordinator.MarkPending(store, 1));
+        Assert.Equal(GardenLandActionAttemptCoordinator.CoordinatorOutcome.Confirmed, GardenLandActionAttemptCoordinator.MarkConfirmed(store, 1));
+        store.FailWrites = true;
+        Assert.Equal(GardenLandActionAttemptCoordinator.CoordinatorOutcome.Unavailable, GardenLandActionAttemptCoordinator.Reserve(store, 2, "2026-12-28", GardenLandActionKind.Water, 6, 0, 1001));
+    }
+
+    private sealed class InMemoryActionAttemptStore : IGardenLandActionAttemptStore
+    {
+        private GardenLandActionAttemptLedger? _ledger;
+        private bool _leaseHeld;
+        public bool FailWrites { get; set; }
+        public GardenLandActionAttemptFileRead Read() => _ledger is null
+            ? new(GardenLandActionAttemptFileStatus.Missing, null, null)
+            : new(GardenLandActionAttemptFileStatus.Valid, _ledger, null);
+        public void Write(GardenLandActionAttemptLedger ledger)
+        {
+            if (FailWrites) throw new IOException("in-memory substitute write failure");
+            _ledger = ledger;
+        }
+        public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
+        {
+            if (_leaseHeld) { errorMessage = "substitute lease held"; return null; }
+            _leaseHeld = true; errorMessage = null;
+            return new SubstituteLease(() => _leaseHeld = false);
+        }
+        private sealed class SubstituteLease(Action release) : ILedgerLease
+        {
+            private Action? _release = release;
+            public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
 }

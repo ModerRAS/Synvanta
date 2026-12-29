@@ -25,7 +25,7 @@ public sealed record FlowerRackGoldCollectAttemptFileRead(FlowerRackGoldCollectA
 
 /// </summary>
 
-public sealed class FlowerRackGoldCollectAttemptFileStore
+public sealed class FlowerRackGoldCollectAttemptFileStore : IFlowerRackGoldCollectAttemptStore
 
 {
 
@@ -106,7 +106,7 @@ public sealed class FlowerRackGoldCollectAttemptFileStore
 
 
 
-    public FlowerRackGoldCollectAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
 
     {
 
@@ -114,7 +114,7 @@ public sealed class FlowerRackGoldCollectAttemptFileStore
 
         {
 
-            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-rack-gold-collect-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-rack-gold-collect-attempt-file", out errorMessage);
 
             return lease is null ? null : new FlowerRackGoldCollectAttemptFileLease(lease);
 

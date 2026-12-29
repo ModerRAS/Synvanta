@@ -19,7 +19,7 @@ public static class PalaceOrderShortageCoordinator
 
     public sealed record ShortageEvaluation(PalaceOrderShortageReevaluationDecision Decision, bool StoreUnavailable);
 
-    public static CoordinatorOutcome RecordShortage(PalaceOrderShortageFileStore store, long orderId, long inventoryAtShortage)
+    public static CoordinatorOutcome RecordShortage(IPalaceOrderShortageStore store, long orderId, long inventoryAtShortage)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         using var lease = store.TryAcquireExclusiveLease(out _);
@@ -36,7 +36,7 @@ public static class PalaceOrderShortageCoordinator
             : CoordinatorOutcome.Unavailable;
     }
 
-    public static ShortageEvaluation Evaluate(PalaceOrderShortageFileStore store, PalaceOrderRecoveryObservation? observation)
+    public static ShortageEvaluation Evaluate(IPalaceOrderShortageReadStore store, PalaceOrderRecoveryObservation? observation)
     {
         if (store is null)
             return new(new PalaceOrderShortageReevaluationDecision(false, "palace-shortage-store-unavailable-conservative"), true);

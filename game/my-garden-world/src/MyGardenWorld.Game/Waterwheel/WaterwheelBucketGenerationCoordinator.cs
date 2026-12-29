@@ -19,7 +19,7 @@ public static class WaterwheelBucketGenerationCoordinator
 
     public sealed record GenerationEvaluation(WaterwheelBucketGenerationPlan Plan, CoordinatorOutcome Outcome);
 
-    public static GenerationEvaluation PlanAndPersist(WaterwheelBucketGenerationFileStore store, long remainingDailyClaimCount, WaterwheelStaticConfig? config, long nowUnixMs, TimeZoneInfo timeZone)
+    public static GenerationEvaluation PlanAndPersist(IWaterwheelBucketGenerationStore store, long remainingDailyClaimCount, WaterwheelStaticConfig? config, long nowUnixMs, TimeZoneInfo timeZone)
     {
         if (store is null || timeZone is null)
             return new(new WaterwheelBucketGenerationPlan(false, false, "waterwheel-generation-arguments-invalid", null, 0, 0, false), CoordinatorOutcome.Unavailable);

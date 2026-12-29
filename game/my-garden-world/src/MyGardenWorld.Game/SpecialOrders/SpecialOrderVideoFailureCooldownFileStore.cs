@@ -17,7 +17,7 @@ public sealed record SpecialOrderVideoFailureCooldownFileRead(
 /// clear expired entries. Optional OS leases are cooperative only; Read/Write do not acquire one automatically.
 /// No video action, reward or transport uses this store.
 /// </summary>
-public sealed class SpecialOrderVideoFailureCooldownFileStore
+public sealed class SpecialOrderVideoFailureCooldownFileStore : ISpecialOrderVideoFailureCooldownStore
 {
     private readonly string _path;
     private readonly IAtomicLedgerStorage _storage;
@@ -59,11 +59,11 @@ public sealed class SpecialOrderVideoFailureCooldownFileStore
         }
     }
 
-    public SpecialOrderVideoFailureCooldownFileLease? TryAcquireExclusiveLease(out string? error)
+    public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
     {
         lock (_gate)
         {
-            var lease = _storage.TryAcquireExclusiveLock(_path, "special-video-cooldown-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "special-video-cooldown-file", out errorMessage);
             return lease is null ? null : new SpecialOrderVideoFailureCooldownFileLease(lease);
         }
     }

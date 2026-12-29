@@ -16,7 +16,7 @@ public static class WaterwheelBucketFailureCoordinator
         Unavailable = 1,
     }
 
-    public static CoordinatorOutcome RecordFailure(WaterwheelBucketFailureStore store, long bucketNo, long nowUnixMs, TimeZoneInfo timeZone)
+    public static CoordinatorOutcome RecordFailure(IWaterwheelBucketFailureStore store, long bucketNo, long nowUnixMs, TimeZoneInfo timeZone)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         ArgumentNullException.ThrowIfNull(timeZone);
@@ -57,7 +57,7 @@ public static class WaterwheelBucketFailureCoordinator
         Unavailable = 2,
     }
 
-    public static PendingGate CheckPending(WaterwheelBucketFailureStore store, long bucketNo, long nowUnixMs, TimeZoneInfo timeZone)
+    public static PendingGate CheckPending(IWaterwheelBucketFailureStore store, long bucketNo, long nowUnixMs, TimeZoneInfo timeZone)
     {
         if (store is null) return PendingGate.Unavailable;
         ArgumentNullException.ThrowIfNull(timeZone);

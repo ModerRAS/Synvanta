@@ -13,7 +13,7 @@ public sealed record CultivationComposedPreflightResult(bool Evaluated, string? 
 /// </summary>
 public static class CultivationComposedReadOnlyPreflight
 {
-    public static CultivationComposedPreflightResult EvaluateStart(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationAttemptFileStore? attemptStore, CultivationCooldownFileStore? cooldownStore)
+    public static CultivationComposedPreflightResult EvaluateStart(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, ICultivationAttemptStoreRead? attemptStore, ICultivationCooldownStoreRead? cooldownStore)
     {
         var cooldown = CultivationCooldownReadOnlyPreflight.EvaluateStart(policy, evidence, cooldownStore);
         if (!cooldown.Evaluated) return new(false, cooldown.Error, CultivationChainKind.Start, null, null, null);
@@ -23,7 +23,7 @@ public static class CultivationComposedReadOnlyPreflight
         return new(true, null, CultivationChainKind.Start, attempt.State, cooldown.EffectiveCooldown, attempt.Decision);
     }
 
-    public static CultivationComposedPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, CultivationAttemptFileStore? attemptStore, CultivationCooldownFileStore? cooldownStore)
+    public static CultivationComposedPreflightResult EvaluateStartUnderLease(CultivationStartPolicy? policy, CultivationStartEvidence? evidence, ICultivationAttemptStore? attemptStore, ICultivationCooldownStore? cooldownStore)
     {
         if (cooldownStore is null) return new(false, "cultivation-cooldown-store-missing", CultivationChainKind.Start, null, null, null);
         if (attemptStore is null) return new(false, "cultivation-attempt-store-missing", CultivationChainKind.Start, null, null, null);
@@ -45,7 +45,7 @@ public static class CultivationComposedReadOnlyPreflight
         return new(true, null, CultivationChainKind.Start, state, effectiveCooldown, decision);
     }
 
-    public static CultivationComposedPreflightResult EvaluateRecv(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationAttemptFileStore? attemptStore, CultivationCooldownFileStore? cooldownStore)
+    public static CultivationComposedPreflightResult EvaluateRecv(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, ICultivationAttemptStoreRead? attemptStore, ICultivationCooldownStoreRead? cooldownStore)
     {
         var cooldown = CultivationCooldownReadOnlyPreflight.EvaluateRecv(policy, evidence, cooldownStore);
         if (!cooldown.Evaluated) return new(false, cooldown.Error, CultivationChainKind.Recv, null, null, null);
@@ -55,7 +55,7 @@ public static class CultivationComposedReadOnlyPreflight
         return new(true, null, CultivationChainKind.Recv, attempt.State, cooldown.EffectiveCooldown, attempt.Decision);
     }
 
-    public static CultivationComposedPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, CultivationAttemptFileStore? attemptStore, CultivationCooldownFileStore? cooldownStore)
+    public static CultivationComposedPreflightResult EvaluateRecvUnderLease(CultivationRecvPolicy? policy, CultivationRecvEvidence? evidence, ICultivationAttemptStore? attemptStore, ICultivationCooldownStore? cooldownStore)
     {
         if (cooldownStore is null) return new(false, "cultivation-cooldown-store-missing", CultivationChainKind.Recv, null, null, null);
         if (attemptStore is null) return new(false, "cultivation-attempt-store-missing", CultivationChainKind.Recv, null, null, null);

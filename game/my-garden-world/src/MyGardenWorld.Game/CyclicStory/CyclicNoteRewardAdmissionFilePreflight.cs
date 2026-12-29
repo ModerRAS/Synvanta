@@ -20,7 +20,7 @@ public sealed class CyclicNoteRewardAdmissionFilePreflight
 {
     private readonly CyclicNoteAttemptCoordinator _coordinator;
 
-    public CyclicNoteRewardAdmissionFilePreflight(CyclicNoteAttemptFileStore store)
+    public CyclicNoteRewardAdmissionFilePreflight(ICyclicNoteAttemptStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
         _coordinator = new CyclicNoteAttemptCoordinator(store);

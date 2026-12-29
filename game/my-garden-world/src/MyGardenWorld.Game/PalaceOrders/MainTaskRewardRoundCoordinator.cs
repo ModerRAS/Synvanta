@@ -16,31 +16,31 @@ public static class MainTaskRewardRoundCoordinator
         Unavailable = 2,
     }
 
-    public static CoordinatorOutcome Reserve(MainTaskRewardRoundFileStore store, long taskId)
+    public static CoordinatorOutcome Reserve(IMainTaskRewardRoundStore store, long taskId)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         return Apply(store, current => MainTaskRewardRoundRules.Reserve(current, taskId));
     }
 
-    public static CoordinatorOutcome MarkInFlight(MainTaskRewardRoundFileStore store)
+    public static CoordinatorOutcome MarkInFlight(IMainTaskRewardRoundStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         return Apply(store, MainTaskRewardRoundRules.MarkInFlight);
     }
 
-    public static CoordinatorOutcome Settle(MainTaskRewardRoundFileStore store, MainTaskRewardRoundOutcome outcome)
+    public static CoordinatorOutcome Settle(IMainTaskRewardRoundStore store, MainTaskRewardRoundOutcome outcome)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         return Apply(store, state => MainTaskRewardRoundRules.Settle(state, outcome));
     }
 
-    public static CoordinatorOutcome RollToNextRound(MainTaskRewardRoundFileStore store)
+    public static CoordinatorOutcome RollToNextRound(IMainTaskRewardRoundStore store)
     {
         if (store is null) return CoordinatorOutcome.Unavailable;
         return Apply(store, MainTaskRewardRoundRules.RollToNextRound);
     }
 
-    private static CoordinatorOutcome Apply(MainTaskRewardRoundFileStore store, Func<MainTaskRewardRoundState?, MainTaskRewardRoundTransition> transition)
+    private static CoordinatorOutcome Apply(IMainTaskRewardRoundStore store, Func<MainTaskRewardRoundState?, MainTaskRewardRoundTransition> transition)
     {
         using var lease = store.TryAcquireExclusiveLease(out _);
         if (lease is null) return CoordinatorOutcome.Unavailable;

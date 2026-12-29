@@ -87,7 +87,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
         {
             var root = Path.Combine(Path.GetTempPath(), "mygarden-note-entry-lock-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
             var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json");
-            CyclicNoteRewardEvidenceFileLease? held = null;
+            ILedgerLease? held = null;
             try
             {
                 var store = new CyclicNoteAttemptFileStore(ledgerPath, new FileSystemLedgerStorage()); var coordinator = Seed(store, unknown); var evidence = Evidence(); var archive = new CyclicNoteRewardEvidenceFileStore(archivePath, new FileSystemLedgerStorage());
@@ -104,7 +104,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
         }
         {
             var root = Path.Combine(Path.GetTempPath(), "mygarden-note-repair-lock-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
-            var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json"); CyclicNoteRewardEvidenceFileLease? held = null;
+            var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json"); ILedgerLease? held = null;
             try
             {
                 var store = new CyclicNoteAttemptFileStore(ledgerPath, new FileSystemLedgerStorage()); var coordinator = Seed(store, unknown: false); var evidence = Evidence(); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.ConfirmInFlightFromEvidence(evidence).Status); var ledgerRaw = File.ReadAllText(ledgerPath); var archive = new CyclicNoteRewardEvidenceFileStore(archivePath, new FileSystemLedgerStorage());
@@ -121,7 +121,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
     public void Corrupt_archive_can_be_explicitly_quarantined_without_overwrite_then_confirmed_ledger_archived_to_vacancy()
     {
         var root = Path.Combine(Path.GetTempPath(), "mygarden-note-quarantine-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
-        var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json"); CyclicNoteRewardEvidenceFileLease? held = null;
+        var ledgerPath = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json"); ILedgerLease? held = null;
         try
         {
             var store = new CyclicNoteAttemptFileStore(ledgerPath, new FileSystemLedgerStorage()); var coordinator = Seed(store, unknown: false); var evidence = Evidence(); var confirmed = coordinator.ConfirmInFlightFromEvidence(evidence); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, confirmed.Status); var ledgerRaw = File.ReadAllText(ledgerPath);
