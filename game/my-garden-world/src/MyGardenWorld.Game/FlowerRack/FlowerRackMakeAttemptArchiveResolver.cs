@@ -1,9 +1,11 @@
-using System.Globalization;
 using MyGardenWorld.Game.Persistence;
 using MyGardenWorld.Rules.FlowerRack;
 
 namespace MyGardenWorld.Game.FlowerRack;
 
+/// <summary>Resolves the archive store for one yyyy-MM month shard of the flower-rack make
+/// attempt ledger. The shard path keeps the live store's directory and extension and uses
+/// stem + "-archive-" + yyyy-MM, so every shard lives next to the live file.</summary>
 public interface IFlowerRackMakeAttemptArchiveResolver
 {
     IFlowerRackMakeAttemptStore ForMonth(string monthKey);
@@ -12,19 +14,18 @@ public interface IFlowerRackMakeAttemptArchiveResolver
 
 public sealed class FlowerRackMakeAttemptArchiveFileResolver : IFlowerRackMakeAttemptArchiveResolver
 {
-    private readonly string _baseArchivePath;
+    private readonly string _livePath;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly Func<string, IFlowerRackMakeAttemptStore> _storeFactory;
 
-    public FlowerRackMakeAttemptArchiveFileResolver(string baseArchivePath, IAtomicLedgerStorage storage, Func<string, IFlowerRackMakeAttemptStore> storeFactory)
+    public FlowerRackMakeAttemptArchiveFileResolver(string livePath, IAtomicLedgerStorage storage, Func<string, IFlowerRackMakeAttemptStore> storeFactory)
     {
-        if (string.IsNullOrWhiteSpace(baseArchivePath))
-            throw new ArgumentException("A nonblank explicit flower-rack make attempt archive path is required.", nameof(baseArchivePath));
+        if (string.IsNullOrWhiteSpace(livePath))
+            throw new ArgumentException("A nonblank explicit flower-rack make attempt path is required.", nameof(livePath));
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _storeFactory = storeFactory ?? throw new ArgumentNullException(nameof(storeFactory));
-        _baseArchivePath = _storage.NormalizePath(baseArchivePath);
+        _livePath = _storage.NormalizePath(livePath);
     }
-
-    private readonly IAtomicLedgerStorage _storage;
 
     public IFlowerRackMakeAttemptStore ForMonth(string monthKey)
     {
@@ -35,17 +36,18 @@ public sealed class FlowerRackMakeAttemptArchiveFileResolver : IFlowerRackMakeAt
 
     public IReadOnlyList<string> KnownMonthKeys()
     {
-        var directory = Path.GetDirectoryName(_baseArchivePath);
+        var directory = Path.GetDirectoryName(_livePath);
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory)) return Array.Empty<string>();
-        var stem = Path.GetFileNameWithoutExtension(_baseArchivePath);
-        var extension = Path.GetExtension(_baseArchivePath);
+        var stem = Path.GetFileNameWithoutExtension(_livePath);
+        var extension = Path.GetExtension(_livePath);
         var months = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(directory, stem + "-archive-*." + extension.TrimStart('.')))
+        foreach (var file in Directory.EnumerateFiles(directory))
         {
+            if (!string.Equals(Path.GetExtension(file), extension, StringComparison.Ordinal)) continue;
             var name = Path.GetFileNameWithoutExtension(file);
             var prefix = stem + "-archive-";
-            if (name.Length <= prefix.Length || !name.StartsWith(prefix, StringComparison.Ordinal)) continue;
-            var suffix = name[prefix.Length..];
+            if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            var suffix = name.Substring(prefix.Length);
             if (FlowerRackMakeAttemptRules.IsValidMonthKey(suffix)) months.Add(suffix);
         }
         return months.ToArray();
@@ -55,8 +57,8 @@ public sealed class FlowerRackMakeAttemptArchiveFileResolver : IFlowerRackMakeAt
     {
         if (!FlowerRackMakeAttemptRules.IsValidMonthKey(monthKey))
             throw new ArgumentException("A yyyy-MM month key is required.", nameof(monthKey));
-        var directory = Path.GetDirectoryName(_baseArchivePath) ?? string.Empty;
-        var fileName = Path.GetFileNameWithoutExtension(_baseArchivePath) + "-" + monthKey + Path.GetExtension(_baseArchivePath);
+        var directory = Path.GetDirectoryName(_livePath) ?? string.Empty;
+        var fileName = Path.GetFileNameWithoutExtension(_livePath) + "-archive-" + monthKey + Path.GetExtension(_livePath);
         return string.IsNullOrEmpty(directory) ? fileName : Path.Combine(directory, fileName);
     }
 }

@@ -7,8 +7,6 @@ namespace MyGardenWorld.Host;
 
 public sealed record FlowerRackMakeAttemptHostConfiguration(string AttemptStorePath)
 {
-    public string ArchiveStorePath => DeriveArchivePath(AttemptStorePath, "-archive");
-
     public string ArchiveStorePathForMonth(string monthKey)
     {
         if (!FlowerRackMakeAttemptRules.IsValidMonthKey(monthKey))
@@ -40,7 +38,7 @@ public static class FlowerRackMakeAttemptHostComposition
         services.RegisterFileStoreOnce(storage => new FlowerRackMakeAttemptFileStore(configuration.AttemptStorePath, storage), configuration.AttemptStorePath);
         services.AddSingleton<IFlowerRackMakeAttemptArchiveResolver>(sp =>
             new FlowerRackMakeAttemptArchiveFileResolver(
-                configuration.ArchiveStorePath,
+                configuration.AttemptStorePath,
                 sp.GetRequiredService<IAtomicLedgerStorage>(),
                 path => new FlowerRackMakeAttemptArchiveFileStore(path, sp.GetRequiredService<IAtomicLedgerStorage>())));
         services.AddSingleton(sp => new FlowerRackMakeAttemptLocalEntry(
