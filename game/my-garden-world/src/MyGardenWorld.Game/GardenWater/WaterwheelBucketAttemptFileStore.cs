@@ -1,5 +1,6 @@
-using System.Text;
 using MyGardenWorld.Rules.GardenWater;
+
+using MyGardenWorld.Game.LedgerStorage;
 
 namespace MyGardenWorld.Game.GardenWater;
 
@@ -28,18 +29,17 @@ public sealed class WaterwheelBucketAttemptFileStore
     {
         lock (_gate)
         {
-            try
+            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
             {
-                var text = File.ReadAllText(_path, Encoding.UTF8);
-                return WaterwheelBucketAttemptCodec.TryDeserialize(text, out var ledger, out var error)
-                    ? new(WaterwheelBucketAttemptFileStatus.Valid, ledger, null)
-                    : new(WaterwheelBucketAttemptFileStatus.Invalid, null, error ?? "waterwheel-bucket-attempt-file-invalid");
+                case LedgerFileReadKind.Missing:
+                    return new(WaterwheelBucketAttemptFileStatus.Missing, null, null);
+                case LedgerFileReadKind.Invalid:
+                    return new(WaterwheelBucketAttemptFileStatus.Invalid, null, "waterwheel-bucket-attempt-file-read-failed");
+                default:
+                    return WaterwheelBucketAttemptCodec.TryDeserialize(text!, out var ledger, out var error)
+                        ? new(WaterwheelBucketAttemptFileStatus.Valid, ledger, null)
+                        : new(WaterwheelBucketAttemptFileStatus.Invalid, null, error ?? "waterwheel-bucket-attempt-file-invalid");
             }
-
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            { return new(WaterwheelBucketAttemptFileStatus.Missing, null, null); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { return new(WaterwheelBucketAttemptFileStatus.Invalid, null, "waterwheel-bucket-attempt-file-read-failed"); }
         }
     }
 
@@ -50,42 +50,16 @@ public sealed class WaterwheelBucketAttemptFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Waterwheel bucket attempt path has no parent directory.");
-            Directory.CreateDirectory(directory);
-            var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-                {
-                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
-                    stream.Flush(flushToDisk: true);
-                }
-                File.Move(temporary, _path, overwrite: true);
-                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
-            }
-            finally
-            {
-                try { if (File.Exists(temporary)) File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
-    public WaterwheelBucketAttemptFileLease? TryAcquireExclusiveLease(out string? error)
+public WaterwheelBucketAttemptFileLease? TryAcquireExclusiveLease(out string? error)
     {
         lock (_gate)
         {
-            FileStream? stream = null;
-            try
-            {
-                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Waterwheel bucket attempt path has no parent directory.");
-                Directory.CreateDirectory(directory);
-                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-                error = null; return new WaterwheelBucketAttemptFileLease(stream);
-            }
-            catch (IOException) { stream?.Dispose(); error = "waterwheel-bucket-attempt-file-lock-busy"; return null; }
-            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "waterwheel-bucket-attempt-file-lock-unavailable"; return null; }
+            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "waterwheel-bucket-attempt-file", out error);
+            return stream is null ? null : new WaterwheelBucketAttemptFileLease(stream);
         }
     }
 }

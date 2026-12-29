@@ -1,5 +1,6 @@
-using System.Text;
 using MyGardenWorld.Rules.BenefitBox;
+
+using MyGardenWorld.Game.LedgerStorage;
 
 namespace MyGardenWorld.Game.BenefitBox;
 
@@ -26,17 +27,17 @@ public sealed class BenefitBoxFailureCooldownStore
     {
         lock (_gate)
         {
-            try
+            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
             {
-                var text = File.ReadAllText(_path, Encoding.UTF8);
-                return BenefitBoxFailureCooldownCodec.TryDeserialize(text, out var cooldown, out var error)
-                    ? new(BenefitBoxFailureCooldownFileStatus.Valid, cooldown, null)
-                    : new(BenefitBoxFailureCooldownFileStatus.Invalid, null, error ?? "benefit-box-cooldown-file-invalid");
+                case LedgerFileReadKind.Missing:
+                    return new(BenefitBoxFailureCooldownFileStatus.Missing, null, null);
+                case LedgerFileReadKind.Invalid:
+                    return new(BenefitBoxFailureCooldownFileStatus.Invalid, null, "benefit-box-cooldown-file-read-failed");
+                default:
+                    return BenefitBoxFailureCooldownCodec.TryDeserialize(text!, out var cooldown, out var error)
+                        ? new(BenefitBoxFailureCooldownFileStatus.Valid, cooldown, null)
+                        : new(BenefitBoxFailureCooldownFileStatus.Invalid, null, error ?? "benefit-box-cooldown-file-invalid");
             }
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            { return new(BenefitBoxFailureCooldownFileStatus.Missing, null, null); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { return new(BenefitBoxFailureCooldownFileStatus.Invalid, null, "benefit-box-cooldown-file-read-failed"); }
         }
     }
 
@@ -46,42 +47,16 @@ public sealed class BenefitBoxFailureCooldownStore
         var json = BenefitBoxFailureCooldownCodec.Serialize(cooldown);
         lock (_gate)
         {
-            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cooldown path has no parent directory.");
-            Directory.CreateDirectory(directory);
-            var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-                {
-                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
-                    stream.Flush(flushToDisk: true);
-                }
-                File.Move(temporary, _path, overwrite: true);
-            }
-            finally
-            {
-                try { if (File.Exists(temporary)) File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
-    public BenefitBoxFailureCooldownFileLease? TryAcquireExclusiveLease(out string? error)
+public BenefitBoxFailureCooldownFileLease? TryAcquireExclusiveLease(out string? error)
     {
         lock (_gate)
         {
-            FileStream? stream = null;
-            try
-            {
-                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("Cooldown path has no parent directory.");
-                Directory.CreateDirectory(directory);
-                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-                error = null;
-                return new BenefitBoxFailureCooldownFileLease(stream);
-            }
-            catch (IOException) { stream?.Dispose(); error = "benefit-box-cooldown-ledger-lock-busy"; return null; }
-            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "benefit-box-cooldown-ledger-lock-unavailable"; return null; }
+            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "benefit-box-cooldown-ledger", out error);
+            return stream is null ? null : new BenefitBoxFailureCooldownFileLease(stream);
         }
     }
 }
