@@ -51,15 +51,37 @@ public static class BenefitBoxDrawAttemptRules
 {
     public const int MaxKeptAttempts = 500;
 
+    /// <summary>Per-month archive shard capacity. Independent of the live ledger cap
+    /// (<see cref="MaxKeptAttempts"/>): archiving is bounded per yyyy-MM shard, not by the
+    /// live ledger's limit, so a full live ledger can still be archived month by month.</summary>
+    public const int MaxArchivedAttemptsPerMonth = 500;
+
+    /// <summary>Day keys are contractually yyyy-MM-dd calendar dates. The nonblank-only
+    /// check that used to suffice is not enough for monthly archive sharding, which keys
+    /// shards on the first seven characters; a malformed key would shard arbitrarily.</summary>
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateTime.TryParseExact(dayKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) == dayKey;
+    }
+
     public static bool IsValid(BenefitBoxDrawAttemptLedger? ledger)
+        => IsValid(ledger, MaxKeptAttempts);
+
+    /// <summary>Validity with an explicit entry cap. Archive shards use their monthly cap
+    /// (<see cref="MaxArchivedAttemptsPerMonth"/>) instead of the live ledger cap, so the cap
+    /// is a parameter here rather than a constant baked into the check.</summary>
+    public static bool IsValid(BenefitBoxDrawAttemptLedger? ledger, int maxEntries)
     {
         if (ledger is null || ledger.Entries.IsDefault) return false;
-        if (ledger.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || ledger.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var seenKeys = new HashSet<(string, long)>();
         foreach (var entry in ledger.Entries)
         {
-            if (entry is null || entry.AttemptId <= previousId || string.IsNullOrWhiteSpace(entry.DayKey)
+            if (entry is null || entry.AttemptId <= previousId || !IsValidDayKey(entry.DayKey)
                 || entry.DrawNo <= 0 || entry.SentUnixMs < 0 || !Enum.IsDefined(entry.Phase)) return false;
             if (entry.Phase == BenefitBoxDrawAttemptPhase.Rejected)
             {
@@ -146,12 +168,13 @@ public static class BenefitBoxDrawAttemptRules
     /// <summary>Splits a live ledger into entries that may be archived (Confirmed on a day other
     /// than <paramref name="currentDayKey"/>) and the entries that must stay live. LockedUnknown
     /// and Rejected entries are locks and are never archived; Reserved/Pending and same-day
-    /// Confirmed entries stay live. Returns false when the ledger is invalid or the day key is blank.</summary>
+    /// Confirmed entries stay live. Returns false when the ledger is invalid or the day key is
+    /// not a yyyy-MM-dd date.</summary>
     public static bool TryPartition(BenefitBoxDrawAttemptLedger? state, string? currentDayKey, out BenefitBoxDrawAttemptLedger? kept, out BenefitBoxDrawAttemptLedger? archivable)
     {
         kept = null;
         archivable = null;
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(currentDayKey)) return false;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
         var keptEntries = ImmutableArray.CreateBuilder<BenefitBoxDrawAttemptEntry>();
         var archivableEntries = ImmutableArray.CreateBuilder<BenefitBoxDrawAttemptEntry>();
         foreach (var entry in state!.Entries)
@@ -166,32 +189,46 @@ public static class BenefitBoxDrawAttemptRules
         return true;
     }
 
+    /// <summary>Archive merge under the live entry cap. See the capacity-parameter overload for
+    /// the contract; monthly shards use <see cref="MaxArchivedAttemptsPerMonth"/> instead.</summary>
+    public static bool TryMergeArchive(BenefitBoxDrawAttemptLedger? archive, IReadOnlyList<BenefitBoxDrawAttemptEntry>? incoming, out BenefitBoxDrawAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxKeptAttempts, out merged);
+
     /// <summary>Merges archived entries into an existing archive ledger, deduplicating by
     /// (DayKey, DrawNo). An incoming entry whose key already exists with different content is a
     /// conflict and fails; a duplicate key with identical content is skipped, which makes a
-    /// retried archive write idempotent. Returns false when either input is invalid, the merged
-    /// ledger would exceed the entry cap, or the merge is not valid.</summary>
-    public static bool TryMergeArchive(BenefitBoxDrawAttemptLedger? archive, IReadOnlyList<BenefitBoxDrawAttemptEntry>? incoming, out BenefitBoxDrawAttemptLedger? merged)
+    /// retried archive write idempotent. Archives hold Confirmed entries only: any non-Confirmed
+    /// entry, incoming or already archived, fails the merge. A duplicate AttemptId with a
+    /// different (DayKey, DrawNo) key also fails, so an archived id can never be re-issued.
+    /// Returns false when either input is invalid, the merged ledger would exceed
+    /// <paramref name="maxEntries"/>, or the merge is not valid.</summary>
+    public static bool TryMergeArchive(BenefitBoxDrawAttemptLedger? archive, IReadOnlyList<BenefitBoxDrawAttemptEntry>? incoming, int maxEntries, out BenefitBoxDrawAttemptLedger? merged)
     {
         merged = null;
-        if (!IsValid(archive) || incoming is null) return false;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        foreach (var entry in archive!.Entries)
+            if (entry.Phase != BenefitBoxDrawAttemptPhase.Confirmed) return false;
         var byKey = new Dictionary<(string, long), BenefitBoxDrawAttemptEntry>();
+        var seenAttemptIds = new HashSet<long>();
         foreach (var entry in archive!.Entries) byKey[(entry.DayKey, entry.DrawNo)] = entry;
+        foreach (var entry in archive.Entries) seenAttemptIds.Add(entry.AttemptId);
         foreach (var entry in incoming)
         {
-            if (entry is null || string.IsNullOrWhiteSpace(entry.DayKey) || entry.AttemptId < 1 || entry.DrawNo < 1 || !Enum.IsDefined(entry.Phase)) return false;
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.AttemptId < 1 || entry.DrawNo < 1
+                || !Enum.IsDefined(entry.Phase) || entry.Phase != BenefitBoxDrawAttemptPhase.Confirmed || entry.Rejection != -1) return false;
             if (byKey.TryGetValue((entry.DayKey, entry.DrawNo), out var existing))
             {
                 if (!existing.Equals(entry)) return false;
                 continue;
             }
+            if (!seenAttemptIds.Add(entry.AttemptId)) return false;
             byKey[(entry.DayKey, entry.DrawNo)] = entry;
         }
-        if (byKey.Count > MaxKeptAttempts) return false;
+        if (byKey.Count > maxEntries) return false;
         var entries = byKey.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
         if (entries.Length != byKey.Count) return false;
         var candidate = new BenefitBoxDrawAttemptLedger(entries);
-        if (!IsValid(candidate)) return false;
+        if (!IsValid(candidate, maxEntries)) return false;
         merged = candidate;
         return true;
     }

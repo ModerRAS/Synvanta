@@ -382,7 +382,7 @@ public sealed class AttemptRulesContractTests
             else if (phaseValue.HasValue && parameter.ParameterType.IsEnum && parameter.Name!.Contains("Phase", StringComparison.Ordinal))
                 args.Add(Enum.ToObject(parameter.ParameterType, phaseValue.Value));
             else if (parameter.Name == "Rejection") args.Add((object)-1);
-            else if (parameter.ParameterType == typeof(string) && (parameter.Name == "DayKey" || parameter.Name == "WeekKey")) args.Add($"key-{seed}");
+            else if (parameter.ParameterType == typeof(string) && (parameter.Name == "DayKey" || parameter.Name == "WeekKey")) args.Add(new DateOnly(2026, 1, 1).AddDays(seed - 1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
             else if (parameter.Name == "Target" && parameter.ParameterType == typeof(int)) args.Add(1 + seed % 4);
             else args.Add(GenerateValue(parameter.ParameterType, parameter.Name ?? "", seed));
         }
@@ -461,7 +461,7 @@ public sealed class AttemptRulesContractTests
     {
         if (type == typeof(long)) return (long)seed;
         if (type == typeof(int)) return seed;
-        if (type == typeof(string)) return name.Contains("Day", StringComparison.Ordinal) || name.Contains("Week", StringComparison.Ordinal) || name.Contains("Period", StringComparison.Ordinal) ? "2026-01-01" : $"key-{seed}";
+        if (type == typeof(string)) return name.Contains("Day", StringComparison.OrdinalIgnoreCase) || name.Contains("Week", StringComparison.OrdinalIgnoreCase) || name.Contains("Period", StringComparison.OrdinalIgnoreCase) ? new DateOnly(2026, 1, 1).AddDays(seed - 1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : $"key-{seed}";
         if (type == typeof(decimal)) return (decimal)seed;
         if (type == typeof(bool)) return true;
         if (type == typeof(DateOnly)) return new DateOnly(2026, 1, 1);

@@ -123,4 +123,67 @@ public sealed class BenefitBoxDrawAttemptRulesTests
         Assert.False(smaller.Accepted); Assert.Equal("benefit-box-draw-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
         Assert.True(BenefitBoxDrawAttemptRules.Reserve(first.State, 6, "2026-12-28", 2, 1001).Accepted);
     }
+
+    [Theory]
+    [InlineData(BenefitBoxDrawAttemptPhase.Reserved)]
+    [InlineData(BenefitBoxDrawAttemptPhase.Pending)]
+    [InlineData(BenefitBoxDrawAttemptPhase.LockedUnknown)]
+    [InlineData(BenefitBoxDrawAttemptPhase.Rejected)]
+    public void try_merge_archive_rejects_non_confirmed_incoming(BenefitBoxDrawAttemptPhase phase)
+    {
+        var rejection = phase == BenefitBoxDrawAttemptPhase.Rejected ? (int)BenefitBoxDrawRejectionCategory.ServerRejected : -1;
+        var incoming = Entry(2, "2026-12-26", 1, phase, rejection);
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(BenefitBoxDrawAttemptLedger.Empty, new[] { incoming }, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_rejects_non_confirmed_existing_archive()
+    {
+        var existing = Ledger(Entry(1, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.Pending));
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(existing,
+            new[] { Entry(2, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed) }, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_rejects_duplicate_attempt_id_with_different_key()
+    {
+        var existing = Ledger(Entry(1, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.Confirmed));
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(existing,
+            new[] { Entry(1, "2026-12-26", 2, BenefitBoxDrawAttemptPhase.Confirmed) }, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_monthly_cap_is_independent_of_live_cap()
+    {
+        var entries = Enumerable.Range(1, BenefitBoxDrawAttemptRules.MaxArchivedAttemptsPerMonth)
+            .Select(i => Entry(i, "2026-12-27", i, BenefitBoxDrawAttemptPhase.Confirmed)).ToArray();
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(Ledger(entries),
+            new[] { Entry(BenefitBoxDrawAttemptRules.MaxArchivedAttemptsPerMonth + 1L, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed) },
+            BenefitBoxDrawAttemptRules.MaxArchivedAttemptsPerMonth, out _));
+        // The same single-entry merge fits under a larger explicit cap.
+        Assert.True(BenefitBoxDrawAttemptRules.TryMergeArchive(Ledger(entries),
+            new[] { Entry(BenefitBoxDrawAttemptRules.MaxArchivedAttemptsPerMonth + 1L, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed) },
+            BenefitBoxDrawAttemptRules.MaxArchivedAttemptsPerMonth + 1, out _));
+    }
+
+    [Theory]
+    [InlineData("2026-13-01")]
+    [InlineData("2026-02-30")]
+    [InlineData("2026-1-1")]
+    [InlineData("2026/12/28")]
+    [InlineData("2026-12-28 ")]
+    public void day_key_must_be_yyyy_mm_dd(string dayKey)
+    {
+        Assert.False(BenefitBoxDrawAttemptRules.IsValidDayKey(dayKey));
+        Assert.False(BenefitBoxDrawAttemptRules.Reserve(BenefitBoxDrawAttemptLedger.Empty, 1, dayKey, 1, 1000).Accepted);
+        Assert.False(BenefitBoxDrawAttemptRules.TryPartition(BenefitBoxDrawAttemptLedger.Empty, dayKey, out _, out _));
+    }
+
+    [Fact]
+    public void day_key_valid_examples()
+    {
+        Assert.True(BenefitBoxDrawAttemptRules.IsValidDayKey("2026-12-28"));
+        Assert.True(BenefitBoxDrawAttemptRules.IsValidDayKey("2024-02-29"));
+        Assert.False(BenefitBoxDrawAttemptRules.IsValidDayKey("2026-02-29"));
+    }
 }
