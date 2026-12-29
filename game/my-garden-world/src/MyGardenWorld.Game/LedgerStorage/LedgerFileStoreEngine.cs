@@ -96,9 +96,8 @@ public static class LedgerFileStoreEngine
     }
 
     /// <summary>
-    /// Acquires the persistent sibling <c>.lock</c> file with no sharing. The lock file
-    /// deliberately survives disposal (no <c>DeleteOnClose</c>) so the lock identity is
-    /// stable across processes and platforms; callers wrap the returned stream in their
+    /// Acquires the sibling <c>.lock</c> file with no sharing and deletes it on close,
+    /// matching the historical adapter behavior; callers wrap the returned stream in their
     /// own lease type. Busy and unavailable are reported through <paramref name="error"/>
     /// prefixed by <paramref name="errorPrefix"/>.
     /// </summary>
@@ -109,7 +108,7 @@ public static class LedgerFileStoreEngine
         {
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            stream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            stream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
             error = null;
             return stream;
         }
