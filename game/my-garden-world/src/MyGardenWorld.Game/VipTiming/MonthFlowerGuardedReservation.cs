@@ -12,7 +12,7 @@ public sealed record MonthFlowerReservationResult(MonthFlowerReservationStatus S
 /// </summary>
 public static class MonthFlowerGuardedReservation
 {
-    public static MonthFlowerReservationResult Reserve(MonthFlowerPurchasePolicy? policy, MonthFlowerPurchaseEvidence? evidence, MonthFlowerAttemptFileStore? store)
+    public static MonthFlowerReservationResult Reserve(MonthFlowerPurchasePolicy? policy, MonthFlowerPurchaseEvidence? evidence, IMonthFlowerAttemptStore? store)
     {
         if (policy is null || policy.MaxPriceYuanbao <= 0 || policy.MaxPriceYuanbao > MonthFlowerPurchasePolicy.InitialHardPriceLimit || policy.ExpectedFlowerId is <= 0)
             return Early("month-flower-policy-invalid");
