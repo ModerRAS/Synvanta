@@ -1,0 +1,49 @@
+# 持久化边界（单文件 1 MiB / JSON 深度 8）
+
+> 状态：已落地的边界保证，不是全程序 JSON 的全局上限。只描述走下列明确入口的账本/冷却文件；
+> 非账本 JSON 入口（观察/回执规范化、配置与数据表解码、状态页等）不在本保证范围内，
+> 它们各自的解析深度与体积上限以对应模块代码为准，不得据此文档外推。
+
+## 1. 单文件上限：1 MiB（按 UTF-8 字节计）
+
+- 上限值：`1_048_576` 字节（1 MiB），是单个账本文件的上限，不是目录总量。
+- 适用入口：`FileSystemLedgerStorage.TryWriteTextAtomic` 与 `TryReadText`
+  （`game/my-garden-world/src/MyGardenWorld.Game/Persistence/FileSystemLedgerStorage.cs`）。
+  只有经该存储读写的文件才受此保证；直接 `File.ReadAllText` 等旁路不适用。
+- 写：写前按 `Utf8NoBom.GetByteCount(text)`（UTF-8 字节数，不是字符数）检查；
+  超过上限直接返回 `false`，不创建临时文件、不改动已有目标文件；恰好 1 MiB 可写。
+- 读：从流最多读取 `上限 + 1` 字节（`ReadBoundedText`），不信任文件长度、也不用
+  `ReadToEnd` 无界读；读到上限以上即判 `Invalid`。写后回读验证走同一有界读取。
+  恰好 1 MiB 可读；1 MiB + 1 字节判 `Invalid`。
+- 多字节字符按字节计：例如 U+00E9 是 2 字节、U+1F600 是 4 字节，
+  字符数不足 1 MiB 但字节数超限的文本同样被拒绝。
+
+## 2. JSON 深度上限：8（根值算第 1 层）
+
+- 深度按 `JsonDocumentOptions.MaxDepth` 的语义计数：根值是第 1 层；
+  深度 8 的文档可解析，深度 9 在解析时抛 `JsonException`（失败关闭）。
+- 共享常量：`StrictJsonDocumentOptions.DocumentOptions`
+  （`game/my-garden-world/src/MyGardenWorld.Game/Persistence/StrictJsonDocumentOptions.cs`），
+  `MaxDepth = 8`，并禁止尾逗号与注释。当前直接使用它的文件存储为：
+  `FlowerUpgradeGuardCooldownFileStore` 与 `ShareRewardCultivationCooldownFileStore`。
+- 严格 v1 Codec（如 `FlowerRackSellAttemptCodec`）各自内联相同的
+  `MaxDepth = 8` + 禁尾逗号/注释选项：深度 9 映射为该 Codec 的 `json-invalid` 错误；
+  深度 8 解析成功后由结构/类型校验决定（如未知字段为 `schema-invalid`）。
+  内联选项与共享常量目前是两处写法，数值与严格性一致，但共享常量尚未被全部 Codec 引用。
+- 深度上限只在解析时生效：解析通过不代表结构合法，结构/版本/状态校验仍独立进行；
+  超限文档不会被“修复”后接受。
+
+## 3. 不在本保证范围内的入口
+
+- 非账本 JSON 入口：`*ObservationNormalizer`、`*ReceiptNormalizer`、
+  `GameDataTableDecoder`、配置读取、状态页 JSON 等使用默认 `JsonDocument.Parse`
+  （默认深度 64）或其他解析路径的入口，不受深度 8 保证。
+- 任何不经 `FileSystemLedgerStorage` 的文件读写不受 1 MiB 保证。
+- `JsonSerializer` 默认反序列化入口不受深度 8 保证，除非该入口显式设置了同样的选项。
+
+## 4. 验收证据
+
+- 边界测试：`FileSystemLedgerStorageTests`（恰好 1 MiB 可读写、1 MiB + 1 写失败且原文件不变、
+  多字节按字节计、读回上限）与 `FlowerRackSellAttemptCodecTests` /
+  `FlowerRackSellAttemptCodecDepthTests`（深度 8 解析成功但类型拒绝、深度 9 精确 `json-invalid`、
+  尾逗号/注释拒绝）。JSON v1 语义未改变。
