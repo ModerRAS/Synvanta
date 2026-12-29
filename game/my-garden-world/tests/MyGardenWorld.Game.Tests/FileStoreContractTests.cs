@@ -27,7 +27,7 @@ public sealed class FileStoreContractTests
         "CultivationCooldownFileStore", "CustomerOrderRejectCooldownFileStore", "CustomerOrderSubmitAttemptFileStore",
         "CyclicNoteAttemptFileStore", "CyclicNoteRewardEvidenceFileStore", "CyclicStoryAttemptFileStore",
         "ExperienceGuardFollowStateStore", "FlowerArtFirstShareFileStore", "FlowerRackGoldCollectAttemptFileStore",
-        "FlowerRackMakeAttemptFileStore", "FlowerRackSellAttemptFileStore", "FlowerUpgradeAttemptFileStore",
+        "FlowerRackMakeAttemptArchiveFileStore", "FlowerRackMakeAttemptFileStore", "FlowerRackSellAttemptArchiveFileStore", "FlowerRackSellAttemptFileStore", "FlowerUpgradeAttemptFileStore",
         "FlowerUpgradeGuardCooldownFileStore", "FlowerUpgradeGuardLedgerFileStore", "FreeWaterAttemptFileStore",
         "GardenLandActionAttemptFileStore", "GardenLandHarvestAttemptFileStore", "MailAttemptFileStore",
         "MainTaskRewardAttemptFileStore", "MainTaskRewardRoundFileStore", "MaterialShopPurchaseAttemptFileStore",

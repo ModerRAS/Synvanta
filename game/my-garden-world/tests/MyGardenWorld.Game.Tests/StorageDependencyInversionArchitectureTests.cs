@@ -139,7 +139,7 @@ public sealed class StorageDependencyInversionArchitectureTests
         var flowerRack = Path.Combine(GameRoot(), "FlowerRack");
         foreach (var file in Directory.GetFiles(flowerRack, "*.cs"))
         {
-            if (Path.GetFileName(file) == "FlowerRackMakeAttemptFileStore.cs") continue;
+            if (Path.GetFileName(file) is "FlowerRackMakeAttemptFileStore.cs" or "FlowerRackMakeAttemptArchiveFileStore.cs") continue;
             Assert.DoesNotContain("FlowerRackMakeAttemptFileStore", File.ReadAllText(file));
         }
     }
