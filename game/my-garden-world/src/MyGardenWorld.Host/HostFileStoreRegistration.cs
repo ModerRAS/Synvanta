@@ -25,7 +25,10 @@ public static class HostFileStoreRegistration
         if (existing is not null)
         {
             var registration = (FileStorePathRegistration)existing.ImplementationInstance!;
-            if (registration.FullPath == fullPath) return;
+            // Path.GetFullPath normalizes separators and "." / ".." but does not resolve
+            // case or symlinks/aliases; on Windows compare case-insensitively.
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (string.Equals(registration.FullPath, fullPath, comparison)) return;
             throw new InvalidOperationException(
                 $"File store {typeof(TStore).Name} is already registered with path '{registration.FullPath}'; cannot register it again with path '{fullPath}'.");
         }

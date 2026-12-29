@@ -54,7 +54,11 @@ public sealed class PearlDailyFreeAttemptFileStore
                 var directory = Path.GetDirectoryName(_path);
                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
                 var tempPath = _path + ".tmp-" + Guid.NewGuid().ToString("N");
-                File.WriteAllText(tempPath, json, new UTF8Encoding(false));
+                using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                    stream.Flush(flushToDisk: true);
+                }
                 File.Move(tempPath, _path, overwrite: true);
                 if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) return false;
                 return true;

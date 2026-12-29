@@ -89,4 +89,35 @@ public sealed class MaterialShopRefreshAttemptRulesTests
         Assert.Equal("material-shop-refresh-attempt-phase-mismatch", wrong);
         Assert.False(MaterialShopRefreshAttemptRules.TryMarkRejected(ledger, "2026-12-28", 1, (MaterialShopRefreshRejection)999, out _, out _));
     }
+
+    [Fact]
+    public void IsValidRejectsDefaultNullEntriesDuplicatesPairingAndUndefinedPhase()
+    {
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(null));
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(new MaterialShopRefreshAttemptLedger(default)));
+        Assert.True(MaterialShopRefreshAttemptRules.IsValid(MaterialShopRefreshAttemptLedger.Empty));
+        var withNullEntry = ImmutableArray.CreateBuilder<MaterialShopRefreshAttemptEntry>();
+        withNullEntry.Add(null!);
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(new MaterialShopRefreshAttemptLedger(withNullEntry.ToImmutable())));
+        var duplicate = new MaterialShopRefreshAttemptLedger(ImmutableArray.Create(
+            new MaterialShopRefreshAttemptEntry("2026-12-28", 1, 0, 1, MaterialShopRefreshAttemptPhase.Confirmed, null),
+            new MaterialShopRefreshAttemptEntry("2026-12-28", 1, 0, 2, MaterialShopRefreshAttemptPhase.Confirmed, null)));
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(duplicate));
+        var mispaired = new MaterialShopRefreshAttemptLedger(ImmutableArray.Create(
+            new MaterialShopRefreshAttemptEntry("2026-12-28", 1, 0, 1, MaterialShopRefreshAttemptPhase.Reserved, MaterialShopRefreshRejection.ServerRejected)));
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(mispaired));
+        var undefined = new MaterialShopRefreshAttemptLedger(ImmutableArray.Create(
+            new MaterialShopRefreshAttemptEntry("2026-12-28", 1, 0, 1, (MaterialShopRefreshAttemptPhase)999, null)));
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(undefined));
+    }
+
+    [Fact]
+    public void ReserveAndTransitionFailClosedOnInvalidState()
+    {
+        var invalid = new MaterialShopRefreshAttemptLedger(default);
+        Assert.False(MaterialShopRefreshAttemptRules.TryReserve(invalid, "2026-12-28", 1, 0, 1, out _, out var reason));
+        Assert.Equal("material-shop-refresh-attempt-state-invalid", reason);
+        Assert.False(MaterialShopRefreshAttemptRules.TryMarkPending(invalid, "2026-12-28", 1, out _, out var transitionReason));
+        Assert.Equal("material-shop-refresh-attempt-state-invalid", transitionReason);
+    }
 }

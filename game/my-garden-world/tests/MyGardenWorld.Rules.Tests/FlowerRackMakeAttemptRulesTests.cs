@@ -61,4 +61,17 @@ public sealed class FlowerRackMakeAttemptRulesTests
         Assert.False(smaller.Accepted); Assert.Equal("flower-rack-make-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
         Assert.True(FlowerRackMakeAttemptRules.Reserve(first.State, 6, "2026-12-28", 43, 1001).Accepted);
     }
+
+    [Fact]
+    public void is_valid_rejects_over_capacity_and_duplicate_day_art_key()
+    {
+        var builder = System.Collections.Immutable.ImmutableArray.CreateBuilder<FlowerRackMakeAttemptEntry>();
+        for (var i = 1; i <= FlowerRackMakeAttemptRules.MaxKeptAttempts + 1; i++)
+            builder.Add(new FlowerRackMakeAttemptEntry(i, "day-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), i, 1000, FlowerRackMakeAttemptPhase.Confirmed, FlowerRackMakeAttemptRules.NoRejection));
+        Assert.False(FlowerRackMakeAttemptRules.IsValid(new FlowerRackMakeAttemptLedger(builder.ToImmutable())));
+        var duplicate = new FlowerRackMakeAttemptLedger(System.Collections.Immutable.ImmutableArray.Create(
+            new FlowerRackMakeAttemptEntry(1, "2026-12-28", 42, 1000, FlowerRackMakeAttemptPhase.Confirmed, FlowerRackMakeAttemptRules.NoRejection),
+            new FlowerRackMakeAttemptEntry(2, "2026-12-28", 42, 1001, FlowerRackMakeAttemptPhase.Confirmed, FlowerRackMakeAttemptRules.NoRejection)));
+        Assert.False(FlowerRackMakeAttemptRules.IsValid(duplicate));
+    }
 }

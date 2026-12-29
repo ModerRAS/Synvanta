@@ -7,9 +7,34 @@ public static class MaterialShopRefreshAttemptRules
 {
     public const int MaxKeptAttempts = 500;
 
+    public static bool IsValid(MaterialShopRefreshAttemptLedger? ledger)
+    {
+        if (ledger is null || ledger.Entries.IsDefault) return false;
+        if (ledger.Entries.Length > MaxKeptAttempts) return false;
+        var seenKeys = new HashSet<(string, int)>();
+        foreach (var entry in ledger.Entries)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.RefreshNo < 1
+                || entry.ExpectedCostYuanbao < 0 || entry.ExpectedMrCountAfter < 0
+                || entry.Phase is < MaterialShopRefreshAttemptPhase.Reserved or > MaterialShopRefreshAttemptPhase.Rejected) return false;
+            if (entry.Phase == MaterialShopRefreshAttemptPhase.Rejected)
+            {
+                if (entry.Rejection is null || entry.Rejection is < MaterialShopRefreshRejection.ServerRejected or > MaterialShopRefreshRejection.CostOverLimit) return false;
+            }
+            else if (entry.Rejection is not null) return false;
+            if (!seenKeys.Add((entry.DayKey, entry.RefreshNo))) return false;
+        }
+        return true;
+    }
+
     public static bool TryReserve(MaterialShopRefreshAttemptLedger ledger, string dayKey, int refreshNo, int expectedCostYuanbao, long expectedMrCountAfter, out MaterialShopRefreshAttemptLedger updated, out string reason)
     {
         updated = ledger;
+        if (!IsValid(ledger))
+        {
+            reason = "material-shop-refresh-attempt-state-invalid";
+            return false;
+        }
         if (!IsValidDayKey(dayKey) || refreshNo < 1 || expectedCostYuanbao < 0 || expectedMrCountAfter < 0)
         {
             reason = "material-shop-refresh-attempt-invalid";
@@ -25,7 +50,14 @@ public static class MaterialShopRefreshAttemptRules
             reason = "material-shop-refresh-attempt-ledger-full";
             return false;
         }
-        updated = ledger with { Entries = ledger.Entries.Add(new MaterialShopRefreshAttemptEntry(dayKey, refreshNo, expectedCostYuanbao, expectedMrCountAfter, MaterialShopRefreshAttemptPhase.Reserved, null)) };
+        var next = ledger with { Entries = ledger.Entries.Add(new MaterialShopRefreshAttemptEntry(dayKey, refreshNo, expectedCostYuanbao, expectedMrCountAfter, MaterialShopRefreshAttemptPhase.Reserved, null)) };
+        if (!IsValid(next))
+        {
+            updated = ledger;
+            reason = "material-shop-refresh-attempt-state-invalid";
+            return false;
+        }
+        updated = next;
         reason = "material-shop-refresh-attempt-reserved";
         return true;
     }
@@ -53,6 +85,16 @@ public static class MaterialShopRefreshAttemptRules
     private static bool TryTransition(MaterialShopRefreshAttemptLedger ledger, string dayKey, int refreshNo, MaterialShopRefreshAttemptPhase from, MaterialShopRefreshAttemptPhase to, MaterialShopRefreshRejection? rejection, out MaterialShopRefreshAttemptLedger updated, out string reason)
     {
         updated = ledger;
+        if (!IsValid(ledger))
+        {
+            reason = "material-shop-refresh-attempt-state-invalid";
+            return false;
+        }
+        if (!IsValidDayKey(dayKey) || refreshNo < 1)
+        {
+            reason = "material-shop-refresh-attempt-invalid";
+            return false;
+        }
         var index = -1;
         for (var i = 0; i < ledger.Entries.Length; i++)
         {
@@ -74,7 +116,14 @@ public static class MaterialShopRefreshAttemptRules
         }
         var entries = ledger.Entries.ToBuilder();
         entries[index] = ledger.Entries[index] with { Phase = to, Rejection = rejection };
-        updated = ledger with { Entries = entries.ToImmutable() };
+        var next = ledger with { Entries = entries.ToImmutable() };
+        if (!IsValid(next))
+        {
+            updated = ledger;
+            reason = "material-shop-refresh-attempt-state-invalid";
+            return false;
+        }
+        updated = next;
         reason = to switch
         {
             MaterialShopRefreshAttemptPhase.Pending => "material-shop-refresh-attempt-pending",

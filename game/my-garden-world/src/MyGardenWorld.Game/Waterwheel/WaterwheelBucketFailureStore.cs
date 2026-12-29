@@ -27,8 +27,6 @@ public sealed class WaterwheelBucketFailureStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(WaterwheelBucketFailureFileStatus.Invalid, default, "waterwheel-failure-file-read-failed");
-            if (!File.Exists(_path)) return new(WaterwheelBucketFailureFileStatus.Missing, ImmutableArray<WaterwheelBucketFailureState>.Empty, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -36,6 +34,8 @@ public sealed class WaterwheelBucketFailureStore
                     ? new(WaterwheelBucketFailureFileStatus.Valid, entries, null)
                     : new(WaterwheelBucketFailureFileStatus.Invalid, default, error ?? "waterwheel-failure-file-invalid");
             }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(WaterwheelBucketFailureFileStatus.Missing, ImmutableArray<WaterwheelBucketFailureState>.Empty, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(WaterwheelBucketFailureFileStatus.Invalid, default, "waterwheel-failure-file-read-failed"); }
         }

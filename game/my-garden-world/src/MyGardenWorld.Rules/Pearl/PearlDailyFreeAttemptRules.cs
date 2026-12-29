@@ -52,6 +52,7 @@ public static class PearlDailyFreeAttemptRules
     public static bool IsValid(PearlDailyFreeAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0; var days = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < state.Entries.Length; i++)
         {

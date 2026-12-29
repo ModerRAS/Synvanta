@@ -22,6 +22,9 @@ public sealed class LedgerStatusWebServerTests : IDisposable
         Assert.Equal("application/json; charset=utf-8", response.Content.Headers.ContentType?.ToString());
         var body = await response.Content.ReadAsStringAsync(cts.Token);
         using var doc = JsonDocument.Parse(body);
+        Assert.Equal("my-garden-world-ledger-status", doc.RootElement.GetProperty("app").GetString());
+        Assert.Equal(1, doc.RootElement.GetProperty("schema").GetInt32());
+        Assert.Equal("1", doc.RootElement.GetProperty("version").GetString());
         Assert.Equal(43, doc.RootElement.GetProperty("ledgers").GetArrayLength());
         Assert.Equal(43, doc.RootElement.GetProperty("summary").GetProperty("ledgers").GetInt32());
         Assert.Equal(43, doc.RootElement.GetProperty("summary").GetProperty("missing").GetInt32());
@@ -86,6 +89,44 @@ public sealed class LedgerStatusWebServerTests : IDisposable
         cts.Cancel();
         await run;
         Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
+    }
+
+    [Fact]
+    public async Task Probe_RejectsThirdPartyListenerReturningOnlySummaryOrNonObjectJson()
+    {
+        var port = PickFreePort();
+        var body = "[]";
+        using var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+        listener.Start();
+        using var cts = new CancellationTokenSource();
+        using var registration = cts.Token.Register(() => listener.Stop());
+        var serve = Task.Run(() =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                HttpListenerContext context;
+                try
+                {
+                    context = listener.GetContext();
+                }
+                catch (HttpListenerException)
+                {
+                    break;
+                }
+                var bytes = System.Text.Encoding.UTF8.GetBytes(body);
+                context.Response.StatusCode = 200;
+                context.Response.ContentType = "application/json; charset=utf-8";
+                context.Response.ContentLength64 = bytes.LongLength;
+                context.Response.OutputStream.Write(bytes, 0, bytes.Length);
+                context.Response.Close();
+            }
+        });
+        Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
+        body = "{\"summary\":{}}";
+        Assert.False(await LedgerStatusWebServer.IsOurServerRunningAsync(port));
+        cts.Cancel();
+        await serve;
     }
 
     private static async Task<HttpResponseMessage> WaitForServerAsync(HttpClient client, string url, CancellationToken cancellationToken)

@@ -54,7 +54,11 @@ public sealed class BenefitBoxDrawAttemptFileStore
                 var directory = Path.GetDirectoryName(_path);
                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
                 var temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
-                File.WriteAllText(temp, json, new UTF8Encoding(false));
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                    stream.Flush(flushToDisk: true);
+                }
                 File.Move(temp, _path, overwrite: true);
                 if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) return false;
                 return true;

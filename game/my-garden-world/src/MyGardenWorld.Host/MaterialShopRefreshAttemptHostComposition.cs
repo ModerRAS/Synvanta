@@ -8,9 +8,11 @@ public static class MaterialShopRefreshAttemptHostComposition
 {
     public static IServiceCollection AddMaterialShopRefreshAttempt(this IServiceCollection services, string ledgerPath)
     {
+        ArgumentNullException.ThrowIfNull(services);
         if (string.IsNullOrWhiteSpace(ledgerPath)) throw new ArgumentException("Ledger path must not be blank.", nameof(ledgerPath));
-        services.AddSingleton(new MaterialShopRefreshAttemptFileStore(ledgerPath));
-        services.AddSingleton(sp => new MaterialShopRefreshAttemptCoordinator(sp.GetRequiredService<MaterialShopRefreshAttemptFileStore>()));
+        services.RegisterFileStoreOnce(() => new MaterialShopRefreshAttemptFileStore(ledgerPath), ledgerPath);
+        if (!services.Any(d => d.ServiceType == typeof(MaterialShopRefreshAttemptCoordinator)))
+            services.AddSingleton(sp => new MaterialShopRefreshAttemptCoordinator(sp.GetRequiredService<MaterialShopRefreshAttemptFileStore>()));
         return services;
     }
 }

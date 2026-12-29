@@ -73,7 +73,9 @@ public static class FlowerRackMakeAttemptRules
     public static bool IsValid(FlowerRackMakeAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
+        if (state.Entries.Length > MaxKeptAttempts) return false;
         long previousId = 0;
+        var seenKeys = new HashSet<(string, long)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
@@ -82,6 +84,7 @@ public static class FlowerRackMakeAttemptRules
                 || (entry.Phase == FlowerRackMakeAttemptPhase.Rejected
                     ? entry.Rejection is < (int)FlowerRackMakeRejectionCategory.ServerRejected or > (int)FlowerRackMakeRejectionCategory.TargetNotAllowed
                     : entry.Rejection != NoRejection)) return false;
+            if (!seenKeys.Add((entry.DayKey, entry.ArtId))) return false;
             previousId = entry.AttemptId;
         }
         return true;

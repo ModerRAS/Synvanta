@@ -9,7 +9,7 @@ public sealed record ShareRewardAttemptFileRead(ShareRewardAttemptFileStatus Sta
 
 /// <summary>
 /// Explicit-path JSON storage for pure share-attempt state. It neither dispatches share requests nor calls SDKs.
-/// Optional leases only protect cooperating callers; Write itself does not acquire one and there is no fsync.
+/// Optional leases only protect cooperating callers; Write itself does not acquire one, but flushes to disk before replacing the target.
 /// </summary>
 public sealed class ShareRewardAttemptFileStore
 {
@@ -57,7 +57,11 @@ public sealed class ShareRewardAttemptFileStore
             var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                File.WriteAllText(temporary, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                    stream.Flush(flushToDisk: true);
+                }
                 File.Move(temporary, _path, overwrite: true);
                 if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
             }

@@ -64,6 +64,9 @@ public static class LedgerStatusJsonRenderer
         using (var writer = new Utf8JsonWriter(stream))
         {
             writer.WriteStartObject();
+            writer.WriteString("app", "my-garden-world-ledger-status");
+            writer.WriteNumber("schema", 1);
+            writer.WriteString("version", "1");
             writer.WritePropertyName("ledgers");
             writer.WriteStartArray();
             foreach (var entry in entries)
@@ -153,9 +156,14 @@ public sealed class LedgerStatusWebServer : IDisposable
             if (!response.IsSuccessStatusCode) return false;
             var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(body);
-            return doc.RootElement.TryGetProperty("summary", out _);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            return root.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.String && app.GetString() == "my-garden-world-ledger-status"
+                && root.TryGetProperty("schema", out var schema) && schema.ValueKind == JsonValueKind.Number && schema.TryGetInt32(out var schemaValue) && schemaValue == 1
+                && root.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.String && version.GetString() == "1"
+                && root.TryGetProperty("summary", out var summary) && summary.ValueKind == JsonValueKind.Object;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
             return false;
         }
@@ -212,17 +220,20 @@ public sealed class LedgerStatusWebServer : IDisposable
                 Write(context, 405, "text/plain; charset=utf-8", "Method not allowed.\n");
                 return;
             }
+            var path = request.Url?.AbsolutePath;
+            if (path is not ("/" or "/api/status"))
+            {
+                Write(context, 404, "text/plain; charset=utf-8", "Not found.\n");
+                return;
+            }
             var entries = LedgerStatusScanner.Scan(_stateDirectory);
-            switch (request.Url?.AbsolutePath)
+            switch (path)
             {
                 case "/":
                     Write(context, 200, "text/html; charset=utf-8", LedgerStatusHtmlRenderer.Render(entries));
                     break;
                 case "/api/status":
                     Write(context, 200, "application/json; charset=utf-8", LedgerStatusJsonRenderer.Render(entries));
-                    break;
-                default:
-                    Write(context, 404, "text/plain; charset=utf-8", "Not found.\n");
                     break;
             }
         }
@@ -236,8 +247,13 @@ public sealed class LedgerStatusWebServer : IDisposable
     {
         if (string.IsNullOrEmpty(host)) return false;
         var portText = _port.ToString(CultureInfo.InvariantCulture);
-        return string.Equals(host, $"127.0.0.1:{portText}", StringComparison.OrdinalIgnoreCase)
+        var withPort = string.Equals(host, $"127.0.0.1:{portText}", StringComparison.OrdinalIgnoreCase)
             || string.Equals(host, $"localhost:{portText}", StringComparison.OrdinalIgnoreCase);
+        // Browsers omit the default port (80/443) from the Host header.
+        var bare = _port is 80 or 443
+            && (string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase));
+        return withPort || bare;
     }
 
     private static void Write(HttpListenerContext context, int statusCode, string contentType, string body)

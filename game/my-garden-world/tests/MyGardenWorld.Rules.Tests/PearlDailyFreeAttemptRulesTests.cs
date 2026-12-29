@@ -57,4 +57,13 @@ public sealed class PearlDailyFreeAttemptRulesTests
         Assert.False(smaller.Accepted); Assert.Equal("pearl-daily-free-attempt-id-not-increasing", smaller.Reason); Assert.Null(smaller.State);
         Assert.True(PearlDailyFreeAttemptRules.Reserve(first.State, 6, "2026-12-29", 1001).Accepted);
     }
+
+    [Fact]
+    public void is_valid_rejects_over_capacity_ledger()
+    {
+        var builder = System.Collections.Immutable.ImmutableArray.CreateBuilder<PearlDailyFreeAttemptEntry>();
+        for (var i = 1; i <= PearlDailyFreeAttemptRules.MaxKeptAttempts + 1; i++)
+            builder.Add(new PearlDailyFreeAttemptEntry(i, "day-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1000, PearlDailyFreeAttemptPhase.Confirmed, -1));
+        Assert.False(PearlDailyFreeAttemptRules.IsValid(new PearlDailyFreeAttemptLedger(builder.ToImmutable())));
+    }
 }

@@ -26,8 +26,6 @@ public sealed class BenefitBoxFailureCooldownStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(BenefitBoxFailureCooldownFileStatus.Invalid, null, "benefit-box-cooldown-file-read-failed");
-            if (!File.Exists(_path)) return new(BenefitBoxFailureCooldownFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -35,6 +33,8 @@ public sealed class BenefitBoxFailureCooldownStore
                     ? new(BenefitBoxFailureCooldownFileStatus.Valid, cooldown, null)
                     : new(BenefitBoxFailureCooldownFileStatus.Invalid, null, error ?? "benefit-box-cooldown-file-invalid");
             }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(BenefitBoxFailureCooldownFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(BenefitBoxFailureCooldownFileStatus.Invalid, null, "benefit-box-cooldown-file-read-failed"); }
         }

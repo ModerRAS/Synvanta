@@ -26,8 +26,6 @@ public sealed class ExperienceGuardFollowStateStore
     {
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return new(ExperienceGuardFollowStateFileStatus.Invalid, null, "experience-guard-follow-file-read-failed");
-            if (!File.Exists(_path)) return new(ExperienceGuardFollowStateFileStatus.Missing, null, null);
             try
             {
                 var text = File.ReadAllText(_path, Encoding.UTF8);
@@ -35,6 +33,8 @@ public sealed class ExperienceGuardFollowStateStore
                     ? new(ExperienceGuardFollowStateFileStatus.Valid, state, null)
                     : new(ExperienceGuardFollowStateFileStatus.Invalid, null, error ?? "experience-guard-follow-file-invalid");
             }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            { return new(ExperienceGuardFollowStateFileStatus.Missing, null, null); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             { return new(ExperienceGuardFollowStateFileStatus.Invalid, null, "experience-guard-follow-file-read-failed"); }
         }

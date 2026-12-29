@@ -1,3 +1,4 @@
+using System.Text;
 using MyGardenWorld.Rules.MaterialShop;
 
 namespace MyGardenWorld.Game.MaterialShop;
@@ -48,13 +49,17 @@ public sealed class MaterialShopRefreshAttemptFileStore
                 var json = MaterialShopRefreshAttemptCodec.Serialize(ledger);
                 var directory = Path.GetDirectoryName(_path);
                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-                var temp = _path + ".tmp";
-                File.WriteAllText(temp, json);
+                var temp = _path + ".tmp-" + Guid.NewGuid().ToString("N");
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                {
+                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
+                    stream.Flush(flushToDisk: true);
+                }
                 File.Move(temp, _path, overwrite: true);
                 if (!string.Equals(File.ReadAllText(_path), json, StringComparison.Ordinal)) return false;
                 return true;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
             {
                 return false;
             }

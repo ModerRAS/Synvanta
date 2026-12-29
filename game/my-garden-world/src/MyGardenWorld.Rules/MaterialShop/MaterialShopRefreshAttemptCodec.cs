@@ -1,80 +1,131 @@
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace MyGardenWorld.Rules.MaterialShop;
 
-/// <summary>Strict v1 JSON codec for the material-shop refresh attempt ledger: fixed field set, enum names, no duplicates.</summary>
+/// <summary>Strict v1 canonical JSON for the material-shop refresh attempt ledger: fixed field set, enum names only, no duplicate keys.</summary>
 public static class MaterialShopRefreshAttemptCodec
 {
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
-
-    public static string Serialize(MaterialShopRefreshAttemptLedger ledger)
+    public static string Serialize(MaterialShopRefreshAttemptLedger? ledger)
     {
-        var entries = new JsonArray();
-        foreach (var entry in ledger.Entries)
+        if (!MaterialShopRefreshAttemptRules.IsValid(ledger)) throw new ArgumentException("Invalid material-shop refresh attempt ledger.", nameof(ledger));
+        var sb = new StringBuilder("{\"version\":1,\"entries\":[");
+        var first = true;
+        foreach (var entry in ledger!.Entries)
         {
-            entries.Add(new JsonObject
-            {
-                ["dayKey"] = entry.DayKey,
-                ["refreshNo"] = entry.RefreshNo,
-                ["expectedCostYuanbao"] = entry.ExpectedCostYuanbao,
-                ["expectedMrCountAfter"] = entry.ExpectedMrCountAfter,
-                ["phase"] = entry.Phase.ToString(),
-                ["rejection"] = entry.Rejection?.ToString(),
-            });
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append("{\"dayKey\":").Append(JsonSerializer.Serialize(entry.DayKey))
+              .Append(",\"refreshNo\":").Append(entry.RefreshNo.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"expectedCostYuanbao\":").Append(entry.ExpectedCostYuanbao.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"expectedMrCountAfter\":").Append(entry.ExpectedMrCountAfter.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"phase\":").Append(JsonSerializer.Serialize(entry.Phase.ToString()))
+              .Append(",\"rejection\":").Append(entry.Rejection is null ? "null" : JsonSerializer.Serialize(entry.Rejection.ToString())).Append('}');
         }
-        return JsonSerializer.Serialize(new JsonObject { ["version"] = 1, ["entries"] = entries }, Options);
+        return sb.Append("]}").ToString();
     }
 
     public static bool TryDeserialize(string? json, out MaterialShopRefreshAttemptLedger ledger)
     {
         ledger = MaterialShopRefreshAttemptLedger.Empty;
         if (string.IsNullOrWhiteSpace(json)) return false;
-        JsonNode? root;
         try
         {
-            root = JsonNode.Parse(json);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            int count = 0, version = 0;
+            var items = new List<JsonElement>();
+            foreach (var p in root.EnumerateObject())
+            {
+                count++;
+                if (!names.Add(p.Name)) return false;
+                switch (p.Name)
+                {
+                    case "version": if (!TryInt(p.Value, out version)) return false; break;
+                    case "entries":
+                        if (p.Value.ValueKind != JsonValueKind.Array) return false;
+                        foreach (var item in p.Value.EnumerateArray())
+                        {
+                            if (items.Count >= MaterialShopRefreshAttemptRules.MaxKeptAttempts) return false;
+                            items.Add(item);
+                        }
+                        break;
+                    default: return false;
+                }
+            }
+            if (count != 2 || version != 1) return false;
+            var builder = ImmutableArray.CreateBuilder<MaterialShopRefreshAttemptEntry>();
+            foreach (var item in items)
+            {
+                if (!TryEntry(item, out var entry)) return false;
+                builder.Add(entry!);
+            }
+            var candidate = new MaterialShopRefreshAttemptLedger(builder.ToImmutable());
+            if (!MaterialShopRefreshAttemptRules.IsValid(candidate)) return false;
+            ledger = candidate;
+            return true;
         }
         catch (JsonException)
         {
             return false;
         }
-        if (root is not JsonObject rootObject || !TryExactKeys(rootObject, "version", "entries")) return false;
-        if (rootObject["version"] is not JsonValue versionValue || !versionValue.TryGetValue<int>(out var version) || version != 1) return false;
-        if (rootObject["entries"] is not JsonArray entriesNode) return false;
-        var entries = ImmutableArray.CreateBuilder<MaterialShopRefreshAttemptEntry>();
-        foreach (var node in entriesNode)
+    }
+
+    private static bool TryEntry(JsonElement item, out MaterialShopRefreshAttemptEntry? entry)
+    {
+        entry = null;
+        if (item.ValueKind != JsonValueKind.Object) return false;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        int count = 0, refreshNo = 0, cost = 0;
+        long mrCount = 0;
+        string? dayKey = null, phaseText = null, rejectionText = null;
+        var hasRejection = false;
+        foreach (var p in item.EnumerateObject())
         {
-            if (node is not JsonObject entryObject || !TryExactKeys(entryObject, "dayKey", "refreshNo", "expectedCostYuanbao", "expectedMrCountAfter", "phase", "rejection")) return false;
-            if (entryObject["dayKey"] is not JsonValue dayValue || !dayValue.TryGetValue<string>(out var dayKey) || string.IsNullOrWhiteSpace(dayKey)) return false;
-            if (entryObject["refreshNo"] is not JsonValue noValue || !noValue.TryGetValue<int>(out var refreshNo) || refreshNo < 1) return false;
-            if (entryObject["expectedCostYuanbao"] is not JsonValue costValue || !costValue.TryGetValue<int>(out var cost) || cost < 0) return false;
-            if (entryObject["expectedMrCountAfter"] is not JsonValue mrValue || !mrValue.TryGetValue<long>(out var mrCount) || mrCount < 0) return false;
-            if (entryObject["phase"] is not JsonValue phaseValue || !phaseValue.TryGetValue<string>(out var phaseText) || !Enum.TryParse(phaseText, out MaterialShopRefreshAttemptPhase phase)) return false;
-            MaterialShopRefreshRejection? rejection = null;
-            if (entryObject["rejection"] is JsonValue rejectionValue)
+            count++;
+            if (!names.Add(p.Name)) return false;
+            switch (p.Name)
             {
-                if (!rejectionValue.TryGetValue<string>(out var rejectionText) || !Enum.TryParse(rejectionText, out MaterialShopRefreshRejection parsed)) return false;
-                rejection = parsed;
+                case "dayKey": if (p.Value.ValueKind != JsonValueKind.String) return false; dayKey = p.Value.GetString(); break;
+                case "refreshNo": if (!TryInt(p.Value, out refreshNo)) return false; break;
+                case "expectedCostYuanbao": if (!TryInt(p.Value, out cost)) return false; break;
+                case "expectedMrCountAfter": if (!TryLong(p.Value, out mrCount)) return false; break;
+                case "phase": if (p.Value.ValueKind != JsonValueKind.String) return false; phaseText = p.Value.GetString(); break;
+                case "rejection":
+                    hasRejection = true;
+                    if (p.Value.ValueKind == JsonValueKind.Null) rejectionText = null;
+                    else if (p.Value.ValueKind == JsonValueKind.String) rejectionText = p.Value.GetString();
+                    else return false;
+                    break;
+                default: return false;
             }
-            else if (entryObject["rejection"] is not null)
-            {
-                return false;
-            }
-            entries.Add(new MaterialShopRefreshAttemptEntry(dayKey, refreshNo, cost, mrCount, phase, rejection));
         }
-        ledger = new MaterialShopRefreshAttemptLedger(entries.ToImmutable());
+        if (count != 6 || dayKey is null || phaseText is null || !hasRejection) return false;
+        if (!TryParseEnumName(phaseText, out MaterialShopRefreshAttemptPhase phase)) return false;
+        MaterialShopRefreshRejection? rejection = null;
+        if (rejectionText is not null)
+        {
+            if (!TryParseEnumName(rejectionText, out MaterialShopRefreshRejection parsed)) return false;
+            rejection = parsed;
+        }
+        entry = new(dayKey, refreshNo, cost, mrCount, phase, rejection);
         return true;
     }
 
-    private static bool TryExactKeys(JsonObject obj, params string[] expected)
+    private static bool TryParseEnumName<T>(string text, out T value) where T : struct, System.Enum
     {
-        if (obj.Count != expected.Length) return false;
-        foreach (var key in expected)
-        {
-            if (!obj.ContainsKey(key)) return false;
-        }
+        value = default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)) return false;
+        if (!Enum.TryParse(text, ignoreCase: false, out T parsed) || !Enum.IsDefined(parsed)) return false;
+        value = parsed;
         return true;
     }
+
+    private static bool TryInt(JsonElement e, out int value) { value = default; return e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out value); }
+    private static bool TryLong(JsonElement e, out long value) { value = default; return e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out value); }
 }

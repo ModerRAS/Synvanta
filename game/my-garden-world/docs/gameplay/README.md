@@ -90,6 +90,6 @@
 > 本节是给审核人的现状快照，数字以实际构建/测试输出为准；逐轮证据见 [重写进度](../progress.md)。
 
 - **已落地（纯 C#/.NET 10，无真实连接）**：27 篇玩法文档齐备；各玩法持久化链（`*AttemptRules` / `*Codec` / `*FileStore` / `*Coordinator` / Host 组合，43 个账本存储全部已组合）已落地，统一失败关闭（满 500 账本拒绝、租约忙不可用、写后回读）；只读控制台 `MyGardenWorld.Console`（`status` 扫描 43 账本 + `serve` 本机回环只读状态页 `127.0.0.1:43722`，单实例归属探测）。
-- **验证证据**：`game/my-garden-world/MyGardenWorld.slnx` Release 构建 0 警告 0 错误；全量测试 1838 通过 / 0 失败 / 0 跳过（HEAD `a4cb0b3`）。
+- **验证证据**：`game/my-garden-world/MyGardenWorld.slnx` Release 构建 0 警告 0 错误；全量测试 1856 通过 / 0 失败 / 0 跳过（Rules.Tests 1127 + Game.Tests 729）。审核整改已硬化持久化与状态页：全部 `*FileStore` 写路径 `WriteThrough` + `Flush(flushToDisk: true)`、Read 直接打开文件（仅 `FileNotFoundException`/`DirectoryNotFoundException` 判 Missing）、MaterialShopRefresh 严格 `IsValid`/Codec 去重与枚举校验、状态页 JSON 指纹校验与 404 不扫描、Host 组合走 `RegisterFileStoreOnce`。
 - **共同未完成（需批准后才做）**：真实会话/传输/登录、同步状态接入、任何写动作发送与实机验收——31 个切片的剩余缺口都是这一项；全部写动作默认关闭。
 - **审核前待确认**：① 是否批准 Phase 5 进入真实游戏接入（传输/登录实现与实机预算）；② 账号/凭据写入面（C-04/C-05 加密与只写不读）的产品形态；③ 并行上限与运行模式（C-10/C-11/C-17）的默认取值。未批准前不接入真实游戏、不发送任何请求。
