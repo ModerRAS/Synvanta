@@ -34,7 +34,7 @@ public static class PearlDailyFreeAttemptCodec
         ledger = null; error = null;
         if (string.IsNullOrWhiteSpace(json)) { error = "pearl-daily-free-attempt-json-empty"; return false; }
         JsonDocument doc;
-        try { doc = JsonDocument.Parse(json); }
+        try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); }
         catch (JsonException) { error = "pearl-daily-free-attempt-json-invalid"; return false; }
         using (doc)
         {

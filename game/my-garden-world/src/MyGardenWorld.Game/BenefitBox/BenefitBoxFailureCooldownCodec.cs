@@ -27,7 +27,7 @@ public static class BenefitBoxFailureCooldownCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "benefit-box-cooldown-json-empty"; return false; }
         try
         {
-            using var doc = JsonDocument.Parse(json); var root = doc.RootElement;
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "benefit-box-cooldown-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); int count = 0, version = 0; long? blockedUntil = null;
             foreach (var property in root.EnumerateObject())

@@ -34,7 +34,7 @@ public static class FlowerUpgradeGuardLedgerCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "flower-upgrade-ledger-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 5) return Fail(out error);
             if (!root.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var versionNumber)) return Fail(out error);

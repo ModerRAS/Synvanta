@@ -34,7 +34,7 @@ public static class FlowerRackSellAttemptCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "flower-rack-sell-attempt-json-empty"; return false; }
         try
         {
-            using var doc = JsonDocument.Parse(json); var root = doc.RootElement;
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "flower-rack-sell-attempt-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); int count = 0, version = 0; var items = new List<JsonElement>();
             foreach (var p in root.EnumerateObject())

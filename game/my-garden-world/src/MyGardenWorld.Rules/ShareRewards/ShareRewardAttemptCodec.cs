@@ -31,7 +31,7 @@ public static class ShareRewardAttemptCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "share-attempt-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return Fail(out error, "share-attempt-json-invalid");
             var fields = new Dictionary<string, JsonElement>(StringComparer.Ordinal);

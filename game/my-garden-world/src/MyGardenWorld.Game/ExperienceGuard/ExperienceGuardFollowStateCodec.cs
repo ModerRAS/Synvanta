@@ -33,7 +33,7 @@ public static class ExperienceGuardFollowStateCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "experience-guard-follow-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "experience-guard-follow-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal);

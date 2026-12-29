@@ -28,7 +28,7 @@ public static class CultivationCooldownCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "cultivation-cooldown-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "cultivation-cooldown-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); int count = 0; int? version = null;

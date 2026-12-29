@@ -32,7 +32,7 @@ public static class BenefitBoxDrawAttemptCodec
         ledger = null; error = null;
         if (string.IsNullOrWhiteSpace(json)) { error = "benefit-box-draw-attempt-empty"; return false; }
         JsonDocument document;
-        try { document = JsonDocument.Parse(json); }
+        try { document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); }
         catch (JsonException) { error = "benefit-box-draw-attempt-malformed-json"; return false; }
         using (document)
         {

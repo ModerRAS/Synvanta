@@ -32,7 +32,7 @@ public static class FreeWaterAttemptCodec
         ledger = null; error = null;
         if (string.IsNullOrWhiteSpace(json)) { error = "free-water-attempt-empty"; return false; }
         JsonDocument document;
-        try { document = JsonDocument.Parse(json); }
+        try { document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); }
         catch (JsonException) { error = "free-water-attempt-malformed-json"; return false; }
         using (document)
         {

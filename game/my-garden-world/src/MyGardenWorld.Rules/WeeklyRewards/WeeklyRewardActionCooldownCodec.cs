@@ -19,7 +19,7 @@ public static class WeeklyRewardActionCooldownCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "weekly-cooldown-json-empty"; return false; }
         try
         {
-            using var doc = JsonDocument.Parse(json); var root = doc.RootElement;
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "weekly-cooldown-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); int count = 0, version = 0; long? until = null; WeeklyRewardActionIdentity? identity = null;
             foreach (var p in root.EnumerateObject())

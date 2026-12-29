@@ -32,6 +32,15 @@ public sealed class FlowerRackSellAttemptCodecTests
     }
 
     [Fact]
+    public void deeply_nested_json_is_rejected_by_bounded_depth()
+    {
+        var json = new string('[', 12) + "1" + new string(']', 12);
+        Assert.False(FlowerRackSellAttemptCodec.TryDeserialize(json, out var ledger, out var error));
+        Assert.Null(ledger);
+        Assert.NotNull(error);
+    }
+
+    [Fact]
     public void serialize_rejects_invalid_ledger() => Assert.Throws<ArgumentException>(() =>
         FlowerRackSellAttemptCodec.Serialize(new FlowerRackSellAttemptLedger(ImmutableArray.Create(
             new FlowerRackSellAttemptEntry(1, " ", "sell-batch-1", 3, 1000, FlowerRackSellAttemptPhase.Reserved, -1)))));

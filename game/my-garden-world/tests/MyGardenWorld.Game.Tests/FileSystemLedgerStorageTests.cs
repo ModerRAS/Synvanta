@@ -36,6 +36,22 @@ public sealed class FileSystemLedgerStorageTests
     }
 
     [Fact]
+    public void Oversized_file_is_invalid_not_read()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "ledger.json");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, new string(' ', 1_048_577));
+            var storage = new FileSystemLedgerStorage();
+            Assert.Equal(LedgerFileReadKind.Invalid, storage.TryReadText(path, out var text));
+            Assert.Null(text);
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void Independent_process_holding_the_lock_blocks_acquire_until_it_exits()
     {
         var dir = TempDir();

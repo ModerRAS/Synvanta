@@ -33,7 +33,7 @@ public static class MaterialShopRefreshAttemptCodec
         if (string.IsNullOrWhiteSpace(json)) return false;
         try
         {
-            using var doc = JsonDocument.Parse(json);
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return false;
             var names = new HashSet<string>(StringComparer.Ordinal);

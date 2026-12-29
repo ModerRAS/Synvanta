@@ -23,7 +23,7 @@ public static class MonthFlowerAttemptCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "month-flower-attempt-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "month-flower-attempt-schema-invalid"; return false; }
             int count = 0; int? version = null;

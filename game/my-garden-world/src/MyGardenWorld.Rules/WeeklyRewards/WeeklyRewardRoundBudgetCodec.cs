@@ -23,7 +23,7 @@ public static class WeeklyRewardRoundBudgetCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "weekly-round-json-empty"; return false; }
         try
         {
-            using var doc = JsonDocument.Parse(json); var root = doc.RootElement;
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "weekly-round-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); int count = 0, version = 0, attempts = 0, phase = 0; WeeklyRewardActionIdentity? action = null;
             foreach (var p in root.EnumerateObject())

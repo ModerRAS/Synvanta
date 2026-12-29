@@ -35,10 +35,15 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
         return Path.GetFullPath(path);
     }
 
+    /// <summary>Ledger files are bounded to 500 entries; 1 MiB is far above any
+    /// legitimate ledger and caps the work a corrupt or hostile file can cause.</summary>
+    private const long MaxLedgerTextBytes = 1_048_576;
+
     /// <summary>
     /// Opens the file first and reads it. Missing is reported only for
     /// <see cref="FileNotFoundException"/>/<see cref="DirectoryNotFoundException"/>;
     /// every other expected I/O failure (including a directory target) is Invalid.
+    /// A file larger than <see cref="MaxLedgerTextBytes"/> is Invalid.
     /// </summary>
     public LedgerFileReadKind TryReadText(string path, out string? text)
     {
@@ -46,6 +51,7 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length > MaxLedgerTextBytes) return LedgerFileReadKind.Invalid;
             using var reader = new StreamReader(stream, Encoding.UTF8);
             text = reader.ReadToEnd();
             return LedgerFileReadKind.Ok;

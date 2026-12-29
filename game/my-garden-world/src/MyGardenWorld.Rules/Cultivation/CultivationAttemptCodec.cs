@@ -23,7 +23,7 @@ public static class CultivationAttemptCodec
         if (string.IsNullOrWhiteSpace(json)) { error = "cultivation-attempt-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(json); var root = document.RootElement;
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = false, CommentHandling = JsonCommentHandling.Disallow, MaxDepth = 8 }); var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "cultivation-attempt-schema-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); int count = 0; int? version = null, kind = null, phase = null, today = null, round = null; long? pending = null;
             foreach (var property in root.EnumerateObject())
