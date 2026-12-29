@@ -39,7 +39,7 @@ public sealed class StorageDependencyInversionArchitectureTests
     public void Every_catalog_file_store_takes_injected_storage_in_its_constructor()
     {
         var fileStores = LedgerCatalog.All.Where(entry => entry.Kind == LedgerCatalogKind.FileStore).ToArray();
-        Assert.Equal(46, fileStores.Length);
+        Assert.Equal(47, fileStores.Length);
         foreach (var entry in fileStores)
         {
             var ctors = entry.StoreType.GetConstructors();

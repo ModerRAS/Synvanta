@@ -54,7 +54,7 @@ public sealed class LedgerContractRegistryTests
     private static readonly string[] ExpectedFileStores =
     [
         "MyGardenWorld.Game.ActivityRewards.YzCallAttemptFileStore",
-        "MyGardenWorld.Game.BenefitBox.BenefitBoxDrawAttemptFileStore",
+        "MyGardenWorld.Game.BenefitBox.BenefitBoxDrawAttemptArchiveFileStore", "MyGardenWorld.Game.BenefitBox.BenefitBoxDrawAttemptFileStore",
         "MyGardenWorld.Game.Cultivation.CultivationAttemptFileStore",
         "MyGardenWorld.Game.Cultivation.CultivationCooldownFileStore",
         "MyGardenWorld.Game.CustomerOrders.CustomerOrderRejectCooldownFileStore",

@@ -23,7 +23,7 @@ public sealed class FileStoreContractTests
 {
     private static readonly string[] ExpectedStores =
     {
-        "BenefitBoxDrawAttemptFileStore", "BenefitBoxFailureCooldownStore", "CultivationAttemptFileStore",
+        "BenefitBoxDrawAttemptArchiveFileStore", "BenefitBoxDrawAttemptFileStore", "BenefitBoxFailureCooldownStore", "CultivationAttemptFileStore",
         "CultivationCooldownFileStore", "CustomerOrderRejectCooldownFileStore", "CustomerOrderSubmitAttemptFileStore",
         "CyclicNoteAttemptFileStore", "CyclicNoteRewardEvidenceFileStore", "CyclicStoryAttemptFileStore",
         "ExperienceGuardFollowStateStore", "FlowerArtFirstShareFileStore", "FlowerRackGoldCollectAttemptFileStore",

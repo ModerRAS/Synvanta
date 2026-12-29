@@ -74,11 +74,11 @@ public sealed class LedgerStatusScannerTests : IDisposable
     }
 
     [Fact]
-    public void Catalog_covers_all_46_stores_with_unique_file_names()
+    public void Catalog_covers_all_47_stores_with_unique_file_names()
     {
-        Assert.Equal(46, LedgerStatusScanner.Catalog.Count);
-        Assert.Equal(46, LedgerStatusScanner.Catalog.Select(entry => entry.FileName).Distinct().Count());
-        Assert.Equal(46, LedgerStatusScanner.Catalog.Select(entry => entry.Name).Distinct().Count());
+        Assert.Equal(47, LedgerStatusScanner.Catalog.Count);
+        Assert.Equal(47, LedgerStatusScanner.Catalog.Select(entry => entry.FileName).Distinct().Count());
+        Assert.Equal(47, LedgerStatusScanner.Catalog.Select(entry => entry.Name).Distinct().Count());
         Assert.All(LedgerStatusScanner.Catalog, entry => Assert.EndsWith(".json", entry.FileName));
     }
 

@@ -52,6 +52,68 @@ public sealed class BenefitBoxDrawAttemptRulesTests
         Assert.Empty(BenefitBoxDrawAttemptRules.AttemptedDrawNosForDay(second.State, "2026-12-29"));
     }
 
+    private static BenefitBoxDrawAttemptEntry Entry(long attemptId, string dayKey, long drawNo, BenefitBoxDrawAttemptPhase phase, int rejection = -1) =>
+        new(attemptId, dayKey, drawNo, 1000 + attemptId, phase, rejection);
+
+    [Fact]
+    public void try_partition_archives_only_prior_day_confirmed()
+    {
+        var ledger = Ledger(
+            Entry(1, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.Confirmed),
+            Entry(2, "2026-12-28", 1, BenefitBoxDrawAttemptPhase.Confirmed),
+            Entry(3, "2026-12-27", 2, BenefitBoxDrawAttemptPhase.Reserved),
+            Entry(4, "2026-12-27", 3, BenefitBoxDrawAttemptPhase.Pending),
+            Entry(5, "2026-12-27", 4, BenefitBoxDrawAttemptPhase.LockedUnknown),
+            Entry(6, "2026-12-27", 5, BenefitBoxDrawAttemptPhase.Rejected, (int)BenefitBoxDrawRejectionCategory.ServerRejected));
+
+        Assert.True(BenefitBoxDrawAttemptRules.TryPartition(ledger, "2026-12-28", out var kept, out var archivable));
+        Assert.Equal(new long[] { 1 }, archivable!.Entries.Select(e => e.AttemptId).ToArray());
+        Assert.Equal(new long[] { 2, 3, 4, 5, 6 }, kept!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
+    public void try_partition_rejects_blank_day_key_and_null_ledger()
+    {
+        var ledger = Ledger(Entry(1, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.Confirmed));
+        Assert.False(BenefitBoxDrawAttemptRules.TryPartition(ledger, " ", out _, out _));
+        Assert.False(BenefitBoxDrawAttemptRules.TryPartition(null, "2026-12-28", out _, out _));
+        Assert.False(BenefitBoxDrawAttemptRules.TryPartition(BenefitBoxDrawAttemptLedger.Empty, null, out _, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_merges_and_is_idempotent_for_identical_duplicate()
+    {
+        var existing = Entry(1, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.Confirmed);
+        var incoming = Entry(2, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed);
+
+        Assert.True(BenefitBoxDrawAttemptRules.TryMergeArchive(Ledger(existing), new[] { incoming }, out var merged));
+        Assert.Equal(new long[] { 1, 2 }, merged!.Entries.Select(e => e.AttemptId).ToArray());
+
+        Assert.True(BenefitBoxDrawAttemptRules.TryMergeArchive(merged, new[] { incoming }, out var retry));
+        Assert.Equal(2, retry!.Entries.Length);
+    }
+
+    [Fact]
+    public void try_merge_archive_rejects_conflicting_key_and_invalid_inputs()
+    {
+        var existing = Entry(1, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.Confirmed);
+        var conflicting = Entry(2, "2026-12-27", 1, BenefitBoxDrawAttemptPhase.LockedUnknown);
+
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(Ledger(existing), new[] { conflicting }, out _));
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(Ledger(existing), null, out _));
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(null, new[] { Entry(2, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed) }, out _));
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(BenefitBoxDrawAttemptLedger.Empty, new[] { Entry(0, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed) }, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_rejects_merge_over_entry_cap()
+    {
+        var entries = Enumerable.Range(1, BenefitBoxDrawAttemptRules.MaxKeptAttempts)
+            .Select(i => Entry(i, "2026-12-27", i, BenefitBoxDrawAttemptPhase.Confirmed)).ToArray();
+        Assert.False(BenefitBoxDrawAttemptRules.TryMergeArchive(
+            Ledger(entries), new[] { Entry(BenefitBoxDrawAttemptRules.MaxKeptAttempts + 1L, "2026-12-26", 1, BenefitBoxDrawAttemptPhase.Confirmed) }, out _));
+    }
+
     [Fact]
     public void reserve_rejects_smaller_unique_id_but_accepts_next_increasing()
     {

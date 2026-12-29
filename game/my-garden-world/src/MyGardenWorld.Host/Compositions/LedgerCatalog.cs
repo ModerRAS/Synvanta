@@ -32,6 +32,7 @@ public static class LedgerCatalog
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.CustomerOrders.CustomerOrderRejectCooldownFileStore>("CustomerOrderRejectCooldown", "customer-order-reject-cooldown.json"),
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.Waterwheel.WaterwheelBucketGenerationFileStore>("WaterwheelBucketGeneration", "waterwheel-bucket-generation.json"),
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.BenefitBox.BenefitBoxDrawAttemptFileStore>("BenefitBoxDrawAttempt", "benefit-box-draw-attempt.json"),
+        LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.BenefitBox.BenefitBoxDrawAttemptArchiveFileStore>("BenefitBoxDrawAttemptArchive", "benefit-box-draw-attempt-archive.json"),
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.Cultivation.CultivationCooldownFileStore>("CultivationCooldown", "cultivation-cooldown.json"),
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.Cultivation.CultivationAttemptFileStore>("CultivationAttempt", "cultivation-attempt.json"),
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.VipTiming.MonthFlowerAttemptFileStore>("MonthFlowerAttempt", "month-flower-attempt.json"),

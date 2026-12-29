@@ -19,13 +19,13 @@ public sealed class LedgerCatalogArchitectureTests
     [Fact]
     public void Catalog_covers_all_file_stores_and_the_single_state_source_adapter()
     {
-        Assert.Equal(47, LedgerCatalog.All.Count);
-        Assert.Equal(46, LedgerCatalog.All.Count(entry => entry.Kind == LedgerCatalogKind.FileStore));
+        Assert.Equal(48, LedgerCatalog.All.Count);
+        Assert.Equal(47, LedgerCatalog.All.Count(entry => entry.Kind == LedgerCatalogKind.FileStore));
         Assert.Equal(1, LedgerCatalog.All.Count(entry => entry.Kind == LedgerCatalogKind.FileStateSource));
         Assert.Equal(LedgerCatalog.All.Count, LedgerCatalog.All.Select(entry => entry.Key).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(LedgerCatalog.All.Count, LedgerCatalog.All.Select(entry => entry.StoreType).Distinct().Count());
-        Assert.Equal(46, LedgerCatalog.Probeable.Count);
-        Assert.Equal(46, LedgerCatalog.Probeable.Select(entry => entry.FileName).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(47, LedgerCatalog.Probeable.Count);
+        Assert.Equal(47, LedgerCatalog.Probeable.Select(entry => entry.FileName).Distinct(StringComparer.Ordinal).Count());
         Assert.All(LedgerCatalog.All.Where(entry => entry.Kind == LedgerCatalogKind.FileStore), entry => Assert.True(entry.Probeable));
         foreach (var entry in LedgerCatalog.All.Where(entry => entry.Probeable))
         {
@@ -77,7 +77,7 @@ public sealed class LedgerCatalogArchitectureTests
         var registered = System.Text.RegularExpressions.Regex.Matches(source, @"RegisterFileStoreOnce\(storage => new (\w+)\(")
             .Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal).ToArray();
         Assert.NotEmpty(registered);
-        Assert.Equal(46, registered.Length);
+        Assert.Equal(47, registered.Length);
         Assert.All(registered, name => Assert.Contains(name, catalogued));
     }
 }

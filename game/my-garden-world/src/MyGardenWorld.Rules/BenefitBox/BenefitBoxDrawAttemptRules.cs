@@ -143,6 +143,59 @@ public static class BenefitBoxDrawAttemptRules
         return result;
     }
 
+    /// <summary>Splits a live ledger into entries that may be archived (Confirmed on a day other
+    /// than <paramref name="currentDayKey"/>) and the entries that must stay live. LockedUnknown
+    /// and Rejected entries are locks and are never archived; Reserved/Pending and same-day
+    /// Confirmed entries stay live. Returns false when the ledger is invalid or the day key is blank.</summary>
+    public static bool TryPartition(BenefitBoxDrawAttemptLedger? state, string? currentDayKey, out BenefitBoxDrawAttemptLedger? kept, out BenefitBoxDrawAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state) || string.IsNullOrWhiteSpace(currentDayKey)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<BenefitBoxDrawAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<BenefitBoxDrawAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (entry.Phase == BenefitBoxDrawAttemptPhase.Confirmed && entry.DayKey != currentDayKey)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new BenefitBoxDrawAttemptLedger(keptEntries.ToImmutable());
+        archivable = new BenefitBoxDrawAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    /// <summary>Merges archived entries into an existing archive ledger, deduplicating by
+    /// (DayKey, DrawNo). An incoming entry whose key already exists with different content is a
+    /// conflict and fails; a duplicate key with identical content is skipped, which makes a
+    /// retried archive write idempotent. Returns false when either input is invalid, the merged
+    /// ledger would exceed the entry cap, or the merge is not valid.</summary>
+    public static bool TryMergeArchive(BenefitBoxDrawAttemptLedger? archive, IReadOnlyList<BenefitBoxDrawAttemptEntry>? incoming, out BenefitBoxDrawAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive) || incoming is null) return false;
+        var byKey = new Dictionary<(string, long), BenefitBoxDrawAttemptEntry>();
+        foreach (var entry in archive!.Entries) byKey[(entry.DayKey, entry.DrawNo)] = entry;
+        foreach (var entry in incoming)
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.DayKey) || entry.AttemptId < 1 || entry.DrawNo < 1 || !Enum.IsDefined(entry.Phase)) return false;
+            if (byKey.TryGetValue((entry.DayKey, entry.DrawNo), out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            byKey[(entry.DayKey, entry.DrawNo)] = entry;
+        }
+        if (byKey.Count > MaxKeptAttempts) return false;
+        var entries = byKey.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        if (entries.Length != byKey.Count) return false;
+        var candidate = new BenefitBoxDrawAttemptLedger(entries);
+        if (!IsValid(candidate)) return false;
+        merged = candidate;
+        return true;
+    }
+
     private static BenefitBoxDrawAttemptLedger WithPhase(BenefitBoxDrawAttemptLedger state, int index, BenefitBoxDrawAttemptPhase phase) =>
         new(state.Entries.SetItem(index, state!.Entries[index] with { Phase = phase }));
 
