@@ -51,10 +51,11 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > MaxLedgerTextBytes) return LedgerFileReadKind.Invalid;
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            text = reader.ReadToEnd();
-            return LedgerFileReadKind.Ok;
+            // Bounded read: at most MaxLedgerTextBytes + 1 bytes are ever read from the
+            // stream, so a file that grows after opening (or a lying Length) cannot
+            // cause an unbounded ReadToEnd allocation. null means over the limit.
+            text = ReadBoundedText(stream);
+            return text is null ? LedgerFileReadKind.Invalid : LedgerFileReadKind.Ok;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -67,7 +68,8 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
     }
 
     /// <summary>
-    /// Writes through a unique temporary file in the same directory, flushes to disk,
+    /// Payloads whose UTF-8 byte count exceeds <see cref="MaxLedgerTextBytes"/> are rejected
+    /// before any file is touched. Writes through a unique temporary file in the same directory, flushes to disk,
     /// then replaces the target in one atomic step. The previous target is never
     /// moved aside: while it is still in place a timestamp-preserving backup copy
     /// is made, so a crash between backup and replacement leaves the previous target
@@ -86,6 +88,10 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
     /// </summary>
     public bool TryWriteTextAtomic(string path, string text)
     {
+        // Reject oversized payloads before touching any file: the byte count is the
+        // UTF-8 encoding of text (not its character count), so multi-byte text is
+        // measured in bytes. An existing target is left exactly as it was.
+        if (Utf8NoBom.GetByteCount(text) > MaxLedgerTextBytes) return false;
         if (Directory.Exists(path)) return false;
         // A read-only target must stay unwritable (the pre-engine File.Move overwrite
         // failed on such targets); renaming it aside would silently bypass that guard.
@@ -167,11 +173,31 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
         File.SetLastWriteTimeUtc(backup, writtenAt);
     }
 
+    /// <summary>Reads at most <see cref="MaxLedgerTextBytes"/> + 1 bytes from the stream and
+    /// decodes them as UTF-8. Returns null when the stream yields more than
+    /// <see cref="MaxLedgerTextBytes"/> bytes; callers must not read further.</summary>
+    private static string? ReadBoundedText(Stream stream)
+    {
+        var buffer = new byte[8192];
+        using var collected = new MemoryStream();
+        long total = 0;
+        while (total <= MaxLedgerTextBytes)
+        {
+            var toRead = (int)Math.Min(buffer.Length, MaxLedgerTextBytes + 1 - total);
+            var read = stream.Read(buffer, 0, toRead);
+            if (read == 0) break;
+            total += read;
+            if (total > MaxLedgerTextBytes) return null;
+            collected.Write(buffer, 0, read);
+        }
+        return Utf8NoBom.GetString(collected.ToArray());
+    }
+
     private static bool ReadBackMatches(string path, string text)
     {
         using var verify = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var reader = new StreamReader(verify, Encoding.UTF8);
-        return string.Equals(reader.ReadToEnd(), text, StringComparison.Ordinal);
+        var readBack = ReadBoundedText(verify);
+        return readBack is not null && string.Equals(readBack, text, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -209,12 +235,17 @@ public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
     /// </summary>
     public ILedgerLease? TryAcquireExclusiveLock(string path, string errorPrefix, out string? errorMessage)
     {
+        // Normalize before any file-system access: a null or blank path is rejected
+        // with ArgumentException instead of degenerating into a ".lock" file in the
+        // current directory (Path.GetDirectoryName("") is empty and "" + ".lock" is
+        // relative). The lock path is always derived from the normalized absolute path.
+        var normalized = NormalizePath(path);
         FileStream? stream = null;
         try
         {
-            var directory = Path.GetDirectoryName(path);
+            var directory = Path.GetDirectoryName(normalized);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            stream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            stream = new FileStream(normalized + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
             errorMessage = null;
             return new FileSystemLedgerLease(stream);
         }

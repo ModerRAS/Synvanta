@@ -62,7 +62,6 @@ public sealed class FlowerUpgradeGuardCooldownFileStore : IFlowerUpgradeGuardCoo
         var json = Serialize(cooldown);
         lock (_gate)
         {
-            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
@@ -147,7 +146,7 @@ private FlowerUpgradeLedgerFileLease? TryAcquireExclusiveLease(out string? error
         if (string.IsNullOrWhiteSpace(text)) { error = "flower-upgrade-cooldown-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, StrictJsonDocumentOptions.DocumentOptions);
             if (document.RootElement.ValueKind != JsonValueKind.Object) { error = "flower-upgrade-cooldown-json-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal);
             long? version = null, until = null; var seenUntil = false;

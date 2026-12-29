@@ -61,7 +61,6 @@ public sealed class ShareRewardCultivationCooldownFileStore : IShareRewardCultiv
         var json = Serialize(cooldown);
         lock (_gate)
         {
-            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
@@ -118,7 +117,7 @@ private ShareRewardAttemptFileLease? TryAcquireExclusiveLease(out string? error)
         if (string.IsNullOrWhiteSpace(text)) { error = "share-cooldown-json-empty"; return false; }
         try
         {
-            using var document = JsonDocument.Parse(text);
+            using var document = JsonDocument.Parse(text, StrictJsonDocumentOptions.DocumentOptions);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "share-cooldown-json-invalid"; return false; }
             var names = new HashSet<string>(StringComparer.Ordinal); long? version = null, until = null; var seenUntil = false;
