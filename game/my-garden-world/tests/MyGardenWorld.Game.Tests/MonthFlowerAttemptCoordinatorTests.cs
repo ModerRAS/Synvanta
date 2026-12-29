@@ -22,7 +22,7 @@ public sealed class MonthFlowerAttemptCoordinatorTests
             var confirmed = restarted.Settle(MonthFlowerAttemptOutcome.Confirmed); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, confirmed.Status); Assert.Equal(71, confirmed.State!.ConfirmedFlowerId); Assert.Null(confirmed.State.PendingFlowerId);
             Assert.Equal("month-flower-attempt-cycle-limit", new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path)).Reserve(72).Reason);
             var rolled = restarted.RollToNextCycle(); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, rolled.Status); Assert.Equal(MonthFlowerAttemptRules.Empty, rolled.State);
-            Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, restarted.Reserve(72).Status); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+            Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, restarted.Reserve(72).Status); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -59,7 +59,7 @@ public sealed class MonthFlowerAttemptCoordinatorTests
             {
                 Assert.NotNull(lease); var busy = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path)).Reserve(92); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("month-flower-attempt-lock-busy", busy.Reason); Assert.Null(busy.State);
             }
-            Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, new MonthFlowerAttemptCoordinator(store).Reserve(93).Status); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, new MonthFlowerAttemptCoordinator(store).Reserve(93).Status); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

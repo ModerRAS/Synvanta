@@ -48,7 +48,7 @@ public sealed class LedgerStatusScannerTests : IDisposable
         Directory.CreateDirectory(_directory);
         var results = LedgerStatusScanner.Scan(_directory);
         Assert.Equal(LedgerStatusScanner.Catalog.Count, results.Count);
-        Assert.Empty(Directory.GetFileSystemEntries(_directory));
+        Assert.Empty(Directory.GetFileSystemEntries(_directory).Where(f => !f.EndsWith(".lock", StringComparison.Ordinal)).ToArray());
     }
 
     [Fact]

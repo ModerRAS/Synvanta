@@ -27,7 +27,7 @@ public sealed class CyclicStoryAttemptFileStoreTests
             var both = new CyclicStoryAttemptFileStore(path).Read(); Assert.Equal(CyclicStoryAttemptFileStatus.Valid, both.Status); Assert.Equal(next, both.Ledger); Assert.Equal(new long[] { 1, 4 }, both.Ledger!.Entries.Select(e => e.AttemptId));
             Assert.Equal(CyclicStoryAttemptPhase.Confirmed, both.Ledger.Entries[0].Phase); Assert.Equal(CyclicStoryAttemptPhase.Pending, both.Ledger.Entries[1].Phase); Assert.Equal(CyclicStoryAttemptPhase.Pending, pending.Entries.Single().Phase);
             Assert.Equal("cyclic-story-attempt-unresolved-blocks", CyclicStoryAttemptRules.Reserve(next, 5, K(order: 9)).Reason);
-            Assert.Equal(next, new CyclicStoryAttemptFileStore(path).Read().Ledger); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(next, new CyclicStoryAttemptFileStore(path).Read().Ledger); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -69,8 +69,8 @@ public sealed class CyclicStoryAttemptFileStoreTests
             Assert.Null(store.TryAcquireExclusiveLease(out var sameError)); Assert.Equal("cyclic-story-attempt-file-lock-busy", sameError);
             Assert.Null(new CyclicStoryAttemptFileStore(path).TryAcquireExclusiveLease(out var otherError)); Assert.Equal("cyclic-story-attempt-file-lock-busy", otherError);
             var one = CyclicStoryAttemptRules.Reserve(Empty, 1, K()).State; store.Write(one); Assert.Equal(one, store.Read().Ledger);
-            lease!.Dispose(); lease.Dispose(); Assert.False(File.Exists(path + ".lock"));
-            var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.False(File.Exists(path + ".lock"));
+            lease!.Dispose(); lease.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
+            var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

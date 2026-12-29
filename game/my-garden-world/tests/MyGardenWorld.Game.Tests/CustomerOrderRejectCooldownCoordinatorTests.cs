@@ -24,7 +24,7 @@ public sealed class CustomerOrderRejectCooldownCoordinatorTests
             var earlier = restarted.RecordExplicitRejectCallFailure(5, Now - 500_000); Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Applied, earlier.Status); Assert.Equal("customer-order-reject-cooldown-recorded", earlier.Reason); Assert.Equal(Now + 600_000, earlier.Snapshot!.Entries.Single(e => e.NpcId == 5).BlockedUntilUnixMs);
             var extended = restarted.RecordExplicitRejectCallFailure(5, Now + 1_000); Assert.Equal(Now + 601_000, extended.Snapshot!.Entries.Single(e => e.NpcId == 5).BlockedUntilUnixMs); Assert.Equal(Now + 600_100, extended.Snapshot.Entries.Single(e => e.NpcId == 2).BlockedUntilUnixMs);
             var persisted = new CustomerOrderRejectCooldownCoordinator(new CustomerOrderRejectCooldownFileStore(path)).Inspect(5, Now + 600_500); Assert.True(persisted.Blocked); Assert.Equal(Now + 601_000, persisted.Snapshot!.Entries.Single(e => e.NpcId == 5).BlockedUntilUnixMs); Assert.Equal(Now + 600_100, persisted.Snapshot.Entries.Single(e => e.NpcId == 2).BlockedUntilUnixMs);
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -44,7 +44,7 @@ public sealed class CustomerOrderRejectCooldownCoordinatorTests
             }
             Assert.False(File.Exists(path)); Directory.CreateDirectory(dir); const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(path, corrupt);
             foreach (var result in new[] { coord.Inspect(5, Now), coord.RecordExplicitRejectCallFailure(5, Now) }) { Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Unavailable, result.Status); Assert.Equal("customer-order-cooldown-schema-invalid", result.Reason); Assert.Null(result.Snapshot); Assert.Null(result.Blocked); }
-            Assert.Equal(corrupt, File.ReadAllText(path)); File.WriteAllText(path, ""); Assert.Equal("customer-order-cooldown-json-empty", coord.RecordExplicitRejectCallFailure(5, Now).Reason); Assert.Equal("", File.ReadAllText(path)); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(corrupt, File.ReadAllText(path)); File.WriteAllText(path, ""); Assert.Equal("customer-order-cooldown-json-empty", coord.RecordExplicitRejectCallFailure(5, Now).Reason); Assert.Equal("", File.ReadAllText(path)); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -61,9 +61,9 @@ public sealed class CustomerOrderRejectCooldownCoordinatorTests
                 Assert.Null(ignored); Assert.NotNull(lease);
                 foreach (var r in new[] { coord.Inspect(5, Now), coord.RecordExplicitRejectCallFailure(5, Now) }) { Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Unavailable, r.Status); Assert.Equal("customer-order-cooldown-file-lock-busy", r.Reason); Assert.Null(r.Snapshot); Assert.Null(r.Blocked); }
             }
-            Assert.Empty(store.Read().Snapshot!.Entries); Assert.False(File.Exists(path + ".lock")); File.SetAttributes(path, FileAttributes.ReadOnly);
+            Assert.Empty(store.Read().Snapshot!.Entries); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); File.SetAttributes(path, FileAttributes.ReadOnly);
             var failed = coord.RecordExplicitRejectCallFailure(5, Now); Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.PersistenceFailed, failed.Status); Assert.Equal("customer-order-reject-cooldown-persist-failed", failed.Reason); Assert.Null(failed.Snapshot); Assert.Null(failed.Blocked);
-            var still = coord.Inspect(5, Now); Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Inspected, still.Status); Assert.False(still.Blocked); Assert.Empty(still.Snapshot!.Entries); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            var still = coord.Inspect(5, Now); Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Inspected, still.Status); Assert.False(still.Blocked); Assert.Empty(still.Snapshot!.Entries); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
             File.SetAttributes(path, FileAttributes.Normal); var recovered = coord.RecordExplicitRejectCallFailure(5, Now); Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Applied, recovered.Status); Assert.Equal(Now + 600_000, recovered.Snapshot!.Entries.Single().BlockedUntilUnixMs);
         }
         finally { if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal); if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }

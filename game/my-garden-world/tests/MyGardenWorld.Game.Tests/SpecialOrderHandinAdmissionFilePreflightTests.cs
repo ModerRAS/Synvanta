@@ -20,14 +20,14 @@ public sealed class SpecialOrderHandinAdmissionFilePreflightTests
         try
         {
             var store = new SpecialOrderHandinAttemptFileStore(path); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
-            var green = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, green.Status); Assert.Equal("special-handin-admission-further-checks-candidate", green.Reason); Assert.Equal(SpecialOrderHandinAttemptLedger.Empty, green.Ledger); Assert.False(File.Exists(path)); Assert.False(File.Exists(path + ".lock"));
+            var green = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, green.Status); Assert.Equal("special-handin-admission-further-checks-candidate", green.Reason); Assert.Equal(SpecialOrderHandinAttemptLedger.Empty, green.Ledger); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.False(File.Exists(path));
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, coordinator.Reserve(1, SpecialOrderKind.Satin, Fp()).Status);
             var blockedSame = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, blockedSame.Status); Assert.Equal("special-handin-attempt-order-already-recorded", blockedSame.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.Pending, blockedSame.Ledger!.Entries.Single().Phase);
             var blockedOther = Read(preflight, evidence: Ready(SpecialOrderKind.Decorate), fp: Fp(npc: 9)); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, blockedOther.Status); Assert.Equal("special-handin-attempt-unresolved-blocks", blockedOther.Reason);
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, coordinator.MarkInFlight(1).Status); var rejected = coordinator.SettleInFlight(1, SpecialOrderHandinOutcome.BusinessRejected); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, rejected.Status); var persisted = store.Read().Ledger!;
             var sameRetry = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, sameRetry.Status); Assert.Equal("special-handin-attempt-order-already-recorded", sameRetry.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.BusinessRejected, sameRetry.Ledger!.Entries.Single().Phase);
             var otherKind = Read(preflight, evidence: Ready(SpecialOrderKind.Decorate)); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, otherKind.Status); Assert.Equal(persisted, otherKind.Ledger); Assert.Equal(persisted, store.Read().Ledger);
-            var otherFp = Read(preflight, fp: Fp(npc: 8)); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, otherFp.Status); Assert.Equal(persisted, store.Read().Ledger); Assert.False(File.Exists(path + ".lock"));
+            var otherFp = Read(preflight, fp: Fp(npc: 8)); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, otherFp.Status); Assert.Equal(persisted, store.Read().Ledger); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -45,7 +45,7 @@ public sealed class SpecialOrderHandinAdmissionFilePreflightTests
             Assert.Equal("special-handin-admission-fingerprint-invalid", preflight.Evaluate(On, Ready(), null, null, null, Board).Reason); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, preflight.Evaluate(On, Ready(), null, null, null, Board).Status);
             var freeze = SpecialOrderStockFreezeRules.TryRecordShortage(Fp(), 10, 3); var frozen = preflight.Evaluate(On, Ready(), freeze, Fp(), 3, Board); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, frozen.Status); Assert.Equal("special-stock-inventory-not-above-error", frozen.Reason); Assert.Equal(pending.Ledger, frozen.Ledger);
             var boardStop = preflight.Evaluate(On, Ready(), null, Fp(), null, new SpecialOrderSharedBoardFacts(49, 0, 0, 0, 0)); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, boardStop.Status); Assert.Equal("shared-board-stop-point", boardStop.Reason);
-            Assert.Equal(original, File.ReadAllText(path)); Assert.Equal(pending.Ledger, store.Read().Ledger); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(original, File.ReadAllText(path)); Assert.Equal(pending.Ledger, store.Read().Ledger); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -67,7 +67,7 @@ public sealed class SpecialOrderHandinAdmissionFilePreflightTests
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, coordinator.MarkInFlight(1).Status);
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, coordinator.SettleInFlight(1, SpecialOrderHandinOutcome.Confirmed).Status);
             var before = File.ReadAllText(path); File.SetAttributes(path, FileAttributes.ReadOnly);
-            var readOnly = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, readOnly.Status); Assert.Equal("special-handin-admission-further-checks-candidate", readOnly.Reason); Assert.Equal(before, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock")); File.SetAttributes(path, FileAttributes.Normal);
+            var readOnly = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, readOnly.Status); Assert.Equal("special-handin-admission-further-checks-candidate", readOnly.Reason); Assert.Equal(before, File.ReadAllText(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); File.SetAttributes(path, FileAttributes.Normal);
             const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(path, corrupt); var broken = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.AttemptStateUnavailable, broken.Status); Assert.Equal("special-handin-attempt-schema-invalid", broken.Reason); Assert.Null(broken.Ledger); Assert.Equal(corrupt, File.ReadAllText(path));
             File.WriteAllText(path, ""); var empty = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.AttemptStateUnavailable, empty.Status); Assert.Equal("special-handin-attempt-json-empty", empty.Reason); Assert.Equal("", File.ReadAllText(path));
         }

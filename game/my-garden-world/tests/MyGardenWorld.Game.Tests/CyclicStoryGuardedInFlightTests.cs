@@ -20,7 +20,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             var coordinator = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)); var admitted = coordinator.AdmitAndReserveFirst(7, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, admitted.Status); var pending = Assert.IsType<CyclicStoryAttemptLedger>(admitted.Ledger); Assert.Equal(CyclicStoryAttemptPhase.Pending, Assert.Single(pending.Entries).Phase);
             var marked = coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, marked.Status); var inflight = Assert.IsType<CyclicStoryAttemptLedger>(marked.Ledger); var entry = Assert.Single(inflight.Entries); Assert.Equal(CyclicStoryAttemptPhase.InFlight, entry.Phase); Assert.Equal(new CyclicStoryAttemptKey(99, Period, 0), entry.Key); Assert.Equal(inflight, coordinator.Inspect().Ledger); var raw = File.ReadAllText(path);
             var repeated = coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Rejected, repeated.Status); Assert.Equal("cyclic-story-attempt-not-pending", repeated.Reason); Assert.Equal(inflight, repeated.Ledger); Assert.Equal(raw, File.ReadAllText(path));
-            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal)))); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -73,7 +73,7 @@ public sealed class CyclicStoryGuardedInFlightTests
         {
             var coordinator = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Green(), Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Green(), Period).Status); var raw = File.ReadAllText(path); var inflight = coordinator.Inspect().Ledger;
             var prepared = coordinator.PrepareRewardClaimArgument(7); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, prepared.Status); Assert.Equal("cyclic-story-reward-claim-argument-ready", prepared.Reason); var argument = Assert.IsType<CyclicStoryRewardClaimArgument>(prepared.Argument); Assert.Equal(99, argument.BatchId); Assert.Equal(0, argument.OrderIdx); Assert.Equal("{\"batchId\":99,\"orderIdx\":0}", argument.ToDocumentedArgumentJson()); Assert.Equal(inflight, prepared.Ledger); Assert.Equal(raw, File.ReadAllText(path));
-            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal)))); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -112,7 +112,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             var wrongBatch = coordinator.PrepareRewardClaimArgument(7, On, Green() with { BatchId = 100 }, Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Rejected, wrongBatch.Status); Assert.Equal("cyclic-story-attempt-key-not-current", wrongBatch.Reason); Assert.Null(wrongBatch.Argument);
             var missing = coordinator.PrepareRewardClaimArgument(99, On, Green(), Period); Assert.Equal("cyclic-story-attempt-not-found", missing.Reason); var invalid = coordinator.PrepareRewardClaimArgument(0, On, Green(), Period); Assert.Equal("cyclic-story-attempt-id-invalid", invalid.Reason); Assert.Equal(raw, File.ReadAllText(path));
             held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.PrepareRewardClaimArgument(7, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Argument); Assert.Null(busy.Ledger); held.Dispose(); held = null;
-            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal))));
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -131,7 +131,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             var stale = coordinator.ReviewInFlightContinuation(7, On, Green(), "other period"); Assert.False(stale.Eligible); Assert.Equal("cyclic-story-attempt-key-not-current", stale.Reason); Assert.Equal(inflight, stale.Ledger);
             var missing = coordinator.ReviewInFlightContinuation(99, On, Green(), Period); Assert.False(missing.Eligible); Assert.Equal("cyclic-story-attempt-not-found", missing.Reason); Assert.Equal(inflight, missing.Ledger);
             held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(busy.Eligible); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Ledger); held.Dispose(); held = null;
-            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal))));
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -148,7 +148,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             var nullModel = coordinator.ReviewInFlightContinuation(7, On, null, Period); Assert.False(nullModel.Eligible); Assert.Equal(inflight, nullModel.Ledger);
             Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.SettleInFlight(7, CyclicStoryAttemptOutcome.Confirmed).Status); var terminal = coordinator.Inspect().Ledger; var terminalRaw = File.ReadAllText(path);
             var ended = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(ended.Eligible); Assert.Equal("cyclic-story-attempt-not-inflight", ended.Reason); Assert.Equal(terminal, ended.Ledger); Assert.Equal(terminalRaw, File.ReadAllText(path));
-            File.WriteAllText(path, "{broken"); var corruptRaw = File.ReadAllText(path); var corrupt = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(corrupt.Eligible); Assert.Null(corrupt.Ledger); Assert.False(string.IsNullOrWhiteSpace(corrupt.Reason)); Assert.Equal(corruptRaw, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock"));
+            File.WriteAllText(path, "{broken"); var corruptRaw = File.ReadAllText(path); var corrupt = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(corrupt.Eligible); Assert.Null(corrupt.Ledger); Assert.False(string.IsNullOrWhiteSpace(corrupt.Reason)); Assert.Equal(corruptRaw, File.ReadAllText(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -161,7 +161,7 @@ public sealed class CyclicStoryGuardedInFlightTests
         {
             var alternate = Model(O(1), O(2), O(3)); var coordinator = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, alternate, Period).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, alternate, Period).Status); var raw = File.ReadAllText(path);
             var prepared = coordinator.PrepareRewardClaimArgument(7, On, alternate, Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Ready, prepared.Status); var argument = Assert.IsType<CyclicStoryRewardClaimArgument>(prepared.Argument); Assert.Equal(99, argument.BatchId); Assert.Equal(1, argument.OrderIdx); Assert.Equal("{\"batchId\":99,\"orderIdx\":1}", argument.ToDocumentedArgumentJson()); Assert.Equal(argument.ToDocumentedArgumentJson(), CyclicStoryRewardClaimArgumentCodec.SerializeDocumentedArgumentJson(argument)); Assert.Throws<ArgumentNullException>(() => CyclicStoryRewardClaimArgumentCodec.SerializeDocumentedArgumentJson(null!)); Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal(argument, coordinator.PrepareRewardClaimArgument(7).Argument);
-            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal)))); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -224,7 +224,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             var malformed = coordinator.ReviewDocumentedArgumentJson(7, "{broken"); Assert.Equal("cyclic-story-argument-json-invalid", malformed.Reason); Assert.Null(malformed.Argument); var extra = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":0,\"extra\":1}"); Assert.Equal("cyclic-story-argument-json-unexpected-field", extra.Reason); Assert.Null(extra.Argument);
             var missing = coordinator.ReviewDocumentedArgumentJson(99, "{\"batchId\":99,\"orderIdx\":0}"); Assert.Equal("cyclic-story-attempt-not-found", missing.Reason); var invalidId = coordinator.ReviewDocumentedArgumentJson(0, "{}"); Assert.Equal("cyclic-story-attempt-id-invalid", invalidId.Reason);
             held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":0}"); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Argument); Assert.Null(busy.Ledger); held.Dispose(); held = null;
-            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal))));
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -244,7 +244,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             var mismatch = coordinator.ReviewDocumentedArgumentJson(7, "{\"batchId\":99,\"orderIdx\":1}", On, Green(), Period); Assert.Equal("cyclic-story-reward-claim-argument-mismatch", mismatch.Reason); Assert.Null(mismatch.Argument);
             var malformed = coordinator.ReviewDocumentedArgumentJson(7, "{broken", On, Green(), Period); Assert.Equal("cyclic-story-argument-json-invalid", malformed.Reason); Assert.Null(malformed.Argument); Assert.Equal(inflight, malformed.Ledger);
             held = store.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = coordinator.ReviewDocumentedArgumentJson(7, valid, On, Green(), Period); Assert.Equal(CyclicStoryRewardClaimArgumentStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Argument); Assert.Null(busy.Ledger); held.Dispose(); held = null;
-            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root))));
+            Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal))));
         }
         finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
@@ -338,7 +338,7 @@ public sealed class CyclicStoryGuardedInFlightTests
             Assert.Equal(raw, File.ReadAllText(path)); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Rejected, coordinator.SettleInFlight(99, CyclicStoryAttemptOutcome.Confirmed).Status); Assert.Equal(raw, File.ReadAllText(path));
             var settled = coordinator.SettleInFlight(7, CyclicStoryAttemptOutcome.Confirmed); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, settled.Status); var terminal = Assert.IsType<CyclicStoryAttemptLedger>(settled.Ledger); Assert.Equal(CyclicStoryAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, coordinator.Inspect().Ledger); var terminalRaw = File.ReadAllText(path); Assert.NotEqual(raw, terminalRaw);
             var after = coordinator.ReviewInFlightContinuation(7, On, Green(), Period); Assert.False(after.Eligible); Assert.Equal("cyclic-story-attempt-not-inflight", after.Reason); Assert.Equal(terminal, after.Ledger); Assert.Equal("cyclic-story-attempt-not-inflight", coordinator.PrepareRewardClaimArgument(7, On, Green(), Period).Reason); Assert.Equal(terminalRaw, File.ReadAllText(path));
-            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root)))); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
+            Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal)))); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }

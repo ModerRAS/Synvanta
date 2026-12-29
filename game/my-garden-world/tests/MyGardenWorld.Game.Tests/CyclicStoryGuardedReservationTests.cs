@@ -30,7 +30,7 @@ public sealed class CyclicStoryGuardedReservationTests
             var stalePlan = restarted.AdmitAndReserveFirst(8, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Rejected, stalePlan.Status); Assert.Equal("cyclic-story-admission-target-already-recorded", stalePlan.Reason); Assert.Equal(confirmed.Ledger, stalePlan.Ledger); Assert.Equal(confirmed.Ledger, store.Read().Ledger);
             var correctedModel = Model(O(0, attempted: true), O(1), O(2));
             var next = restarted.AdmitAndReserveFirst(8, On, correctedModel, Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, next.Status); Assert.Equal("cyclic-story-attempt-reserved-in-memory", next.Reason); Assert.Equal(new long[] { 7, 8 }, next.Ledger!.Entries.Select(e => e.AttemptId)); Assert.Equal(CyclicStoryAttemptPhase.Confirmed, next.Ledger.Entries[0].Phase); Assert.Equal(CyclicStoryAttemptPhase.Pending, next.Ledger.Entries[1].Phase); Assert.Equal(K(order: 1), next.Ledger.Entries[1].Key);
-            Assert.Equal(next.Ledger, new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)).Inspect().Ledger); Assert.Single(confirmed.Ledger.Entries); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(next.Ledger, new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(path)).Inspect().Ledger); Assert.Single(confirmed.Ledger.Entries); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -51,7 +51,7 @@ public sealed class CyclicStoryGuardedReservationTests
             var bestModel = Model(O(3, exp: 50), O(7, exp: 100), O(2, exp: 100), O(4, exp: 999, remaining: 1), O(5, exp: null));
             var chosen = bestCoord.AdmitAndReserveFirst(5, Highest, bestModel, Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, chosen.Status); Assert.Equal("cyclic-story-attempt-reserved-in-memory", chosen.Reason); var entry = Assert.Single(chosen.Ledger!.Entries); Assert.Equal(CyclicStoryAttemptPhase.Pending, entry.Phase); Assert.Equal(5, entry.AttemptId); Assert.Equal(K(order: 2), entry.Key);
             var bestRestart = new CyclicStoryAttemptCoordinator(new CyclicStoryAttemptFileStore(bestPath)); Assert.Equal(chosen.Ledger, bestRestart.Inspect().Ledger); Assert.Equal("cyclic-story-attempt-unresolved-blocks", bestRestart.AdmitAndReserveFirst(6, Highest, bestModel, Period).Reason); Assert.Equal(chosen.Ledger, bestStore.Read().Ledger);
-            Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.False(File.Exists(path + ".lock")); Assert.False(File.Exists(bestPath + ".lock"));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(bestPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -71,9 +71,9 @@ public sealed class CyclicStoryGuardedReservationTests
             {
                 Assert.Null(ignored); Assert.NotNull(lease); var busy = coord.AdmitAndReserveFirst(1, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("cyclic-story-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Ledger);
             }
-            Assert.Equal(CyclicStoryAttemptLedger.Empty, store.Read().Ledger); Assert.False(File.Exists(path + ".lock")); File.SetAttributes(path, FileAttributes.ReadOnly);
+            Assert.Equal(CyclicStoryAttemptLedger.Empty, store.Read().Ledger); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); File.SetAttributes(path, FileAttributes.ReadOnly);
             var failed = coord.AdmitAndReserveFirst(9, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.PersistenceFailed, failed.Status); Assert.Equal("cyclic-story-attempt-persist-failed", failed.Reason); Assert.Null(failed.Ledger);
-            Assert.Equal(CyclicStoryAttemptLedger.Empty, coord.Inspect().Ledger); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(CyclicStoryAttemptLedger.Empty, coord.Inspect().Ledger); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
             File.SetAttributes(path, FileAttributes.Normal); var recovered = coord.AdmitAndReserveFirst(9, On, Green(), Period); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, recovered.Status); var entry = Assert.Single(recovered.Ledger!.Entries); Assert.Equal(CyclicStoryAttemptPhase.Pending, entry.Phase); Assert.Equal(K(order: 0), entry.Key);
         }
         finally { if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal); if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }

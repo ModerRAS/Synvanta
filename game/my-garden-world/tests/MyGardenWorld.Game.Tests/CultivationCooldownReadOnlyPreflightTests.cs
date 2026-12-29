@@ -21,7 +21,7 @@ public sealed class CultivationCooldownReadOnlyPreflightTests
             Assert.False(Directory.Exists(dir)); Assert.Equal(CultivationCooldownFileStatus.Missing, store.Read().Status);
             var enabled = CultivationCooldownReadOnlyPreflight.EvaluateStart(new(true), ReadyStart() with { FailureBlockedUntilUnixMs = 9_999_999 }, store); Assert.Equal("cultivation-start-further-checks-candidate", enabled.Decision!.Reason); Assert.True(enabled.Decision.Eligible); Assert.Null(enabled.EffectiveCooldown!.BlockedUntilUnixMs);
             var recvDisabled = CultivationCooldownReadOnlyPreflight.EvaluateRecv(new(), ReadyRecv() with { FailureBlockedUntilUnixMs = 9_999_999 }, store); Assert.True(recvDisabled.Evaluated); Assert.Equal("cultivation-recv-disabled", recvDisabled.Decision!.Reason);
-            Assert.True(CultivationCooldownReadOnlyPreflight.EvaluateRecv(new(true), ReadyRecv() with { FailureBlockedUntilUnixMs = 100 }, store).Decision!.Eligible); Assert.False(Directory.Exists(dir)); Assert.False(File.Exists(path + ".lock"));
+            Assert.True(CultivationCooldownReadOnlyPreflight.EvaluateRecv(new(true), ReadyRecv() with { FailureBlockedUntilUnixMs = 100 }, store).Decision!.Eligible); Assert.False(Directory.Exists(dir)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

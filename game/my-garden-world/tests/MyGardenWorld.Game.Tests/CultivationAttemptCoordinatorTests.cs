@@ -25,7 +25,7 @@ public sealed class CultivationAttemptCoordinatorTests
             Assert.Equal(CultivationAttemptCoordinatorStatus.Applied, restarted.MarkInFlight(CultivationChainKind.Start).Status);
             var confirmedAgain = restarted.Settle(CultivationChainKind.Start, CultivationAttemptOutcome.Confirmed); Assert.Equal(CultivationAttemptCoordinatorStatus.Applied, confirmedAgain.Status); Assert.Equal(2, confirmedAgain.State!.AttemptsToday);
             Assert.Equal(CultivationAttemptCoordinatorStatus.Applied, restarted.RollRound(CultivationChainKind.Start).Status); var day = restarted.RollDay(CultivationChainKind.Start); Assert.Equal(CultivationAttemptCoordinatorStatus.Applied, day.Status); Assert.Equal(0, day.State!.AttemptsToday); Assert.Equal(0, day.State.AttemptsThisRound);
-            Assert.Equal(day.State, new CultivationAttemptFileStore(path).Read().State); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            Assert.Equal(day.State, new CultivationAttemptFileStore(path).Read().State); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -63,7 +63,7 @@ public sealed class CultivationAttemptCoordinatorTests
             Directory.CreateDirectory(Path.GetDirectoryName(path)!); var unsupported = "{\"version\":2,\"kind\":0,\"attemptsToday\":0,\"attemptsThisRound\":0,\"pendingFlowerId\":null,\"phase\":0}"; File.WriteAllText(path, unsupported);
             var badFile = coord.Reserve(CultivationChainKind.Start, 1601); Assert.Equal(CultivationAttemptCoordinatorStatus.Unavailable, badFile.Status); Assert.Equal("cultivation-attempt-version-unsupported", badFile.Reason); Assert.Null(badFile.State); Assert.Equal(unsupported, File.ReadAllText(path)); File.Delete(path);
             using (var held = store.TryAcquireExclusiveLease(out _)) { var busy = new CultivationAttemptCoordinator(new CultivationAttemptFileStore(path)).Reserve(CultivationChainKind.Start, 1601); Assert.Equal(CultivationAttemptCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("cultivation-attempt-lock-busy", busy.Reason); Assert.False(File.Exists(path)); }
-            Assert.Equal(CultivationAttemptCoordinatorStatus.Applied, coord.Reserve(CultivationChainKind.Start, 1601).Status); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(CultivationAttemptCoordinatorStatus.Applied, coord.Reserve(CultivationChainKind.Start, 1601).Status); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

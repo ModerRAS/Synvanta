@@ -20,7 +20,7 @@ public sealed class MonthFlowerGuardedReservationTests
             Assert.Equal("month-flower-snapshot-not-fresh", MonthFlowerGuardedReservation.Reserve(new(true), Ready() with { SnapshotFresh = false }, store).Reason); Assert.False(Directory.Exists(Path.GetDirectoryName(Path.GetDirectoryName(path)!)));
             var reserved = MonthFlowerGuardedReservation.Reserve(new(true, 168, 401), Ready() with { LedgerStatus = MonthFlowerLedgerStatus.Corrupt }, store);
             Assert.Equal(MonthFlowerReservationStatus.Reserved, reserved.Status); Assert.Equal("month-flower-attempt-reserved-in-memory", reserved.Reason); Assert.True(reserved.Eligibility!.Eligible); Assert.Equal(MonthFlowerLedgerStatus.Clean, reserved.ProjectedLedgerStatus); Assert.Equal(1, reserved.State!.AttemptsThisCycle); Assert.Equal(401, reserved.State.PendingFlowerId); Assert.Equal(MonthFlowerPendingPhase.Pending, reserved.State.PendingPhase);
-            Assert.Equal(reserved.State, store.Read().State); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+            Assert.Equal(reserved.State, store.Read().State); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
             var again = MonthFlowerGuardedReservation.Reserve(new(true, 168, 401), Ready(), store);
             Assert.Equal(MonthFlowerReservationStatus.Ineligible, again.Status); Assert.Equal("month-flower-cycle-attempt-limit-or-invalid", again.Reason); Assert.Equal(MonthFlowerLedgerStatus.Pending, again.ProjectedLedgerStatus); Assert.Equal(reserved.State, again.State); Assert.Equal(reserved.State, store.Read().State);
         }
@@ -58,7 +58,7 @@ public sealed class MonthFlowerGuardedReservationTests
             var broken = MonthFlowerGuardedReservation.Reserve(new(true), Ready(), store); Assert.Equal(MonthFlowerReservationStatus.Unavailable, broken.Status); Assert.Equal("month-flower-attempt-version-unsupported", broken.Reason); Assert.Null(broken.State); Assert.Equal(unsupported, File.ReadAllText(path));
             File.Delete(path); using (var lease = store.TryAcquireExclusiveLease(out _))
             { Assert.NotNull(lease); var busy = MonthFlowerGuardedReservation.Reserve(new(true), Ready(), new MonthFlowerAttemptFileStore(path)); Assert.Equal(MonthFlowerReservationStatus.Unavailable, busy.Status); Assert.Equal("month-flower-attempt-lock-busy", busy.Reason); Assert.False(File.Exists(path)); }
-            Assert.False(File.Exists(path + ".lock")); Assert.Equal(MonthFlowerReservationStatus.Reserved, MonthFlowerGuardedReservation.Reserve(new(true), Ready(), store).Status); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, new MonthFlowerAttemptCoordinator(store).MarkInFlight().Status);
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Equal(MonthFlowerReservationStatus.Reserved, MonthFlowerGuardedReservation.Reserve(new(true), Ready(), store).Status); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, new MonthFlowerAttemptCoordinator(store).MarkInFlight().Status);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

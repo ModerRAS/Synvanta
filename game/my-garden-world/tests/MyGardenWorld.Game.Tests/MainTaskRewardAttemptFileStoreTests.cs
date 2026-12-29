@@ -19,7 +19,7 @@ public sealed class MainTaskRewardAttemptFileStoreTests
             var pending = MainTaskRewardAttemptRules.Reserve(reread.State, 7).State!; store.Write(pending); var r2 = new MainTaskRewardAttemptFileStore(path).Read().State!; Assert.Equal(pending, r2); Assert.Equal(MainTaskAttemptPhase.Pending, r2.Entries[1].Phase);
             Assert.Equal("main-task-attempt-task-already-recorded-this-round", MainTaskRewardAttemptRules.Reserve(r2, 30).Reason); var flight = MainTaskRewardAttemptRules.MarkInFlight(r2).State!; store.Write(flight); Assert.Equal(new MainTaskRewardAttemptFileStore(path).Read().State, flight);
             var unknown = MainTaskRewardAttemptRules.Settle(flight, MainTaskRewardRoundOutcome.Unknown).State!; store.Write(unknown); var r3 = new MainTaskRewardAttemptFileStore(path).Read().State!; Assert.Equal(unknown, r3); Assert.Equal(MainTaskAttemptPhase.Unknown, r3.Entries[1].Phase); Assert.Equal("main-task-attempt-unresolved-prevents-roll", MainTaskRewardAttemptRules.RollToNextRound(r3).Reason);
-            var full = confirmed; foreach (var id in new long[] { 1, 2, 3, 4, 6, 7, 8, 9 }) full = Apply(full, id, MainTaskRewardRoundOutcome.Confirmed); store.Write(full); Assert.Equal(10, new MainTaskRewardAttemptFileStore(path).Read().State!.Entries.Length); store.Write(MainTaskRewardAttemptLedgerState.Empty); Assert.Empty(new MainTaskRewardAttemptFileStore(path).Read().State!.Entries); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            var full = confirmed; foreach (var id in new long[] { 1, 2, 3, 4, 6, 7, 8, 9 }) full = Apply(full, id, MainTaskRewardRoundOutcome.Confirmed); store.Write(full); Assert.Equal(10, new MainTaskRewardAttemptFileStore(path).Read().State!.Entries.Length); store.Write(MainTaskRewardAttemptLedgerState.Empty); Assert.Empty(new MainTaskRewardAttemptFileStore(path).Read().State!.Entries); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -40,7 +40,7 @@ public sealed class MainTaskRewardAttemptFileStoreTests
                 var reserved = MainTaskRewardAttemptRules.Reserve(MainTaskRewardAttemptLedgerState.Empty, 1).State!; store.Write(reserved); Assert.Equal(reserved, new MainTaskRewardAttemptFileStore(path).Read().State);
             }
             using (var released = new MainTaskRewardAttemptFileStore(path).TryAcquireExclusiveLease(out var after)) { Assert.NotNull(released); Assert.Null(after); }
-            Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

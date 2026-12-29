@@ -35,7 +35,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
             var result = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
             Assert.True(result.Evaluated); Assert.Null(result.Error); Assert.Equal(MonthFlowerLedgerStatus.Clean, result.LedgerStatus);
             Assert.True(result.Eligibility!.Eligible);
-            Assert.False(File.Exists(path)); Assert.False(File.Exists(path + ".lock"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.False(File.Exists(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -70,7 +70,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
             var before = File.ReadAllText(path);
             var result = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
             Assert.False(result.Evaluated); Assert.Equal("month-flower-attempt-schema-invalid", result.Error);
-            Assert.Equal(before, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(before, File.ReadAllText(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

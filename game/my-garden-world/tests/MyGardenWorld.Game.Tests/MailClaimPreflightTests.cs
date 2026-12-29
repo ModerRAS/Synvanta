@@ -63,7 +63,7 @@ public sealed class MailClaimPreflightTests : IDisposable
         Assert.Equal(MailClaimPreflightPlanner.PhaseReady, result.Report.Phase);
         Assert.Equal(2, result.Report.ProposedRequests.Count);
         Assert.False(File.Exists(store.FullPath));
-        Assert.False(File.Exists(store.FullPath + ".lock"));
+        Assert.True(MyGardenWorld.Game.Tests.PersistentLockReleasedProbe.IsReleased(store.FullPath));
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class MailClaimPreflightTests : IDisposable
         Assert.Single(result.Report.ProposedRequests);
         Assert.Equal(1L, result.Report.ProposedRequests[0].MsId);
         Assert.Equal(before, File.ReadAllText(store.FullPath));
-        Assert.False(File.Exists(store.FullPath + ".lock"));
+        Assert.True(MyGardenWorld.Game.Tests.PersistentLockReleasedProbe.IsReleased(store.FullPath));
     }
 
     [Fact]

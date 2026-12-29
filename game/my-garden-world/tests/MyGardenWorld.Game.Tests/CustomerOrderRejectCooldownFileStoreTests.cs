@@ -29,7 +29,7 @@ public sealed class CustomerOrderRejectCooldownFileStoreTests
             Assert.Single(failed5.Entries); Assert.Equal(Now + 600_000, failed5.Entries[0].BlockedUntilUnixMs); Assert.Equal(2, readBoth.Snapshot.Entries.Count);
             var ordered = CustomerOrderRejectCooldownCodec.Serialize(new CustomerOrderRejectCooldownSnapshot(new[] { new CustomerOrderRejectCooldownEntry(9, 900), new CustomerOrderRejectCooldownEntry(3, 300) })); store.Write(new CustomerOrderRejectCooldownSnapshot(new[] { new CustomerOrderRejectCooldownEntry(9, 900), new CustomerOrderRejectCooldownEntry(3, 300) }));
             var canonical = new CustomerOrderRejectCooldownFileStore(path).Read().Snapshot!; Assert.Equal(new long[] { 3, 9 }, canonical.Entries.Select(e => e.NpcId)); Assert.Equal(ordered, File.ReadAllText(path));
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -70,8 +70,8 @@ public sealed class CustomerOrderRejectCooldownFileStoreTests
             Assert.Null(store.TryAcquireExclusiveLease(out var sameError)); Assert.Equal("customer-order-cooldown-file-lock-busy", sameError);
             Assert.Null(new CustomerOrderRejectCooldownFileStore(path).TryAcquireExclusiveLease(out var otherError)); Assert.Equal("customer-order-cooldown-file-lock-busy", otherError);
             var stored = CustomerOrderRejectCooldownRules.RecordRejectCallFailure(Empty, 5, Now).Snapshot!; store.Write(stored);
-            Assert.Equal(Now + 600_000, store.Read().Snapshot!.Entries.Single().BlockedUntilUnixMs); lease!.Dispose(); lease.Dispose(); Assert.False(File.Exists(path + ".lock"));
-            var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(Now + 600_000, store.Read().Snapshot!.Entries.Single().BlockedUntilUnixMs); lease!.Dispose(); lease.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
+            var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

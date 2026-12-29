@@ -53,19 +53,36 @@ public static class LedgerFileStoreEngine
     }
 
     /// <summary>
+    /// Test-only seam: when set, replaces the read-back verification of
+    /// <see cref="TryWriteTextAtomic"/> so tests can observe the rollback path
+    /// without corrupting real files. Production code never sets it.
+    /// </summary>
+    [ThreadStatic]
+    internal static Func<string, string, bool>? VerifyOverrideForTests;
+
+    /// <summary>
     /// Writes through a unique temporary file in the same directory, flushes to disk,
-    /// atomically moves it over the target and verifies by reading the target back.
-    /// Any expected I/O, permission or argument failure returns false and leaves the
-    /// previous target untouched.
+    /// moves the previous target aside to a backup, atomically moves the temporary
+    /// file over the target and verifies by reading the target back. If verification
+    /// fails (or an expected I/O failure occurs after the target was replaced) the
+    /// backup is moved back, restoring the previous target; if there was no previous
+    /// target the just-written target is deleted. Any expected I/O, permission or
+    /// argument failure returns false; rollback is best-effort, so if the rollback
+    /// move itself fails a <c>.bak</c> file may remain beside the target and the
+    /// caller must still treat the write as failed.
     /// </summary>
     public static bool TryWriteTextAtomic(string path, string text)
     {
         if (Directory.Exists(path)) return false;
-        string? directory = null;
+        // A read-only target must stay unwritable (the pre-engine File.Move overwrite
+        // failed on such targets); renaming it aside would silently bypass that guard.
+        if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0) return false;
         var temporary = string.Empty;
+        var backup = string.Empty;
+        var replaced = false;
         try
         {
-            directory = Path.GetDirectoryName(path);
+            var directory = Path.GetDirectoryName(path);
             if (string.IsNullOrEmpty(directory)) return false;
             Directory.CreateDirectory(directory);
             temporary = Path.Combine(directory, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -74,14 +91,36 @@ public static class LedgerFileStoreEngine
                 stream.Write(Utf8NoBom.GetBytes(text));
                 stream.Flush(flushToDisk: true);
             }
+            if (File.Exists(path))
+            {
+                backup = Path.Combine(directory, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".bak");
+                File.Move(path, backup);
+            }
             File.Move(temporary, path, overwrite: true);
             temporary = string.Empty;
-            using var verify = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var reader = new StreamReader(verify, Encoding.UTF8);
-            return string.Equals(reader.ReadToEnd(), text, StringComparison.Ordinal);
+            replaced = true;
+            var verified = VerifyOverrideForTests is not null
+                ? VerifyOverrideForTests(path, text)
+                : ReadBackMatches(path, text);
+            if (!verified)
+            {
+                RestorePrevious(path, backup);
+                return false;
+            }
+            if (backup.Length > 0)
+            {
+                try { if (File.Exists(backup)) File.Delete(backup); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
+            // Only restore when the previous target was moved aside (backup set) or
+            // the new content already replaced it; earlier failures leave the old
+            // target untouched.
+            if (backup.Length > 0 || replaced) RestorePrevious(path, backup);
             return false;
         }
         finally
@@ -95,11 +134,46 @@ public static class LedgerFileStoreEngine
         }
     }
 
+    private static bool ReadBackMatches(string path, string text)
+    {
+        using var verify = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var reader = new StreamReader(verify, Encoding.UTF8);
+        return string.Equals(reader.ReadToEnd(), text, StringComparison.Ordinal);
+    }
+
     /// <summary>
-    /// Acquires the sibling <c>.lock</c> file with no sharing and deletes it on close,
-    /// matching the historical adapter behavior; callers wrap the returned stream in their
-    /// own lease type. Busy and unavailable are reported through <paramref name="error"/>
-    /// prefixed by <paramref name="errorPrefix"/>.
+    /// Best-effort restore of the pre-write state: moves the backup back over the
+    /// target, or deletes the just-written target when there was no previous target.
+    /// Failures are swallowed; the caller already returns false.
+    /// </summary>
+    private static void RestorePrevious(string path, string backup)
+    {
+        try
+        {
+            if (backup.Length > 0)
+            {
+                if (File.Exists(backup)) File.Move(backup, path, overwrite: true);
+            }
+            else if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// Acquires the sibling <c>.lock</c> file with no sharing. The lock file is
+    /// persistent: releasing a lease closes the handle but never deletes the file,
+    /// so the lock path (and, on Unix, its inode) stays stable across processes and
+    /// a second process cannot slip in while the file is being recreated. Exclusion
+    /// is enforced by the OS: on Windows <see cref="FileShare.None"/> denies every
+    /// other open of the file, and on Unix .NET maps <see cref="FileShare.None"/>
+    /// to an exclusive non-blocking <c>flock</c> on the open file description.
+    /// Callers wrap the returned stream in their own lease type. Busy and
+    /// unavailable are reported through <paramref name="error"/> prefixed by
+    /// <paramref name="errorPrefix"/>.
     /// </summary>
     public static FileStream? TryAcquireExclusiveLock(string path, string errorPrefix, out string? error)
     {
@@ -108,7 +182,7 @@ public static class LedgerFileStoreEngine
         {
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            stream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            stream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
             error = null;
             return stream;
         }

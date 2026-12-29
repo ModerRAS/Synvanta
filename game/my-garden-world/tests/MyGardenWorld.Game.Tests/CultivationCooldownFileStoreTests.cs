@@ -17,7 +17,7 @@ public sealed class CultivationCooldownFileStoreTests
             var store = new CultivationCooldownFileStore(path); var missing = store.Read(); Assert.Equal(CultivationCooldownFileStatus.Missing, missing.Status); Assert.Null(missing.Ledger); Assert.Null(missing.Error); Assert.False(File.Exists(path));
             var startOnly = Ledger(5000, null); store.Write(startOnly); var read = new CultivationCooldownFileStore(path).Read(); Assert.Equal(CultivationCooldownFileStatus.Valid, read.Status); Assert.Equal(startOnly, read.Ledger); Assert.Null(read.Error);
             var both = Ledger(5000, 9000); store.Write(both); Assert.Equal(both, new CultivationCooldownFileStore(path).Read().Ledger);
-            var cleared = new CultivationCooldownLedger(CultivationFailureCooldownRules.RecordAuthoritativeSuccess(both.Start).State, both.Recv); store.Write(cleared); var final = new CultivationCooldownFileStore(path).Read(); Assert.Equal(cleared, final.Ledger); Assert.Null(final.Ledger!.Start.BlockedUntilUnixMs); Assert.Equal(9000, final.Ledger.Recv.BlockedUntilUnixMs); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            var cleared = new CultivationCooldownLedger(CultivationFailureCooldownRules.RecordAuthoritativeSuccess(both.Start).State, both.Recv); store.Write(cleared); var final = new CultivationCooldownFileStore(path).Read(); Assert.Equal(cleared, final.Ledger); Assert.Null(final.Ledger!.Start.BlockedUntilUnixMs); Assert.Equal(9000, final.Ledger.Recv.BlockedUntilUnixMs); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -39,7 +39,7 @@ public sealed class CultivationCooldownFileStoreTests
                 var replacement = Ledger(null, 8000); store.Write(replacement); Assert.Equal(replacement, new CultivationCooldownFileStore(path).Read().Ledger);
             }
             using (var reacquired = new CultivationCooldownFileStore(path).TryAcquireExclusiveLease(out var after)) { Assert.NotNull(reacquired); Assert.Null(after); }
-            Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

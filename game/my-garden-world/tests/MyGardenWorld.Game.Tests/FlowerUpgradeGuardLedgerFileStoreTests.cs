@@ -22,7 +22,7 @@ public sealed class FlowerUpgradeGuardLedgerFileStoreTests
             store.Write(empty);
             var loaded = store.Read(); Assert.Equal(FlowerUpgradeLedgerFileStatus.Valid, loaded.Status); Assert.Equal(empty, loaded.State); Assert.Null(loaded.Error);
             Assert.Equal(FlowerUpgradeGuardLedgerCodec.Serialize(empty), File.ReadAllText(path));
-            Assert.Equal([path], Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!));
+            Assert.Equal([path], Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!).Where(f => !f.EndsWith(".lock", StringComparison.Ordinal)).ToArray());
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

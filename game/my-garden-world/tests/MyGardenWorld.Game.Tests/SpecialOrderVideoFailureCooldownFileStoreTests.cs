@@ -24,7 +24,7 @@ public sealed class SpecialOrderVideoFailureCooldownFileStoreTests
             var persisted = new SpecialOrderVideoFailureCooldownFileStore(path).Read(); Assert.Equal(SpecialOrderVideoFailureCooldownFileStatus.Valid, persisted.Status); Assert.Equal(2, persisted.Failures!.Count); Assert.Equal(301000, persisted.Failures[Satin]); Assert.Equal(302000, persisted.Failures[Box]);
             Assert.True(SpecialOrderVideoFailureCooldownRules.Evaluate(persisted.Failures, Satin, 300999).CoolingDown); Assert.False(SpecialOrderVideoFailureCooldownRules.Evaluate(persisted.Failures, Satin, 301000).CoolingDown); Assert.True(persisted.Failures.ContainsKey(Satin));
             var cleared = SpecialOrderVideoFailureCooldownRules.ClearAfterExplicitConfirmedSuccess(persisted.Failures, Satin).Failures!; store.Write(cleared); var afterClear = new SpecialOrderVideoFailureCooldownFileStore(path).Read().Failures!; Assert.False(afterClear.ContainsKey(Satin)); Assert.Equal(302000, afterClear[Box]); Assert.Equal(2, persisted.Failures.Count); store.Write(Empty); Assert.Empty(new SpecialOrderVideoFailureCooldownFileStore(path).Read().Failures!);
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -53,7 +53,7 @@ public sealed class SpecialOrderVideoFailureCooldownFileStoreTests
         {
             var store = new SpecialOrderVideoFailureCooldownFileStore(path); var lease = store.TryAcquireExclusiveLease(out var error); Assert.NotNull(lease); Assert.Null(error); Assert.True(File.Exists(path + ".lock"));
             Assert.Null(store.TryAcquireExclusiveLease(out var sameError)); Assert.Equal("special-video-cooldown-file-lock-busy", sameError); Assert.Null(new SpecialOrderVideoFailureCooldownFileStore(path).TryAcquireExclusiveLease(out var otherError)); Assert.Equal("special-video-cooldown-file-lock-busy", otherError);
-            store.Write(Empty.Add(Satin, 300000)); Assert.Equal(300000, store.Read().Failures![Satin]); lease!.Dispose(); lease.Dispose(); Assert.False(File.Exists(path + ".lock")); var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.False(File.Exists(path + ".lock"));
+            store.Write(Empty.Add(Satin, 300000)); Assert.Equal(300000, store.Read().Failures![Satin]); lease!.Dispose(); lease.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

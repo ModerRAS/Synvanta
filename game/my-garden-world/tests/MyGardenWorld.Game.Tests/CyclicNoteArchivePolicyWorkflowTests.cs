@@ -45,7 +45,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
                 var retry = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive, allowOverwriteExistingDifferentEvidence: true) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive, allowOverwriteExistingDifferentEvidence: true);
                 Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Rejected, retry.Status); Assert.Equal(unknown ? "cyclic-note-evidence-attempt-not-unknown" : "cyclic-note-evidence-attempt-not-awaiting-confirmation", retry.Reason);
                 Assert.Equal(terminal, retry.Ledger); Assert.Same(evidence, retry.Evidence); Assert.Equal(priorRaw, File.ReadAllText(archivePath));
-                Assert.Equal(2, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length); Assert.False(File.Exists(ledgerPath + ".lock")); Assert.False(File.Exists(archivePath + ".lock"));
+                Assert.Equal(2, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Count(f => !f.EndsWith(".lock", StringComparison.Ordinal))); Assert.True(PersistentLockReleasedProbe.IsReleased(ledgerPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(archivePath));
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
         }
@@ -96,7 +96,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
                 Assert.False(File.Exists(archivePath)); Assert.Equal(CyclicNoteRewardEvidenceFileStatus.Missing, archive.Read().Status); Assert.Empty(Directory.GetFiles(root, "*.tmp", SearchOption.AllDirectories));
                 held.Dispose(); held = null;
                 var recovered = unknown ? coordinator.ResolveUnknownFromEvidenceAndArchive(evidence, archive) : coordinator.ConfirmInFlightFromEvidenceAndArchive(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, recovered.Status); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); var terminal = Assert.IsType<CyclicNoteAttemptLedger>(recovered.Ledger); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, Assert.Single(terminal.Entries).Phase); Assert.Equal(terminal, store.Read().Ledger);
-                Assert.False(File.Exists(archivePath + ".lock"));
+                Assert.True(PersistentLockReleasedProbe.IsReleased(archivePath));
             }
             finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
         }
@@ -109,8 +109,8 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
                 held = archive.TryAcquireExclusiveLease(out var heldError); Assert.NotNull(held); Assert.Null(heldError);
                 var blocked = coordinator.ArchiveConfirmedEvidence(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, blocked.Status); Assert.Equal("cyclic-note-evidence-file-lock-busy", blocked.Reason); Assert.Same(evidence, blocked.Evidence); Assert.Equal(ledgerRaw, File.ReadAllText(ledgerPath)); Assert.False(File.Exists(archivePath));
                 held.Dispose(); held = null;
-                var recovered = coordinator.ArchiveConfirmedEvidence(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, recovered.Status); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); Assert.Equal(ledgerRaw, File.ReadAllText(ledgerPath)); Assert.False(File.Exists(archivePath + ".lock"));
-                Assert.Equal(2, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length);
+                var recovered = coordinator.ArchiveConfirmedEvidence(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, recovered.Status); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); Assert.Equal(ledgerRaw, File.ReadAllText(ledgerPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(archivePath));
+                Assert.Equal(2, Directory.GetFiles(root, "*", SearchOption.AllDirectories).Count(f => !f.EndsWith(".lock", StringComparison.Ordinal)));
             }
             finally { held?.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
         }
@@ -127,7 +127,7 @@ public sealed class CyclicNoteArchivePolicyWorkflowTests
             held = archive.TryAcquireExclusiveLease(out _); Assert.NotNull(held); var busy = archive.QuarantineInvalid(Path.Combine(root, "quarantine", "busy.json")); Assert.Equal(CyclicNoteRewardEvidenceQuarantineStatus.Unavailable, busy.Status); Assert.Equal("cyclic-note-evidence-file-lock-busy", busy.Reason); Assert.Equal(corruptRaw, File.ReadAllText(archivePath)); held.Dispose(); held = null;
             var occupiedPath = Path.Combine(root, "occupied.json"); File.WriteAllText(occupiedPath, "keep-existing"); var occupied = archive.QuarantineInvalid(occupiedPath); Assert.Equal(CyclicNoteRewardEvidenceQuarantineStatus.DestinationOccupied, occupied.Status); Assert.Equal("cyclic-note-evidence-quarantine-destination-occupied", occupied.Reason); Assert.Equal(corruptRaw, File.ReadAllText(archivePath)); Assert.Equal("keep-existing", File.ReadAllText(occupiedPath));
             Assert.Throws<ArgumentException>(() => archive.QuarantineInvalid(" ")); Assert.Throws<ArgumentException>(() => archive.QuarantineInvalid(archivePath));
-            var quarantinePath = Path.Combine(root, "quarantine", "corrupt.json"); var moved = archive.QuarantineInvalid(quarantinePath); Assert.Equal(CyclicNoteRewardEvidenceQuarantineStatus.Quarantined, moved.Status); Assert.Equal("cyclic-note-evidence-quarantined", moved.Reason); Assert.False(File.Exists(archivePath)); Assert.Equal(corruptRaw, File.ReadAllText(quarantinePath)); Assert.Equal(ledgerRaw, File.ReadAllText(ledgerPath)); Assert.False(File.Exists(archivePath + ".lock"));
+            var quarantinePath = Path.Combine(root, "quarantine", "corrupt.json"); var moved = archive.QuarantineInvalid(quarantinePath); Assert.Equal(CyclicNoteRewardEvidenceQuarantineStatus.Quarantined, moved.Status); Assert.Equal("cyclic-note-evidence-quarantined", moved.Reason); Assert.True(PersistentLockReleasedProbe.IsReleased(archivePath)); Assert.Equal(corruptRaw, File.ReadAllText(quarantinePath)); Assert.Equal(ledgerRaw, File.ReadAllText(ledgerPath)); Assert.False(File.Exists(archivePath));
             var repaired = coordinator.ArchiveConfirmedEvidence(evidence, archive); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, repaired.Status); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!)); Assert.Equal(corruptRaw, File.ReadAllText(quarantinePath)); Assert.Equal(ledgerRaw, File.ReadAllText(ledgerPath));
             var notInvalid = archive.QuarantineInvalid(Path.Combine(root, "never-created.json")); Assert.Equal(CyclicNoteRewardEvidenceQuarantineStatus.SourceNotInvalid, notInvalid.Status); Assert.Equal("cyclic-note-evidence-quarantine-source-not-invalid", notInvalid.Reason); Assert.Equal(Json(evidence), Json(archive.Read().Evidence!));
             var missing = new CyclicNoteRewardEvidenceFileStore(Path.Combine(root, "missing.json")); Assert.Equal(CyclicNoteRewardEvidenceQuarantineStatus.SourceNotInvalid, missing.QuarantineInvalid(Path.Combine(root, "unused.json")).Status); Assert.Empty(Directory.GetFiles(root, "*.tmp", SearchOption.AllDirectories));

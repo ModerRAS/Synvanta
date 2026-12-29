@@ -21,7 +21,7 @@ public sealed class WeeklyRewardRoundBudgetFileStoreTests
             var loadedUnknown = new WeeklyRewardRoundBudgetFileStore(path).Read().State!; Assert.Equal(unknown, loadedUnknown); Assert.Equal(1, loadedUnknown.AttemptsStarted); Assert.Equal(A(), loadedUnknown.ActiveAction); Assert.Equal("weekly-round-pending-or-unknown-blocks", WeeklyRewardRoundBudgetRules.Reserve(loadedUnknown, Box()).Reason); Assert.Equal("weekly-round-unresolved-prevents-roll", WeeklyRewardRoundBudgetRules.RollToNextRound(loadedUnknown).Reason);
             var settled = WeeklyRewardRoundBudgetRules.Settle(flight, WeeklyRewardRoundOutcome.BusinessRejected).State; store.Write(settled); Assert.Equal(settled, new WeeklyRewardRoundBudgetFileStore(path).Read().State); Assert.Equal(1, settled.AttemptsStarted); Assert.Null(settled.ActiveAction);
             var maxReady = new WeeklyRewardRoundState(5, null, WeeklyRewardRoundPhase.Ready); store.Write(maxReady); var loadedMax = new WeeklyRewardRoundBudgetFileStore(path).Read().State!; Assert.Equal(maxReady, loadedMax); Assert.Equal("weekly-round-limit", WeeklyRewardRoundBudgetRules.Reserve(loadedMax, A()).Reason);
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -42,7 +42,7 @@ public sealed class WeeklyRewardRoundBudgetFileStoreTests
                 var reserved = WeeklyRewardRoundBudgetRules.Reserve(WeeklyRewardRoundBudgetRules.Empty, Box(0)).State; store.Write(reserved); Assert.Equal(reserved, new WeeklyRewardRoundBudgetFileStore(path).Read().State);
             }
             using (var released = new WeeklyRewardRoundBudgetFileStore(path).TryAcquireExclusiveLease(out var after)) { Assert.NotNull(released); Assert.Null(after); }
-            Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

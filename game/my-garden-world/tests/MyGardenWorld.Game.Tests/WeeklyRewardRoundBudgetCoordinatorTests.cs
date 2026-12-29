@@ -22,7 +22,7 @@ public sealed class WeeklyRewardRoundBudgetCoordinatorTests
             var f = restarted.MarkInFlight(); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, f.Status); Assert.Equal(WeeklyRewardRoundPhase.InFlight, f.State!.Phase);
             var confirmed = restarted.Settle(WeeklyRewardRoundOutcome.Confirmed); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, confirmed.Status); Assert.Equal(1, confirmed.State!.AttemptsStarted); Assert.Null(confirmed.State.ActiveAction); Assert.Equal(WeeklyRewardRoundPhase.Ready, confirmed.State.Phase); Assert.Equal(confirmed.State, new WeeklyRewardRoundBudgetFileStore(path).Read().State);
             var rolled = restarted.RollToNextRound(); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, rolled.Status); Assert.Equal("weekly-round-rolled", rolled.Reason); Assert.Equal(WeeklyRewardRoundBudgetRules.Empty, rolled.State); Assert.Equal(rolled.State, new WeeklyRewardRoundBudgetFileStore(path).Read().State);
-            var next = restarted.Reserve(B(0)); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, next.Status); Assert.Equal(1, next.State!.AttemptsStarted); Assert.Equal(B(0), next.State.ActiveAction); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            var next = restarted.Reserve(B(0)); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, next.Status); Assert.Equal(1, next.State!.AttemptsStarted); Assert.Equal(B(0), next.State.ActiveAction); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -51,12 +51,12 @@ public sealed class WeeklyRewardRoundBudgetCoordinatorTests
         try
         {
             var store = new WeeklyRewardRoundBudgetFileStore(path); var coord = new WeeklyRewardRoundBudgetCoordinator(store);
-            Assert.Equal("weekly-round-action-invalid", coord.Reserve(null).Reason); Assert.Equal("weekly-round-action-invalid", coord.Reserve(A() with { WeeklyTaskId = 0 }).Reason); Assert.Equal("weekly-round-not-inflight", coord.Settle((WeeklyRewardRoundOutcome)99).Reason); Assert.False(File.Exists(path)); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal("weekly-round-action-invalid", coord.Reserve(null).Reason); Assert.Equal("weekly-round-action-invalid", coord.Reserve(A() with { WeeklyTaskId = 0 }).Reason); Assert.Equal("weekly-round-not-inflight", coord.Settle((WeeklyRewardRoundOutcome)99).Reason); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.False(File.Exists(path));
             Directory.CreateDirectory(dir); var unsupported = "{\"version\":2,\"attemptsStarted\":0,\"phase\":0,\"activeAction\":null}"; File.WriteAllText(path, unsupported);
             foreach (var r in new[] { coord.Reserve(A()), coord.MarkInFlight(), coord.Settle(WeeklyRewardRoundOutcome.Confirmed), coord.RollToNextRound() }) { Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Unavailable, r.Status); Assert.Equal("weekly-round-version-unsupported", r.Reason); Assert.Null(r.State); }
             Assert.Equal(unsupported, File.ReadAllText(path)); File.Delete(path);
             using (var held = store.TryAcquireExclusiveLease(out _)) { var busy = new WeeklyRewardRoundBudgetCoordinator(new WeeklyRewardRoundBudgetFileStore(path)).Reserve(A()); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("weekly-round-file-lock-busy", busy.Reason); Assert.Null(busy.State); Assert.False(File.Exists(path)); }
-            Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, coord.Reserve(A()).Status); Assert.Throws<ArgumentNullException>(() => new WeeklyRewardRoundBudgetCoordinator(null!)); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, coord.Reserve(A()).Status); Assert.Throws<ArgumentNullException>(() => new WeeklyRewardRoundBudgetCoordinator(null!)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

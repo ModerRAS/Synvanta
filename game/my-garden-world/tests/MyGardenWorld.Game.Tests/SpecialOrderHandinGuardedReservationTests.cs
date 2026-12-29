@@ -27,7 +27,7 @@ public sealed class SpecialOrderHandinGuardedReservationTests
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Observed, persisted.Status); Assert.Equal(reserved.Ledger, persisted.Ledger); Assert.Equal(SpecialOrderHandinAttemptPhase.Pending, persisted.Ledger!.Entries.Single().Phase);
             var repeat = Reserve(restarted, 7); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, repeat.Status); Assert.Equal("special-handin-attempt-order-already-recorded", repeat.Reason); Assert.Equal(reserved.Ledger, repeat.Ledger); Assert.Equal(reserved.Ledger, store.Read().Ledger);
             var parallel = Reserve(restarted, 8, evidence: Ready(SpecialOrderKind.Decorate), fp: Fp(npc: 9)); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, parallel.Status); Assert.Equal("special-handin-attempt-unresolved-blocks", parallel.Reason); Assert.Equal(reserved.Ledger, parallel.Ledger);
-            Assert.Equal(reserved.Ledger, store.Read().Ledger); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(reserved.Ledger, store.Read().Ledger); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -50,7 +50,7 @@ public sealed class SpecialOrderHandinGuardedReservationTests
             var sameKey = Reserve(coordinator, 8); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, sameKey.Status); Assert.Equal("special-handin-attempt-order-already-recorded", sameKey.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.BusinessRejected, sameKey.Ledger!.Entries.Single().Phase);
             var otherKey = Reserve(coordinator, 8, fp: Fp(npc: 9)); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, otherKey.Status); Assert.Equal(2, otherKey.Ledger!.Entries.Length); Assert.Equal(new long[] { 7, 8 }, otherKey.Ledger.Entries.Select(e => e.AttemptId)); Assert.Equal(SpecialOrderHandinAttemptPhase.Pending, otherKey.Ledger.Entries.Last().Phase);
             Assert.Equal(otherKey.Ledger, new SpecialOrderHandinAttemptCoordinator(new SpecialOrderHandinAttemptFileStore(path)).Inspect().Ledger);
-            Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -71,7 +71,7 @@ public sealed class SpecialOrderHandinGuardedReservationTests
             const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(path, corrupt); var broken = Reserve(coordinator); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Unavailable, broken.Status); Assert.Equal("special-handin-attempt-schema-invalid", broken.Reason); Assert.Null(broken.Ledger); Assert.Equal(corrupt, File.ReadAllText(path));
             store.Write(SpecialOrderHandinAttemptLedger.Empty); File.SetAttributes(path, FileAttributes.ReadOnly);
             var failed = Reserve(coordinator, 11); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.PersistenceFailed, failed.Status); Assert.Equal("special-handin-attempt-persist-failed", failed.Reason); Assert.Null(failed.Ledger);
-            Assert.Equal(SpecialOrderHandinAttemptLedger.Empty, coordinator.Inspect().Ledger); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(SpecialOrderHandinAttemptLedger.Empty, coordinator.Inspect().Ledger); Assert.Empty(Directory.GetFiles(dir, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
             File.SetAttributes(path, FileAttributes.Normal); var recovered = Reserve(coordinator, 11); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, recovered.Status); Assert.Equal(SpecialOrderHandinAttemptPhase.Pending, recovered.Ledger!.Entries.Single().Phase);
         }
         finally { if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal); if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }

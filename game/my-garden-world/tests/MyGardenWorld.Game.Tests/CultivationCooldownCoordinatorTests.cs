@@ -19,7 +19,7 @@ public sealed class CultivationCooldownCoordinatorTests
             var later = restarted.RecordBusinessRejection(CultivationChainKind.Start, 1100); Assert.Equal(1_801_100, later.Ledger!.Start.BlockedUntilUnixMs); Assert.Equal(1_800_500, later.Ledger.Recv.BlockedUntilUnixMs);
             Assert.False(CultivationFailureCooldownRules.IsBlocked(later.Ledger.Recv, 1_800_500)); Assert.Equal(1_800_500, new CultivationCooldownFileStore(path).Read().Ledger!.Recv.BlockedUntilUnixMs);
             var cleared = restarted.RecordAuthoritativeSuccess(CultivationChainKind.Recv); Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, cleared.Status); Assert.Equal("cultivation-cooldown-cleared", cleared.Reason); Assert.Null(cleared.Ledger!.Recv.BlockedUntilUnixMs); Assert.Equal(1_801_100, cleared.Ledger.Start.BlockedUntilUnixMs);
-            Assert.Equal(cleared.Ledger, new CultivationCooldownFileStore(path).Read().Ledger); Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            Assert.Equal(cleared.Ledger, new CultivationCooldownFileStore(path).Read().Ledger); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -35,7 +35,7 @@ public sealed class CultivationCooldownCoordinatorTests
             Assert.False(Directory.Exists(dir));
             var noClock = coordinator.RecordBusinessRejection(CultivationChainKind.Start, 0); Assert.Equal(CultivationCooldownCoordinatorStatus.Rejected, noClock.Status); Assert.Equal("cultivation-cooldown-clock-invalid", noClock.Reason); Assert.Equal(CultivationFailureCooldownRules.Empty, noClock.Ledger!.Start); Assert.False(File.Exists(path));
             var alreadyClear = coordinator.RecordAuthoritativeSuccess(CultivationChainKind.Start); Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, alreadyClear.Status); Assert.Equal("cultivation-cooldown-cleared", alreadyClear.Reason); Assert.False(File.Exists(path));
-            var stored = coordinator.RecordBusinessRejection(CultivationChainKind.Start, 2000); Assert.True(File.Exists(path)); var before = File.ReadAllText(path); var again = coordinator.RecordAuthoritativeSuccess(CultivationChainKind.Start); Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, again.Status); Assert.NotEqual(before, File.ReadAllText(path)); Assert.Null(again.Ledger!.Start.BlockedUntilUnixMs); Assert.False(File.Exists(path + ".lock"));
+            var stored = coordinator.RecordBusinessRejection(CultivationChainKind.Start, 2000); Assert.True(File.Exists(path)); var before = File.ReadAllText(path); var again = coordinator.RecordAuthoritativeSuccess(CultivationChainKind.Start); Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, again.Status); Assert.NotEqual(before, File.ReadAllText(path)); Assert.Null(again.Ledger!.Start.BlockedUntilUnixMs); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -54,7 +54,7 @@ public sealed class CultivationCooldownCoordinatorTests
             {
                 Assert.NotNull(held); var busy = new CultivationCooldownCoordinator(new CultivationCooldownFileStore(path)).RecordBusinessRejection(CultivationChainKind.Recv, 2000); Assert.Equal(CultivationCooldownCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("cultivation-cooldown-lock-busy", busy.Reason); Assert.Null(busy.Ledger); Assert.False(File.Exists(path));
             }
-            var applied = coordinator.RecordBusinessRejection(CultivationChainKind.Recv, 2000); Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, applied.Status); Assert.Equal(1_802_000, new CultivationCooldownFileStore(path).Read().Ledger!.Recv.BlockedUntilUnixMs); Assert.False(File.Exists(path + ".lock"));
+            var applied = coordinator.RecordBusinessRejection(CultivationChainKind.Recv, 2000); Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, applied.Status); Assert.Equal(1_802_000, new CultivationCooldownFileStore(path).Read().Ledger!.Recv.BlockedUntilUnixMs); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

@@ -21,7 +21,7 @@ public sealed class CultivationAttemptFileStoreTests
             Assert.Equal("cultivation-attempt-not-idle-or-unresolved", CultivationAttemptRules.Reserve(afterConfirm, 1102).Reason); Assert.Equal(afterConfirm, store.Read().State);
             var rolled = CultivationAttemptRules.RollRound(afterConfirm).State; store.Write(rolled); var second = CultivationAttemptRules.Reserve(rolled, 1102).State; var unknown = CultivationAttemptRules.Settle(CultivationAttemptRules.MarkInFlight(second).State, CultivationAttemptOutcome.Unknown).State; store.Write(unknown);
             var loadedUnknown = new CultivationAttemptFileStore(path).Read().State!; Assert.Equal(unknown, loadedUnknown); Assert.Equal(CultivationAttemptPhase.Unknown, loadedUnknown.Phase); Assert.Equal(1102, loadedUnknown.PendingFlowerId); Assert.Equal(2, loadedUnknown.AttemptsToday); Assert.Equal("cultivation-attempt-unresolved-prevents-roll", CultivationAttemptRules.RollRound(loadedUnknown).Reason);
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -43,7 +43,7 @@ public sealed class CultivationAttemptFileStoreTests
                 var recv = CultivationAttemptRules.Reserve(CultivationAttemptRules.Empty(CultivationChainKind.Recv), 1201).State; store.Write(recv); Assert.Equal(recv, new CultivationAttemptFileStore(path).Read().State); Assert.Equal(1, recv.AttemptsToday); Assert.Equal(1, recv.AttemptsThisRound);
             }
             using (var released = new CultivationAttemptFileStore(path).TryAcquireExclusiveLease(out var after)) { Assert.NotNull(released); Assert.Null(after); }
-            Assert.False(File.Exists(path + ".lock")); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

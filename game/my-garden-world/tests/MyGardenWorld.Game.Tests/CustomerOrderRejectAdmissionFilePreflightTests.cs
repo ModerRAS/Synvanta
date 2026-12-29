@@ -23,7 +23,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflightTests
             Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Rejected, preflight.Evaluate(null, Ready()).Status); Assert.Equal("customer-order-reject-policy-missing", preflight.Evaluate(null, Ready()).Reason);
             Assert.Equal("customer-order-reject-not-explicitly-confirmed", preflight.Evaluate(new CustomerOrderRejectPolicy(true, false), Ready()).Reason); Assert.False(Directory.Exists(dir));
             Assert.Equal("customer-order-reject-evidence-missing", preflight.Evaluate(On, null).Reason); Assert.False(Directory.Exists(dir));
-            var candidate = preflight.Evaluate(On, Ready(cooldown: activeCallerClaim)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Candidate, candidate.Status); Assert.Equal("customer-order-reject-admission-further-checks-candidate", candidate.Reason); Assert.Empty(candidate.ObservedSnapshot!.Entries); Assert.False(File.Exists(path)); Assert.False(File.Exists(path + ".lock"));
+            var candidate = preflight.Evaluate(On, Ready(cooldown: activeCallerClaim)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Candidate, candidate.Status); Assert.Equal("customer-order-reject-admission-further-checks-candidate", candidate.Reason); Assert.Empty(candidate.ObservedSnapshot!.Entries); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.False(File.Exists(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -38,7 +38,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflightTests
             Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Applied, coordinator.RecordExplicitRejectCallFailure(5, Now).Status); var original = File.ReadAllText(path);
             var blocked = preflight.Evaluate(On, Ready(cooldown: CustomerOrderRejectCooldownRules.Empty)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Rejected, blocked.Status); Assert.Equal("customer-order-reject-cooldown-active", blocked.Reason); Assert.Equal(Now + 600_000, Assert.Single(blocked.ObservedSnapshot!.Entries).BlockedUntilUnixMs); Assert.Equal(original, File.ReadAllText(path));
             var boundary = preflight.Evaluate(On, Ready(now: Now + 600_000, cooldown: blocked.ObservedSnapshot)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Candidate, boundary.Status); Assert.Equal("customer-order-reject-admission-further-checks-candidate", boundary.Reason); Assert.Equal(Now + 600_000, Assert.Single(boundary.ObservedSnapshot!.Entries).BlockedUntilUnixMs);
-            var otherNpc = preflight.Evaluate(On, Ready(npc: 6, cooldown: blocked.ObservedSnapshot)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Candidate, otherNpc.Status); Assert.Single(otherNpc.ObservedSnapshot!.Entries); Assert.Equal(original, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock"));
+            var otherNpc = preflight.Evaluate(On, Ready(npc: 6, cooldown: blocked.ObservedSnapshot)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Candidate, otherNpc.Status); Assert.Single(otherNpc.ObservedSnapshot!.Entries); Assert.Equal(original, File.ReadAllText(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -57,7 +57,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflightTests
             {
                 Assert.Null(leaseError); Assert.NotNull(lease); var busy = preflight.Evaluate(On, Ready()); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.CooldownStateUnavailable, busy.Status); Assert.Equal("customer-order-cooldown-file-lock-busy", busy.Reason); Assert.Null(busy.ObservedSnapshot);
             }
-            Assert.Equal(original, File.ReadAllText(path)); Assert.False(File.Exists(path + ".lock"));
+            Assert.Equal(original, File.ReadAllText(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
             File.SetAttributes(path, FileAttributes.ReadOnly);
             var readOnlyBlocked = preflight.Evaluate(On, Ready(now: Now + 700_000, writable: true)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Rejected, readOnlyBlocked.Status); Assert.Equal("customer-order-reject-cooldown-file-readonly", readOnlyBlocked.Reason); Assert.Equal(Now + 600_000, Assert.Single(readOnlyBlocked.ObservedSnapshot!.Entries).BlockedUntilUnixMs); Assert.Equal(original, File.ReadAllText(path));
             var declaredNotWritable = preflight.Evaluate(On, Ready(now: Now + 700_000, writable: false)); Assert.Equal("customer-order-reject-cooldown-ledger-not-writable", declaredNotWritable.Reason); Assert.NotNull(declaredNotWritable.ObservedSnapshot);

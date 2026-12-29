@@ -36,7 +36,7 @@ public sealed class CultivationComposedReadOnlyPreflightTests
             var recv = CultivationComposedReadOnlyPreflight.EvaluateRecv(new(true), ReadyRecv() with { FailureBlockedUntilUnixMs = 9_999_999 }, attemptStore, cooldownStore); Assert.True(recv.Decision!.Eligible); Assert.Null(recv.EffectiveCooldown!.BlockedUntilUnixMs); Assert.False(File.Exists(attemptPath));
             var attemptCoord = new CultivationAttemptCoordinator(attemptStore); attemptCoord.Reserve(CultivationChainKind.Start, 801); attemptCoord.MarkInFlight(CultivationChainKind.Start); attemptCoord.Settle(CultivationChainKind.Start, CultivationAttemptOutcome.Confirmed);
             var blockedByRound = CultivationComposedReadOnlyPreflight.EvaluateStart(new(true), ReadyStart() with { NowUnixMs = 2_800_000, FailureBlockedUntilUnixMs = null, AttemptsThisRound = 0, AttemptsToday = 0 }, attemptStore, cooldownStore); Assert.Equal("cultivation-start-round-limit", blockedByRound.Decision!.Reason); Assert.Equal(2_799_000, blockedByRound.EffectiveCooldown!.BlockedUntilUnixMs); Assert.Equal(CultivationAttemptPhase.Confirmed, blockedByRound.AttemptState!.Phase);
-            attemptCoord.RollRound(CultivationChainKind.Start); var afterRoll = CultivationComposedReadOnlyPreflight.EvaluateStart(new(true), ReadyStart() with { NowUnixMs = 2_800_000, AttemptsToday = 0 }, attemptStore, cooldownStore); Assert.True(afterRoll.Decision!.Eligible); Assert.Equal(1, afterRoll.AttemptState!.AttemptsToday); Assert.Equal(0, afterRoll.AttemptState.AttemptsThisRound); Assert.False(File.Exists(cooldownPath + ".lock")); Assert.False(File.Exists(attemptPath + ".lock"));
+            attemptCoord.RollRound(CultivationChainKind.Start); var afterRoll = CultivationComposedReadOnlyPreflight.EvaluateStart(new(true), ReadyStart() with { NowUnixMs = 2_800_000, AttemptsToday = 0 }, attemptStore, cooldownStore); Assert.True(afterRoll.Decision!.Eligible); Assert.Equal(1, afterRoll.AttemptState!.AttemptsToday); Assert.Equal(0, afterRoll.AttemptState.AttemptsThisRound); Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(attemptPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -79,7 +79,7 @@ public sealed class CultivationComposedReadOnlyPreflightTests
             attemptLease.Dispose();
             var ok = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), attemptStore, cooldownStore); Assert.True(ok.Evaluated); Assert.True(ok.Decision!.Eligible);
             var recv = CultivationComposedReadOnlyPreflight.EvaluateRecvUnderLease(new(true), ReadyRecv(), attemptStore, cooldownStore); Assert.True(recv.Evaluated); Assert.True(recv.Decision!.Eligible);
-            Assert.False(File.Exists(cooldownPath + ".lock")); Assert.False(File.Exists(attemptPath + ".lock"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(attemptPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -100,7 +100,7 @@ public sealed class CultivationComposedReadOnlyPreflightTests
             attemptCoord.RollRound(CultivationChainKind.Start);
             var afterRoll = CultivationComposedReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart() with { NowUnixMs = 2_800_000, AttemptsToday = 0 }, attemptStore, cooldownStore);
             Assert.True(afterRoll.Decision!.Eligible); Assert.Equal(1, afterRoll.AttemptState!.AttemptsToday); Assert.Equal(0, afterRoll.AttemptState.AttemptsThisRound);
-            Assert.False(File.Exists(cooldownPath + ".lock")); Assert.False(File.Exists(attemptPath + ".lock"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(attemptPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }

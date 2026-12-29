@@ -23,7 +23,7 @@ public sealed class ShareRewardAttemptFileStoreTests
             var rolled = ShareRewardAttemptRules.RollToDay(rejected, "2026-12-28").State!; new ShareRewardAttemptFileStore(path).Write(rolled);
             var after = new ShareRewardAttemptFileStore(path).Read().State!; Assert.Equal("2026-12-28", after.DayKey); Assert.Equal(0, after.AttemptsToday); Assert.Equal([4L], after.ConsumedTargetIds); Assert.Null(after.PendingTargetId);
             Assert.False(ShareRewardAttemptRules.Reserve(after, ShareRewardKind.FlowerArtFirst, "2026-12-28", 4).Accepted);
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -60,7 +60,7 @@ public sealed class ShareRewardAttemptFileStoreTests
                 Assert.Null(new ShareRewardAttemptFileStore(path).TryAcquireExclusiveLease(out var otherStoreError)); Assert.Equal("share-attempt-ledger-lock-busy", otherStoreError);
                 first.Write(ShareRewardAttemptRules.CreateEmpty(ShareRewardKind.LevelUp, Day));
             }
-            Assert.False(File.Exists(path + ".lock")); Assert.Equal(ShareRewardAttemptFileStatus.Valid, new ShareRewardAttemptFileStore(path).Read().Status);
+            Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Equal(ShareRewardAttemptFileStatus.Valid, new ShareRewardAttemptFileStore(path).Read().Status);
             using var next = new ShareRewardAttemptFileStore(path).TryAcquireExclusiveLease(out var nextError); Assert.NotNull(next); Assert.Null(nextError);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }

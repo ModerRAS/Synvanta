@@ -26,7 +26,7 @@ public sealed class MonthFlowerAttemptFileStoreTests
             var next = MonthFlowerAttemptRules.Reserve(MonthFlowerAttemptRules.Empty, 52).State; var unknown = MonthFlowerAttemptRules.Settle(MonthFlowerAttemptRules.MarkInFlight(next).State, MonthFlowerAttemptOutcome.Unknown).State; store.Write(unknown);
             var afterUnknown = new MonthFlowerAttemptFileStore(path).Read().State!; Assert.Equal(MonthFlowerPendingPhase.Unknown, afterUnknown.PendingPhase); Assert.Equal(52, afterUnknown.PendingFlowerId);
             Assert.Equal("month-flower-attempt-pending-prevents-roll", MonthFlowerAttemptRules.RollToNextCycle(afterUnknown).Reason);
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -51,7 +51,7 @@ public sealed class MonthFlowerAttemptFileStoreTests
             }
             using (var second = new MonthFlowerAttemptFileStore(path).TryAcquireExclusiveLease(out var secondError)) { Assert.NotNull(second); Assert.Null(secondError); }
             Assert.Throws<ArgumentException>(() => new MonthFlowerAttemptFileStore("  "));
-            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.False(File.Exists(path + ".lock"));
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

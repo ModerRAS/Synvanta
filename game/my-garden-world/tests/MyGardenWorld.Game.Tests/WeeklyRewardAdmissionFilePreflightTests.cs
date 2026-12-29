@@ -26,7 +26,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
             var b = WeeklyRewardAdmissionFilePreflight.EvaluateScoreBox(new(true), Box(), B(), 1000, budget, cooldown); Assert.True(b.Admission!.Admissible); Assert.Equal(0, b.Cooldown!.Identity!.GradeIndex);
             var c = WeeklyRewardAdmissionFilePreflight.EvaluateSysLevel(new(true), Level(), C(), 1000, budget, cooldown); Assert.True(c.Admission!.Admissible); Assert.Equal(5, c.Cooldown!.Identity!.Level);
             var d = WeeklyRewardAdmissionFilePreflight.EvaluateRoadNode(new(true), Node(), D(), 1000, budget, cooldown); Assert.True(d.Admission!.Admissible); Assert.Equal(1001, d.Cooldown!.Identity!.RoadNodeId);
-            Assert.False(WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(), Weekly(), A(), 1000, budget, cooldown).Admission!.Admissible); Assert.False(Directory.Exists(dir)); Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+            Assert.False(WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(), Weekly(), A(), 1000, budget, cooldown).Admission!.Admissible); Assert.False(Directory.Exists(dir)); Assert.True(PersistentLockReleasedProbe.IsReleased(budgetPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -79,7 +79,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
             var b = WeeklyRewardAdmissionFilePreflight.EvaluateScoreBoxUnderLease(new(true), Box(), B(), 1000, budget, cooldown); Assert.True(b.Admission!.Admissible);
             var c = WeeklyRewardAdmissionFilePreflight.EvaluateSysLevelUnderLease(new(true), Level(), C(), 1000, budget, cooldown); Assert.True(c.Admission!.Admissible);
             var d = WeeklyRewardAdmissionFilePreflight.EvaluateRoadNodeUnderLease(new(true), Node(), D(), 1000, budget, cooldown); Assert.True(d.Admission!.Admissible);
-            Assert.False(File.Exists(budgetPath)); Assert.False(File.Exists(cooldownPath)); Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(budgetPath)); Assert.False(File.Exists(cooldownPath)); Assert.False(File.Exists(budgetPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -102,7 +102,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
             reacquired.Dispose();
             cooldownLease.Dispose();
             var ok = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown); Assert.True(ok.Evaluated); Assert.True(ok.Admission!.Admissible);
-            Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+            Assert.True(PersistentLockReleasedProbe.IsReleased(budgetPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -117,7 +117,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
             Directory.CreateDirectory(dir); var badBudget = "{\"version\":2,\"attemptsStarted\":0,\"phase\":0,\"activeAction\":null}"; File.WriteAllText(budgetPath, badBudget);
             var bad = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown);
             Assert.False(bad.Evaluated); Assert.Equal("weekly-round-version-unsupported", bad.Error); Assert.Null(bad.Admission);
-            Assert.Equal(badBudget, File.ReadAllText(budgetPath)); Assert.False(File.Exists(budgetPath + ".lock")); Assert.False(File.Exists(cooldownPath + ".lock"));
+            Assert.Equal(badBudget, File.ReadAllText(budgetPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(budgetPath)); Assert.True(PersistentLockReleasedProbe.IsReleased(cooldownPath));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
