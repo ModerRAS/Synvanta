@@ -130,6 +130,53 @@ public sealed class LedgerFileStoreEngineTests
     }
 
     [Fact]
+    public void Fault_between_backup_and_replacement_keeps_previous_target_readable()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "ledger.json");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, "previous");
+            var writtenBefore = File.GetLastWriteTimeUtc(path);
+            LedgerFileStoreEngine.FaultHookForTests = () => throw new IOException("injected fault between backup and replacement");
+            var ok = LedgerFileStoreEngine.TryWriteTextAtomic(path, "new");
+            Assert.False(ok);
+            // The previous target was never moved aside, so it is still in place.
+            Assert.Equal(LedgerFileReadKind.Ok, LedgerFileStoreEngine.TryReadText(path, out var text));
+            Assert.Equal("previous", text);
+            Assert.Equal(writtenBefore, File.GetLastWriteTimeUtc(path));
+            Assert.Empty(Directory.GetFiles(dir, "*.bak"));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+        }
+        finally
+        {
+            LedgerFileStoreEngine.FaultHookForTests = null;
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Fault_before_replacement_without_previous_target_leaves_no_file()
+    {
+        var dir = TempDir();
+        var path = Path.Combine(dir, "ledger.json");
+        try
+        {
+            LedgerFileStoreEngine.FaultHookForTests = () => throw new IOException("injected fault before replacement");
+            Assert.False(LedgerFileStoreEngine.TryWriteTextAtomic(path, "new"));
+            Assert.False(File.Exists(path));
+            Assert.Empty(Directory.GetFiles(dir, "*.bak"));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+        }
+        finally
+        {
+            LedgerFileStoreEngine.FaultHookForTests = null;
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Read_only_target_is_rejected_before_any_move()
     {
         var dir = TempDir();

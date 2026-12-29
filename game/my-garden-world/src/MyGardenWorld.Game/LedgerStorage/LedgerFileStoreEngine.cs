@@ -61,15 +61,34 @@ public static class LedgerFileStoreEngine
     internal static Func<string, string, bool>? VerifyOverrideForTests;
 
     /// <summary>
+    /// Test-only seam: when set, invoked after the backup has been made (or after the
+    /// temporary file is written when there is no previous target) and immediately
+    /// before the atomic replacement, so tests can inject a failure in the gap
+    /// between backup and replacement and prove the previous target is never lost.
+    /// Production code never sets it.
+    /// </summary>
+    [ThreadStatic]
+    internal static Action? FaultHookForTests;
+
+    /// <summary>
     /// Writes through a unique temporary file in the same directory, flushes to disk,
-    /// moves the previous target aside to a backup, atomically moves the temporary
-    /// file over the target and verifies by reading the target back. If verification
-    /// fails (or an expected I/O failure occurs after the target was replaced) the
-    /// backup is moved back, restoring the previous target; if there was no previous
+    /// then replaces the target in one atomic step. The previous target is never
+    /// moved aside: while it is still in place a timestamp-preserving backup copy
+    /// is made, so a crash between
+    /// backup and replacement leaves the previous target readable at its path and
+    /// the backup is only an extra reference. The replacement is a single
+    /// <c>File.Move(temp, target, overwrite: true)</c> (rename semantics: atomic
+    /// within the volume on Windows and Unix). After replacement the target is
+    /// verified by reading it back; if verification fails (or an expected I/O
+    /// failure occurs after the replacement) the backup is atomically moved back
+    /// over the target, restoring the previous bytes; if there was no previous
     /// target the just-written target is deleted. Any expected I/O, permission or
     /// argument failure returns false; rollback is best-effort, so if the rollback
-    /// move itself fails a <c>.bak</c> file may remain beside the target and the
-    /// caller must still treat the write as failed.
+    /// move itself fails a <c>.bak</c> file may remain beside the target (it is
+    /// never read by <see cref="TryReadText"/>) and the caller must still treat the
+    /// write as failed. On success the backup is deleted best-effort; if that
+    /// delete fails the orphaned <c>.bak</c> is inert and the write still counts
+    /// as successful.
     /// </summary>
     public static bool TryWriteTextAtomic(string path, string text)
     {
@@ -94,8 +113,9 @@ public static class LedgerFileStoreEngine
             if (File.Exists(path))
             {
                 backup = Path.Combine(directory, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".bak");
-                File.Move(path, backup);
+                MakeBackup(path, backup);
             }
+            FaultHookForTests?.Invoke();
             File.Move(temporary, path, overwrite: true);
             temporary = string.Empty;
             replaced = true;
@@ -117,10 +137,16 @@ public static class LedgerFileStoreEngine
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            // Only restore when the previous target was moved aside (backup set) or
-            // the new content already replaced it; earlier failures leave the old
-            // target untouched.
-            if (backup.Length > 0 || replaced) RestorePrevious(path, backup);
+            // The previous target is never moved aside, so a failure before the
+            // atomic replacement leaves it intact and only the orphan backup needs
+            // cleaning. A failure after the replacement restores from the backup.
+            if (replaced) RestorePrevious(path, backup);
+            else if (backup.Length > 0)
+            {
+                try { if (File.Exists(backup)) File.Delete(backup); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
             return false;
         }
         finally
@@ -132,6 +158,19 @@ public static class LedgerFileStoreEngine
                 catch (UnauthorizedAccessException) { }
             }
         }
+    }
+
+    /// <summary>
+    /// Backs up the current target while it stays in place: a byte copy whose
+    /// last-write timestamp is reset to the original file's, so a rollback that
+    /// moves the backup back restores both bytes and timestamp. The backup is only
+    /// an extra reference; <see cref="TryReadText"/> never reads it.
+    /// </summary>
+    private static void MakeBackup(string path, string backup)
+    {
+        var writtenAt = File.GetLastWriteTimeUtc(path);
+        File.Copy(path, backup, overwrite: false);
+        File.SetLastWriteTimeUtc(backup, writtenAt);
     }
 
     private static bool ReadBackMatches(string path, string text)
