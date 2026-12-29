@@ -48,7 +48,7 @@ public sealed class FlowerRackMakeAttemptCoordinatorTests
         FlowerRackMakeAttemptCoordinator.Reserve(store, 2, "2026-12-28", 43, 1000);
         FlowerRackMakeAttemptCoordinator.MarkPending(store, 1);
         FlowerRackMakeAttemptCoordinator.MarkPending(store, 2);
-        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Rejected, FlowerRackMakeAttemptCoordinator.MarkRejected(store, 1, FlowerRackMakeRejectionCategory.MaterialShortage));
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Rejected, FlowerRackMakeAttemptCoordinator.MarkRejected(store, 1, FlowerRackMakeRejectionCategory.NoMaterial));
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.LockedUnknown, FlowerRackMakeAttemptCoordinator.MarkLockedUnknown(store, 2));
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.NotPending, FlowerRackMakeAttemptCoordinator.MarkConfirmed(store, 1));
     }

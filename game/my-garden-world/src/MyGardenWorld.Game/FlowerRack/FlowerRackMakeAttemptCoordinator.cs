@@ -44,7 +44,7 @@ public static class FlowerRackMakeAttemptCoordinator
                 _ => CoordinatorOutcome.Unavailable,
             };
         }
-        return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
+        return TryWriteAndVerify(store, transition.State!) ? CoordinatorOutcome.Reserved : CoordinatorOutcome.Unavailable;
     }
 
     public static CoordinatorOutcome MarkPending(IFlowerRackMakeAttemptStore store, long attemptId)
@@ -57,7 +57,7 @@ public static class FlowerRackMakeAttemptCoordinator
         var transition = FlowerRackMakeAttemptRules.MarkPending(read.Ledger, attemptId);
         if (!transition.Accepted)
             return transition.Reason == "flower-rack-make-attempt-not-reserved" ? CoordinatorOutcome.NotReserved : CoordinatorOutcome.Unavailable;
-        return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
+        return TryWriteAndVerify(store, transition.State!) ? CoordinatorOutcome.Pending : CoordinatorOutcome.Unavailable;
     }
 
     public static CoordinatorOutcome MarkConfirmed(IFlowerRackMakeAttemptStore store, long attemptId)
@@ -70,7 +70,7 @@ public static class FlowerRackMakeAttemptCoordinator
         var transition = FlowerRackMakeAttemptRules.MarkConfirmed(read.Ledger, attemptId);
         if (!transition.Accepted)
             return transition.Reason == "flower-rack-make-attempt-not-pending" ? CoordinatorOutcome.NotPending : CoordinatorOutcome.Unavailable;
-        return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
+        return TryWriteAndVerify(store, transition.State!) ? CoordinatorOutcome.Confirmed : CoordinatorOutcome.Unavailable;
     }
 
     public static CoordinatorOutcome MarkLockedUnknown(IFlowerRackMakeAttemptStore store, long attemptId)
@@ -83,7 +83,7 @@ public static class FlowerRackMakeAttemptCoordinator
         var transition = FlowerRackMakeAttemptRules.MarkLockedUnknown(read.Ledger, attemptId);
         if (!transition.Accepted)
             return transition.Reason == "flower-rack-make-attempt-not-pending" ? CoordinatorOutcome.NotPending : CoordinatorOutcome.Unavailable;
-        return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
+        return TryWriteAndVerify(store, transition.State!) ? CoordinatorOutcome.LockedUnknown : CoordinatorOutcome.Unavailable;
     }
 
     public static CoordinatorOutcome MarkRejected(IFlowerRackMakeAttemptStore store, long attemptId, FlowerRackMakeRejectionCategory category)
@@ -96,7 +96,7 @@ public static class FlowerRackMakeAttemptCoordinator
         var transition = FlowerRackMakeAttemptRules.MarkRejected(read.Ledger, attemptId, category);
         if (!transition.Accepted)
             return transition.Reason == "flower-rack-make-attempt-not-pending" ? CoordinatorOutcome.NotPending : CoordinatorOutcome.Unavailable;
-        return TryWriteAndVerify(store, transition.State) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
+        return TryWriteAndVerify(store, transition.State!) ? CoordinatorOutcome.Rejected : CoordinatorOutcome.Unavailable;
     }
 
     private static bool TryWriteAndVerify(IFlowerRackMakeAttemptStore store, FlowerRackMakeAttemptLedger state)
@@ -105,7 +105,7 @@ public static class FlowerRackMakeAttemptCoordinator
         {
             store.Write(state);
             var read = store.Read();
-            return read.Status == FlowerRackMakeAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Equals(state);
+            return read.Status == FlowerRackMakeAttemptFileStatus.Valid && read.Ledger is not null && read.Ledger.Entries.SequenceEqual(state.Entries);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return false; }

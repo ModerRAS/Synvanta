@@ -15,7 +15,7 @@ public sealed class FlowerRackMakeAttemptCodecTests
         var json = FlowerRackMakeAttemptCodec.Serialize(Sample());
         Assert.True(FlowerRackMakeAttemptCodec.TryDeserialize(json, out var ledger, out var error));
         Assert.Null(error);
-        Assert.True(Sample().Equals(ledger));
+        Assert.True(Sample().Entries.SequenceEqual(ledger!.Entries));
     }
 
     [Theory]
@@ -29,6 +29,19 @@ public sealed class FlowerRackMakeAttemptCodecTests
         Assert.False(FlowerRackMakeAttemptCodec.TryDeserialize(json, out var ledger, out var error));
         Assert.Null(ledger);
         Assert.NotNull(error);
+    }
+
+    [Theory]
+    [InlineData("2026-2-3")]
+    [InlineData("2026-02-30")]
+    [InlineData(" 2026-12-28")]
+    [InlineData("2026-12-28 ")]
+    [InlineData("2026/12/28")]
+    public void deserialize_rejects_non_canonical_day_key(string dayKey)
+    {
+        var json = $"{{\"version\":1,\"entries\":[{{\"attemptId\":1,\"dayKey\":\"{dayKey}\",\"artId\":42,\"sentUnixMs\":1000,\"phase\":\"Confirmed\",\"rejection\":-1}}]}}";
+        Assert.False(FlowerRackMakeAttemptCodec.TryDeserialize(json, out var ledger, out _));
+        Assert.Null(ledger);
     }
 
     [Fact]
