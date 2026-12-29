@@ -1,8 +1,14 @@
 using System.Collections.Immutable;
 using MyGardenWorld.Game.ActivityRewards;
+using MyGardenWorld.Game.BenefitBox;
+using MyGardenWorld.Game.ExperienceGuard;
 using MyGardenWorld.Game.MaterialShop;
+using MyGardenWorld.Game.Waterwheel;
 using MyGardenWorld.Rules.ActivityRewards;
+using MyGardenWorld.Rules.BenefitBox;
+using MyGardenWorld.Rules.ExperienceGuard;
 using MyGardenWorld.Rules.MaterialShop;
+using MyGardenWorld.Rules.GardenWater;
 using Xunit;
 
 namespace MyGardenWorld.Host.Tests;
@@ -66,12 +72,53 @@ public sealed class LedgerStatusScannerTests : IDisposable
     }
 
     [Fact]
-    public void Catalog_covers_all_43_stores_with_unique_file_names()
+    public void Catalog_covers_all_46_stores_with_unique_file_names()
     {
-        Assert.Equal(43, LedgerStatusScanner.Catalog.Count);
-        Assert.Equal(43, LedgerStatusScanner.Catalog.Select(entry => entry.FileName).Distinct().Count());
-        Assert.Equal(43, LedgerStatusScanner.Catalog.Select(entry => entry.Name).Distinct().Count());
+        Assert.Equal(46, LedgerStatusScanner.Catalog.Count);
+        Assert.Equal(46, LedgerStatusScanner.Catalog.Select(entry => entry.FileName).Distinct().Count());
+        Assert.Equal(46, LedgerStatusScanner.Catalog.Select(entry => entry.Name).Distinct().Count());
         Assert.All(LedgerStatusScanner.Catalog, entry => Assert.EndsWith(".json", entry.FileName));
+    }
+
+    [Fact]
+    public void Scan_reports_benefit_box_cooldown_missing_then_valid_in_custom_state_directory()
+    {
+        var cooldown = CatalogEntry("BenefitBoxFailureCooldown");
+        var missing = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "BenefitBoxFailureCooldown");
+        Assert.Equal("Missing", missing.Status);
+        Assert.Null(missing.EntryCount);
+        new BenefitBoxFailureCooldownStore(Path.Combine(_directory, cooldown.FileName)).Write(new BenefitBoxFailureCooldown(1_700_000_600_000L));
+        var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "BenefitBoxFailureCooldown");
+        Assert.Equal(cooldown.FileName, valid.FileName);
+        Assert.Equal("Valid", valid.Status);
+        Assert.Equal(1, valid.EntryCount);
+        Assert.Null(valid.Error);
+    }
+
+    [Fact]
+    public void Scan_reports_experience_guard_follow_state_valid_in_custom_state_directory()
+    {
+        var follow = CatalogEntry("ExperienceGuardFollowState");
+        new ExperienceGuardFollowStateStore(Path.Combine(_directory, follow.FileName)).Write(new ExperienceGuardFollowState(12, false, null, 12, 340.5m));
+        var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "ExperienceGuardFollowState");
+        Assert.Equal(follow.FileName, valid.FileName);
+        Assert.Equal("Valid", valid.Status);
+        Assert.Equal(1, valid.EntryCount);
+        Assert.Null(valid.Error);
+    }
+
+    [Fact]
+    public void Scan_reports_waterwheel_bucket_failure_entry_count_in_custom_state_directory()
+    {
+        var failures = CatalogEntry("WaterwheelBucketFailure");
+        new WaterwheelBucketFailureStore(Path.Combine(_directory, failures.FileName)).Write(ImmutableArray.Create(
+            new WaterwheelBucketFailureState("2026-12-28", 1, 1, 1_735_000_000_000L),
+            new WaterwheelBucketFailureState("2026-12-28", 2, 3, null)));
+        var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "WaterwheelBucketFailure");
+        Assert.Equal(failures.FileName, valid.FileName);
+        Assert.Equal("Valid", valid.Status);
+        Assert.Equal(2, valid.EntryCount);
+        Assert.Null(valid.Error);
     }
 
     public void Dispose()

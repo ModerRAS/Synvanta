@@ -97,7 +97,14 @@ public static class LedgerStatusScanner
         try
         {
             var ledger = read.GetType().GetProperty("Ledger")?.GetValue(read);
-            return ledger is null ? null : GetEntryCountFromLedger(ledger);
+            if (ledger is not null) return GetEntryCountFromLedger(ledger);
+            // Some stores expose the payload directly on the read result instead of a Ledger wrapper:
+            // WaterwheelBucketFailureFileRead carries Entries, and the single-value stores carry Cooldown/State.
+            var entries = read.GetType().GetProperty("Entries")?.GetValue(read);
+            if (entries is not null) return CountOf(entries);
+            var single = read.GetType().GetProperty("Cooldown")?.GetValue(read)
+                ?? read.GetType().GetProperty("State")?.GetValue(read);
+            return single is null ? null : 1;
         }
         catch (Exception)
         {
@@ -110,13 +117,24 @@ public static class LedgerStatusScanner
         try
         {
             var entries = ledger.GetType().GetProperty("Entries")?.GetValue(ledger);
-            if (entries is null) return null;
-            if (entries is ICollection collection) return collection.Count;
-            var countProperty = entries.GetType().GetProperty("Count");
-            if (countProperty is not null && countProperty.GetValue(entries) is int count) return count;
-            var lengthProperty = entries.GetType().GetProperty("Length");
-            if (lengthProperty is not null && lengthProperty.GetValue(entries) is int length) return length;
-            if (entries is IEnumerable enumerable)
+            return entries is null ? null : CountOf(entries);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static int? CountOf(object value)
+    {
+        try
+        {
+            if (value is ICollection collection) return collection.Count;
+            var countProperty = value.GetType().GetProperty("Count");
+            if (countProperty is not null && countProperty.GetValue(value) is int count) return count;
+            var lengthProperty = value.GetType().GetProperty("Length");
+            if (lengthProperty is not null && lengthProperty.GetValue(value) is int length) return length;
+            if (value is IEnumerable enumerable)
             {
                 var total = 0;
                 foreach (var _ in enumerable) total++;

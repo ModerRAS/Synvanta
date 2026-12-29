@@ -24,6 +24,9 @@ public sealed class LedgerCatalogArchitectureTests
         Assert.Equal(1, LedgerCatalog.All.Count(entry => entry.Kind == LedgerCatalogKind.FileStateSource));
         Assert.Equal(LedgerCatalog.All.Count, LedgerCatalog.All.Select(entry => entry.Key).Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(LedgerCatalog.All.Count, LedgerCatalog.All.Select(entry => entry.StoreType).Distinct().Count());
+        Assert.Equal(46, LedgerCatalog.Probeable.Count);
+        Assert.Equal(46, LedgerCatalog.Probeable.Select(entry => entry.FileName).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(LedgerCatalog.All.Where(entry => entry.Kind == LedgerCatalogKind.FileStore), entry => Assert.True(entry.Probeable));
         foreach (var entry in LedgerCatalog.All.Where(entry => entry.Probeable))
         {
             Assert.Equal(LedgerCatalogKind.FileStore, entry.Kind);
@@ -33,6 +36,7 @@ public sealed class LedgerCatalogArchitectureTests
         }
         foreach (var entry in LedgerCatalog.All.Where(entry => !entry.Probeable))
         {
+            Assert.Equal(LedgerCatalogKind.FileStateSource, entry.Kind);
             Assert.Null(entry.FileName);
             Assert.False(string.IsNullOrWhiteSpace(entry.NonProbeableReason));
         }
@@ -63,5 +67,17 @@ public sealed class LedgerCatalogArchitectureTests
         var source = string.Concat(Directory.GetFiles(Path.Combine(HostRoot(), "Compositions"), "*.cs").Select(File.ReadAllText));
         foreach (var entry in LedgerCatalog.All.Where(entry => entry.Kind == LedgerCatalogKind.FileStore))
             Assert.Contains($"RegisterFileStoreOnce(() => new {entry.Key}(", source);
+    }
+
+    [Fact]
+    public void Every_composition_registration_uses_a_catalogued_store_type()
+    {
+        var source = string.Concat(Directory.GetFiles(Path.Combine(HostRoot(), "Compositions"), "*.cs").Select(File.ReadAllText));
+        var catalogued = LedgerCatalog.All.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+        var registered = System.Text.RegularExpressions.Regex.Matches(source, @"RegisterFileStoreOnce\(\(\) => new (\w+)\(")
+            .Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal).ToArray();
+        Assert.NotEmpty(registered);
+        Assert.Equal(46, registered.Length);
+        Assert.All(registered, name => Assert.Contains(name, catalogued));
     }
 }

@@ -65,9 +65,9 @@ public static class LedgerCatalog
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.ShareRewards.ShareRewardCultivationCooldownFileStore>("ShareRewardCultivationCooldown", "share-reward-cultivation-cooldown.json"),
         LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.Pearl.PearlHireAttemptFileStore>("PearlHireAttempt", "pearl-hire-attempt.json"),
         new LedgerCatalogDescriptor(typeof(MyGardenWorld.Game.FlowerUpgrade.FlowerUpgradeGuardFileStateSource).Name, "FlowerUpgradeGuardFileStateSource", null, typeof(MyGardenWorld.Game.FlowerUpgrade.FlowerUpgradeGuardFileStateSource), LedgerCatalogKind.FileStateSource, false, "Adapter over FlowerUpgradeGuardLedgerFileStore and FlowerUpgradeGuardCooldownFileStore; no single file to probe."),
-        new LedgerCatalogDescriptor(typeof(MyGardenWorld.Game.BenefitBox.BenefitBoxFailureCooldownStore).Name, "BenefitBoxFailureCooldown", null, typeof(MyGardenWorld.Game.BenefitBox.BenefitBoxFailureCooldownStore), LedgerCatalogKind.FileStore, false, "Caller-supplied path only; no canonical state-directory file name to probe."),
-        new LedgerCatalogDescriptor(typeof(MyGardenWorld.Game.ExperienceGuard.ExperienceGuardFollowStateStore).Name, "ExperienceGuardFollowState", null, typeof(MyGardenWorld.Game.ExperienceGuard.ExperienceGuardFollowStateStore), LedgerCatalogKind.FileStore, false, "Caller-supplied path only; no canonical state-directory file name to probe."),
-        new LedgerCatalogDescriptor(typeof(MyGardenWorld.Game.Waterwheel.WaterwheelBucketFailureStore).Name, "WaterwheelBucketFailure", null, typeof(MyGardenWorld.Game.Waterwheel.WaterwheelBucketFailureStore), LedgerCatalogKind.FileStore, false, "Caller-supplied path only; no canonical state-directory file name to probe.")
+        LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.BenefitBox.BenefitBoxFailureCooldownStore>("BenefitBoxFailureCooldown", "benefit-box-failure-cooldown.json"),
+        LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.ExperienceGuard.ExperienceGuardFollowStateStore>("ExperienceGuardFollowState", "experience-guard-follow-state.json"),
+        LedgerCatalogDescriptor.FileStore<MyGardenWorld.Game.Waterwheel.WaterwheelBucketFailureStore>("WaterwheelBucketFailure", "waterwheel-bucket-failure.json")
     ];
 
     /// <summary>Direct FileStores that the read-only scanner can probe by file name.</summary>
