@@ -82,7 +82,7 @@ public static class FlowerRackSellAttemptCodec
                 default: return false;
             }
         }
-        if (count != 7 || dayKey is null || sellKey is null) return false;
+        if (count != 7 || dayKey is null || !FlowerRackSellAttemptRules.IsValidDayKey(dayKey) || sellKey is null) return false;
         entry = new(attemptId, dayKey, sellKey, plannedItemCount, sentUnixMs, (FlowerRackSellAttemptPhase)phase, rejection);
         return true;
     }

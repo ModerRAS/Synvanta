@@ -85,4 +85,26 @@ public sealed class FlowerRackSellAttemptCodecTests
     public void serialize_rejects_invalid_ledger() => Assert.Throws<ArgumentException>(() =>
         FlowerRackSellAttemptCodec.Serialize(new FlowerRackSellAttemptLedger(ImmutableArray.Create(
             new FlowerRackSellAttemptEntry(1, " ", "sell-batch-1", 3, 1000, FlowerRackSellAttemptPhase.Reserved, -1)))));
+
+    [Theory]
+    [InlineData("2026-2-3")]
+    [InlineData("2026-02-30")]
+    [InlineData(" 2026-12-28")]
+    [InlineData("2026-12-28 ")]
+    [InlineData("2026/12/28")]
+    public void deserialize_rejects_non_canonical_day_key(string dayKey)
+    {
+        var json = "{\"version\":1,\"entries\":[{\"attemptId\":1,\"dayKey\":" + "\"" + dayKey + "\"" + ",\"sellKey\":\"sell-batch-1\",\"plannedItemCount\":3,\"sentUnixMs\":1000,\"phase\":1,\"rejection\":-1}]}";
+        Assert.False(FlowerRackSellAttemptCodec.TryDeserialize(json, out var ledger, out var error));
+        Assert.Null(ledger);
+        Assert.NotNull(error);
+    }
+
+    [Theory]
+    [InlineData("2026-2-3")]
+    [InlineData("2026-02-30")]
+    [InlineData("2026-12-28 ")]
+    public void serialize_rejects_non_canonical_day_key(string dayKey) => Assert.Throws<ArgumentException>(() =>
+        FlowerRackSellAttemptCodec.Serialize(new FlowerRackSellAttemptLedger(ImmutableArray.Create(
+            new FlowerRackSellAttemptEntry(1, dayKey, "sell-batch-1", 3, 1000, FlowerRackSellAttemptPhase.Reserved, -1)))));
 }

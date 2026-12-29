@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 
+using System.Globalization;
+
 namespace MyGardenWorld.Rules.FlowerRack;
 
 public enum FlowerRackSellAttemptPhase
@@ -67,18 +69,21 @@ public sealed record FlowerRackSellAttemptTransition(bool Accepted, string Reaso
 public static class FlowerRackSellAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
     public const int NoRejection = -1;
 
-    public static bool IsValid(FlowerRackSellAttemptLedger? state)
+    public static bool IsValid(FlowerRackSellAttemptLedger? state) => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(FlowerRackSellAttemptLedger? state, int maxEntries)
     {
-        if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (state is null || state.Entries.IsDefault || maxEntries < 0) return false;
+        if (state.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var seenKeys = new HashSet<(string, string)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
-                || string.IsNullOrWhiteSpace(entry.DayKey) || string.IsNullOrWhiteSpace(entry.SellKey) || entry.PlannedItemCount <= 0
+                || !IsValidDayKey(entry.DayKey) || string.IsNullOrWhiteSpace(entry.SellKey) || entry.PlannedItemCount <= 0
                 || entry.Phase is < FlowerRackSellAttemptPhase.Reserved or > FlowerRackSellAttemptPhase.Rejected
                 || (entry.Phase == FlowerRackSellAttemptPhase.Rejected
                     ? entry.Rejection is < (int)FlowerRackSellRejectionCategory.ServerRejected or > (int)FlowerRackSellRejectionCategory.SnapshotUnknown
@@ -89,10 +94,105 @@ public static class FlowerRackSellAttemptRules
         return true;
     }
 
+    /// <summary>Strict canonical <c>yyyy-MM-dd</c> day key: exact format, a real calendar
+    /// date, and a round-trip through <see cref="DateOnly"/> in invariant culture. Non-canonical
+    /// values such as <c>2026-2-3</c>, <c>2026-02-30</c> or padded keys are rejected.</summary>
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    /// <summary>Nonblank sell key.</summary>
+    public static bool IsValidSellKey(string? sellKey) => !string.IsNullOrWhiteSpace(sellKey);
+
+    /// <summary>Strict canonical <c>yyyy-MM</c> month key used for archive shards.</summary>
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    /// <summary>Splits a valid live ledger into entries kept live and entries archivable on
+    /// <paramref name="currentDayKey"/>: only Confirmed or Rejected entries whose DayKey is
+    /// strictly earlier (by at least one calendar day) than the current day are archivable.
+    /// Reserved, Pending and LockedUnknown entries, and same-day or future terminal entries,
+    /// stay live. Order is preserved in both outputs.</summary>
+    public static bool TryPartition(FlowerRackSellAttemptLedger? state, string? currentDayKey,
+        out FlowerRackSellAttemptLedger? kept, out FlowerRackSellAttemptLedger? archivable)
+    {
+        kept = null; archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey!, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var current)) return false;
+        var keptEntries = new List<FlowerRackSellAttemptEntry>();
+        var archivableEntries = new List<FlowerRackSellAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            var archivableEntry = entry.Phase is FlowerRackSellAttemptPhase.Confirmed or FlowerRackSellAttemptPhase.Rejected
+                && DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)
+                && entryDay < current;
+            (archivableEntry ? archivableEntries : keptEntries).Add(entry);
+        }
+        kept = new FlowerRackSellAttemptLedger(ImmutableArray.CreateRange(keptEntries));
+        archivable = new FlowerRackSellAttemptLedger(ImmutableArray.CreateRange(archivableEntries));
+        return true;
+    }
+
+    public static bool TryMergeArchive(FlowerRackSellAttemptLedger? archive, IReadOnlyList<FlowerRackSellAttemptEntry>? incoming,
+        out FlowerRackSellAttemptLedger? merged) =>
+        TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    /// <summary>Merges terminal incoming entries into a monthly archive shard under
+    /// <paramref name="maxEntries"/>. Only Confirmed or Rejected entries may be archived;
+    /// a dirty phase, an invalid rejection, an AttemptId already present with different
+    /// content, or a (DayKey, SellKey) business-key conflict rejects the whole merge.
+    /// An entry completely identical to one already in the archive is skipped, so
+    /// retrying an archive run is idempotent. The result is AttemptId strictly ascending
+    /// with unique ids.</summary>
+    public static bool TryMergeArchive(FlowerRackSellAttemptLedger? archive, IReadOnlyList<FlowerRackSellAttemptEntry>? incoming,
+        int maxEntries, out FlowerRackSellAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries <= 0) return false;
+        var byKey = new Dictionary<(string, string), FlowerRackSellAttemptEntry>();
+        var seenAttemptIds = new HashSet<long>();
+        foreach (var existing in archive!.Entries)
+        {
+            if (existing.Phase is not (FlowerRackSellAttemptPhase.Confirmed or FlowerRackSellAttemptPhase.Rejected)) return false;
+            if (!seenAttemptIds.Add(existing.AttemptId)) return false;
+            byKey[(existing.DayKey, existing.SellKey)] = existing;
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || entry.AttemptId < 1 || !IsValidDayKey(entry.DayKey)
+                || string.IsNullOrWhiteSpace(entry.SellKey) || entry.PlannedItemCount <= 0 || entry.SentUnixMs < 0
+                || entry.Phase is not (FlowerRackSellAttemptPhase.Confirmed or FlowerRackSellAttemptPhase.Rejected)
+                || (entry.Phase == FlowerRackSellAttemptPhase.Rejected
+                    ? entry.Rejection is < (int)FlowerRackSellRejectionCategory.ServerRejected or > (int)FlowerRackSellRejectionCategory.SnapshotUnknown
+                    : entry.Rejection != NoRejection)) return false;
+            if (byKey.TryGetValue((entry.DayKey, entry.SellKey), out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!seenAttemptIds.Add(entry.AttemptId)) return false;
+            byKey[(entry.DayKey, entry.SellKey)] = entry;
+        }
+        if (byKey.Count > maxEntries) return false;
+        var sorted = byKey.Values.OrderBy(e => e.AttemptId).ToArray();
+        for (var i = 1; i < sorted.Length; i++) if (sorted[i].AttemptId <= sorted[i - 1].AttemptId) return false;
+        var candidate = new FlowerRackSellAttemptLedger(ImmutableArray.CreateRange(sorted));
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
+
     public static FlowerRackSellAttemptTransition Reserve(FlowerRackSellAttemptLedger? state, long attemptId, string dayKey, string sellKey, int plannedItemCount, long sentUnixMs)
     {
         if (!IsValid(state)) return Rejected(state, "flower-rack-sell-attempt-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || string.IsNullOrWhiteSpace(sellKey) || plannedItemCount <= 0 || sentUnixMs < 0)
+        if (attemptId <= 0 || !IsValidDayKey(dayKey) || string.IsNullOrWhiteSpace(sellKey) || plannedItemCount <= 0 || sentUnixMs < 0)
             return Rejected(state, "flower-rack-sell-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-sell-attempt-id-already-recorded");
         if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "flower-rack-sell-attempt-id-not-increasing");
@@ -146,14 +246,14 @@ public static class FlowerRackSellAttemptRules
     /// <summary>Sell keys attempted on a day, feeding the one-attempt-per-(day, sell) gate.</summary>
     public static IReadOnlyList<string> AttemptedSellKeysForDay(FlowerRackSellAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<string>();
+        if (!IsValid(state) || !IsValidDayKey(dayKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey).Select(e => e.SellKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>Sell keys locked by an unknown result on a day; never retried that day.</summary>
     public static IReadOnlyList<string> LockedSellKeysForDay(FlowerRackSellAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<string>();
+        if (!IsValid(state) || !IsValidDayKey(dayKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == FlowerRackSellAttemptPhase.LockedUnknown).Select(e => e.SellKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
     }
 
