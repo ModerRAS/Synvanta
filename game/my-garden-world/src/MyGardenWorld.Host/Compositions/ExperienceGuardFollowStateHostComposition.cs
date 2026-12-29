@@ -21,7 +21,7 @@ public static class ExperienceGuardFollowStateHostComposition
         if (string.IsNullOrWhiteSpace(configuration.FollowStateStorePath))
             throw new ArgumentException("Follow state store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new ExperienceGuardFollowStateStore(configuration.FollowStateStorePath));
+        services.RegisterFileStoreOnce(() => new ExperienceGuardFollowStateStore(configuration.FollowStateStorePath), configuration.FollowStateStorePath);
         return services;
     }
 }

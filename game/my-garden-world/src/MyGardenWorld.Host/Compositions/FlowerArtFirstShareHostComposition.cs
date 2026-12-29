@@ -21,7 +21,7 @@ public static class FlowerArtFirstShareHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new FlowerArtFirstShareFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new FlowerArtFirstShareFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

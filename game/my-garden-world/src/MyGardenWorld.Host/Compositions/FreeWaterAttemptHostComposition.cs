@@ -21,7 +21,7 @@ public static class FreeWaterAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new FreeWaterAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new FreeWaterAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

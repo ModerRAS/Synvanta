@@ -22,7 +22,7 @@ public static class CultivationActivityHostComposition
             throw new ArgumentException("Attempt and cooldown store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
         services.RegisterFileStoreOnce(() => new CultivationAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
-        services.AddSingleton(_ => new CultivationCooldownFileStore(configuration.CooldownStorePath));
+        services.RegisterFileStoreOnce(() => new CultivationCooldownFileStore(configuration.CooldownStorePath), configuration.CooldownStorePath);
         return services;
     }
 }

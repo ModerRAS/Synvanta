@@ -21,7 +21,7 @@ public static class CustomerOrderSubmitAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new CustomerOrderSubmitAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new CustomerOrderSubmitAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

@@ -18,7 +18,7 @@ public static class FlowerRackGoldCollectAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptFilePath))
             throw new ArgumentException("A nonblank flower-rack gold-collect attempt file path is required.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new FlowerRackGoldCollectAttemptFileStore(configuration.AttemptFilePath));
+        services.RegisterFileStoreOnce(() => new FlowerRackGoldCollectAttemptFileStore(configuration.AttemptFilePath), configuration.AttemptFilePath);
         return services;
     }
 }

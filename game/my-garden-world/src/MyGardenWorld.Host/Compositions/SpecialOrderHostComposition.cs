@@ -30,9 +30,9 @@ public static class SpecialOrderHostComposition
             throw new ArgumentException("All store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
         services.RegisterFileStoreOnce(() => new SpecialOrderHandinAttemptFileStore(configuration.HandinAttemptStorePath), configuration.HandinAttemptStorePath);
-        services.AddSingleton(_ => new SpecialOrderVideoFailureCooldownFileStore(configuration.VideoFailureCooldownStorePath));
-        services.AddSingleton(_ => new SpecialOrderStockFreezeFileStore(configuration.StockFreezeStorePath));
-        services.AddSingleton(_ => new CustomerOrderRejectCooldownFileStore(configuration.CustomerOrderRejectCooldownStorePath));
+        services.RegisterFileStoreOnce(() => new SpecialOrderVideoFailureCooldownFileStore(configuration.VideoFailureCooldownStorePath), configuration.VideoFailureCooldownStorePath);
+        services.RegisterFileStoreOnce(() => new SpecialOrderStockFreezeFileStore(configuration.StockFreezeStorePath), configuration.StockFreezeStorePath);
+        services.RegisterFileStoreOnce(() => new CustomerOrderRejectCooldownFileStore(configuration.CustomerOrderRejectCooldownStorePath), configuration.CustomerOrderRejectCooldownStorePath);
         return services;
     }
 }

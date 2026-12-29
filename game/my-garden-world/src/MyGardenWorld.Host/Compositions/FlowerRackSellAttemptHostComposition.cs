@@ -18,7 +18,7 @@ public static class FlowerRackSellAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptFilePath))
             throw new ArgumentException("A nonblank flower-rack sell attempt file path is required.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new FlowerRackSellAttemptFileStore(configuration.AttemptFilePath));
+        services.RegisterFileStoreOnce(() => new FlowerRackSellAttemptFileStore(configuration.AttemptFilePath), configuration.AttemptFilePath);
         return services;
     }
 }

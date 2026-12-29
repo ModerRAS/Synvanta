@@ -21,7 +21,7 @@ public static class GardenLandActionAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new GardenLandActionAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new GardenLandActionAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

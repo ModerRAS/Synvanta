@@ -35,7 +35,7 @@ public sealed class HostLayoutArchitectureTests
         foreach (var file in files)
         {
             var name = Path.GetFileName(file);
-            Assert.True(name.EndsWith("HostComposition.cs", StringComparison.Ordinal) || name == "HostFileStoreRegistration.cs", name);
+            Assert.True(name.EndsWith("HostComposition.cs", StringComparison.Ordinal) || name is "HostFileStoreRegistration.cs" or "LedgerCatalog.cs", name);
         }
     }
 

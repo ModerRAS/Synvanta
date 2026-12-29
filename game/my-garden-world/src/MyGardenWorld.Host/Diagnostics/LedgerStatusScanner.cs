@@ -40,55 +40,10 @@ public sealed record LedgerCatalogEntry(string TypeName, string Name, string Fil
 /// </summary>
 public static class LedgerStatusScanner
 {
-    public static IReadOnlyList<LedgerCatalogEntry> Catalog { get; } = new LedgerCatalogEntry[]
-    {
-        Entry<FlowerRackSellAttemptFileStore>("FlowerRackSellAttempt", "flower-rack-sell-attempt.json"),
-        Entry<FlowerRackMakeAttemptFileStore>("FlowerRackMakeAttempt", "flower-rack-make-attempt.json"),
-        Entry<FlowerRackGoldCollectAttemptFileStore>("FlowerRackGoldCollectAttempt", "flower-rack-gold-collect-attempt.json"),
-        Entry<WeeklyRewardRoundBudgetFileStore>("WeeklyRewardRoundBudget", "weekly-reward-round-budget.json"),
-        Entry<FlowerArtFirstShareFileStore>("FlowerArtFirstShare", "flower-art-first-share.json"),
-        Entry<WeeklyRewardClaimAttemptFileStore>("WeeklyRewardClaimAttempt", "weekly-reward-claim-attempt.json"),
-        Entry<WeeklyRewardActionCooldownFileStore>("WeeklyRewardActionCooldown", "weekly-reward-action-cooldown.json"),
-        Entry<CustomerOrderSubmitAttemptFileStore>("CustomerOrderSubmitAttempt", "customer-order-submit-attempt.json"),
-        Entry<CustomerOrderRejectCooldownFileStore>("CustomerOrderRejectCooldown", "customer-order-reject-cooldown.json"),
-        Entry<WaterwheelBucketGenerationFileStore>("WaterwheelBucketGeneration", "waterwheel-bucket-generation.json"),
-        Entry<BenefitBoxDrawAttemptFileStore>("BenefitBoxDrawAttempt", "benefit-box-draw-attempt.json"),
-        Entry<CultivationCooldownFileStore>("CultivationCooldown", "cultivation-cooldown.json"),
-        Entry<CultivationAttemptFileStore>("CultivationAttempt", "cultivation-attempt.json"),
-        Entry<MonthFlowerAttemptFileStore>("MonthFlowerAttempt", "month-flower-attempt.json"),
-        Entry<CyclicNoteAttemptFileStore>("CyclicNoteAttempt", "cyclic-note-attempt.json"),
-        Entry<YzCallAttemptFileStore>("YzCallAttempt", "yzcall-attempt.json"),
-        Entry<VideoRewardAttemptFileStore>("VideoRewardAttempt", "video-reward-attempt.json"),
-        Entry<TeamOrderPaidRenewAttemptFileStore>("TeamOrderPaidRenewAttempt", "team-order-paid-renew-attempt.json"),
-        Entry<MailAttemptFileStore>("MailAttempt", "mail-attempt.json"),
-        Entry<GardenLandHarvestAttemptFileStore>("GardenLandHarvestAttempt", "garden-land-harvest-attempt.json"),
-        Entry<PalaceOrderShortageFileStore>("PalaceOrderShortage", "palace-order-shortage.json"),
-        Entry<GardenLandActionAttemptFileStore>("GardenLandActionAttempt", "garden-land-action-attempt.json"),
-        Entry<CyclicNoteRewardEvidenceFileStore>("CyclicNoteRewardEvidence", "cyclic-note-reward-evidence.json"),
-        Entry<PalaceOrderReservationFileStore>("PalaceOrderReservation", "palace-order-reservation.json"),
-        Entry<FlowerUpgradeAttemptFileStore>("FlowerUpgradeAttempt", "flower-upgrade-attempt.json"),
-        Entry<MainTaskRewardAttemptFileStore>("MainTaskRewardAttempt", "main-task-reward-attempt.json"),
-        Entry<WaterwheelBucketAttemptFileStore>("WaterwheelBucketAttempt", "waterwheel-bucket-attempt.json"),
-        Entry<CyclicStoryAttemptFileStore>("CyclicStoryAttempt", "cyclic-story-attempt.json"),
-        Entry<MainTaskRewardRoundFileStore>("MainTaskRewardRound", "main-task-reward-round.json"),
-        Entry<FlowerUpgradeGuardLedgerFileStore>("FlowerUpgradeGuardLedger", "flower-upgrade-guard-ledger.json"),
-        Entry<FlowerUpgradeGuardCooldownFileStore>("FlowerUpgradeGuardCooldown", "flower-upgrade-guard-cooldown.json"),
-        Entry<SpecialOrderVideoFailureCooldownFileStore>("SpecialOrderVideoFailureCooldown", "special-order-video-failure-cooldown.json"),
-        Entry<FreeWaterAttemptFileStore>("FreeWaterAttempt", "free-water-attempt.json"),
-        Entry<SpecialOrderStockFreezeFileStore>("SpecialOrderStockFreeze", "special-order-stock-freeze.json"),
-        Entry<SpecialOrderHandinAttemptFileStore>("SpecialOrderHandinAttempt", "special-order-handin-attempt.json"),
-        Entry<MaterialShopPurchaseAttemptFileStore>("MaterialShopPurchaseAttempt", "material-shop-purchase-attempt.json"),
-        Entry<MaterialShopRefreshAttemptFileStore>("MaterialShopRefreshAttempt", "material-shop-refresh-attempt.json"),
-        Entry<PearlDailyFreeAttemptFileStore>("PearlDailyFreeAttempt", "pearl-daily-free-attempt.json"),
-        Entry<ResidentMilestoneAttemptFileStore>("ResidentMilestoneAttempt", "resident-milestone-attempt.json"),
-        Entry<ShareRewardAttemptFileStore>("ShareRewardAttempt", "share-reward-attempt.json"),
-        Entry<ResidentOrderSubmitAttemptFileStore>("ResidentOrderSubmitAttempt", "resident-order-submit-attempt.json"),
-        Entry<ShareRewardCultivationCooldownFileStore>("ShareRewardCultivationCooldown", "share-reward-cultivation-cooldown.json"),
-        Entry<PearlHireAttemptFileStore>("PearlHireAttempt", "pearl-hire-attempt.json"),
-    };
+    public static IReadOnlyList<LedgerCatalogEntry> Catalog { get; } = LedgerCatalog.Probeable
+        .Select(entry => new LedgerCatalogEntry(entry.Key, entry.DisplayName, entry.FileName!, entry.StoreType))
+        .ToArray();
 
-    private static LedgerCatalogEntry Entry<T>(string name, string fileName) where T : class
-        => new(typeof(T).Name, name, fileName, typeof(T));
 
     public static IReadOnlyList<LedgerStatusEntry> Scan(string stateDirectory)
     {

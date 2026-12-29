@@ -21,7 +21,7 @@ public static class FlowerRackMakeAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new FlowerRackMakeAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new FlowerRackMakeAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

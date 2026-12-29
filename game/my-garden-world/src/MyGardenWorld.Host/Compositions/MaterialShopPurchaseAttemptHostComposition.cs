@@ -21,7 +21,7 @@ public static class MaterialShopPurchaseAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new MaterialShopPurchaseAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new MaterialShopPurchaseAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

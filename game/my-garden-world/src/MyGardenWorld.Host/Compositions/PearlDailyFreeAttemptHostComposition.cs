@@ -21,7 +21,7 @@ public static class PearlDailyFreeAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new PearlDailyFreeAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new PearlDailyFreeAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

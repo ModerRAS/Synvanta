@@ -21,7 +21,7 @@ public static class WaterwheelBucketAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.AddSingleton(_ => new WaterwheelBucketAttemptFileStore(configuration.AttemptStorePath));
+        services.RegisterFileStoreOnce(() => new WaterwheelBucketAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
         return services;
     }
 }

@@ -22,7 +22,7 @@ public static class MainTaskRewardHostComposition
             throw new ArgumentException("Attempt and round store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
         services.RegisterFileStoreOnce(() => new MainTaskRewardAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
-        services.AddSingleton(_ => new MainTaskRewardRoundFileStore(configuration.RoundStorePath));
+        services.RegisterFileStoreOnce(() => new MainTaskRewardRoundFileStore(configuration.RoundStorePath), configuration.RoundStorePath);
         return services;
     }
 }

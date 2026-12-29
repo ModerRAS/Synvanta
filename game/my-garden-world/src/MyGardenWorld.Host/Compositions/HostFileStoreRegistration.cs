@@ -19,6 +19,8 @@ public static class HostFileStoreRegistration
         ArgumentNullException.ThrowIfNull(factory);
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("A nonblank explicit file store path is required.", nameof(path));
+        if (LedgerCatalog.Find(typeof(TStore)) is null)
+            throw new InvalidOperationException($"File store {typeof(TStore).Name} is not registered in LedgerCatalog; register it in the catalog before composing it.");
         var fullPath = Path.GetFullPath(path);
         var existing = services.FirstOrDefault(descriptor =>
             descriptor.ImplementationInstance is FileStorePathRegistration registration && registration.StoreType == typeof(TStore));
