@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.FlowerRack;
 
@@ -69,6 +70,30 @@ public static class FlowerRackGoldCollectAttemptRules
     public const int MaxKeptAttempts = 500;
     public const int NoRejection = -1;
 
+    public const int MaxArchivedAttemptsPerMonth = 500;
+
+    /// <summary>Strict canonical <c>yyyy-MM-dd</c> check: exact format and round-trip equality under InvariantCulture.</summary>
+    public static bool IsCanonicalDayKey(string? dayKey)
+    {
+        if (string.IsNullOrEmpty(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && string.Equals(parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), dayKey, StringComparison.Ordinal);
+    }
+
+    public static bool TryParseDayKey(string? dayKey, out DateOnly date)
+    {
+        date = default;
+        if (!IsCanonicalDayKey(dayKey)) return false;
+        return DateOnly.TryParseExact(dayKey!, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+    }
+
+    /// <summary>Canonical <c>yyyy-MM</c> month key for a canonical day key, or null when invalid.</summary>
+    public static string? MonthKeyOf(string? dayKey)
+    {
+        if (!TryParseDayKey(dayKey, out var date)) return null;
+        return date.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+    }
+
     public static bool IsValid(FlowerRackGoldCollectAttemptLedger? state)
     {
         if (state is null || state.Entries.IsDefault) return false;
@@ -78,7 +103,7 @@ public static class FlowerRackGoldCollectAttemptRules
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
-                || string.IsNullOrWhiteSpace(entry.DayKey) || string.IsNullOrWhiteSpace(entry.CollectKey) || entry.PlannedMatureGold <= 0
+                || !IsCanonicalDayKey(entry.DayKey) || string.IsNullOrWhiteSpace(entry.CollectKey) || entry.PlannedMatureGold <= 0
                 || entry.Phase is < FlowerRackGoldCollectAttemptPhase.Reserved or > FlowerRackGoldCollectAttemptPhase.Rejected
                 || (entry.Phase == FlowerRackGoldCollectAttemptPhase.Rejected
                     ? entry.Rejection is < (int)FlowerRackGoldCollectRejectionCategory.ServerRejected or > (int)FlowerRackGoldCollectRejectionCategory.SnapshotUnknown
@@ -92,7 +117,7 @@ public static class FlowerRackGoldCollectAttemptRules
     public static FlowerRackGoldCollectAttemptTransition Reserve(FlowerRackGoldCollectAttemptLedger? state, long attemptId, string dayKey, string collectKey, int plannedMatureGold, long sentUnixMs)
     {
         if (!IsValid(state)) return Rejected(state, "flower-rack-gold-collect-attempt-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || string.IsNullOrWhiteSpace(collectKey) || plannedMatureGold <= 0 || sentUnixMs < 0)
+        if (attemptId <= 0 || !IsCanonicalDayKey(dayKey) || string.IsNullOrWhiteSpace(collectKey) || plannedMatureGold <= 0 || sentUnixMs < 0)
             return Rejected(state, "flower-rack-gold-collect-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-rack-gold-collect-attempt-id-already-recorded");
         if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "flower-rack-gold-collect-attempt-id-not-increasing");
@@ -146,15 +171,85 @@ public static class FlowerRackGoldCollectAttemptRules
     /// <summary>Collect keys attempted on a day, feeding the one-attempt-per-(day, collect) gate.</summary>
     public static IReadOnlyList<string> AttemptedCollectKeysForDay(FlowerRackGoldCollectAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<string>();
+        if (!IsValid(state) || !IsCanonicalDayKey(dayKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey).Select(e => e.CollectKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>Collect keys locked by an unknown result on a day; never retried that day.</summary>
     public static IReadOnlyList<string> LockedCollectKeysForDay(FlowerRackGoldCollectAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<string>();
+        if (!IsValid(state) || !IsCanonicalDayKey(dayKey)) return Array.Empty<string>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == FlowerRackGoldCollectAttemptPhase.LockedUnknown).Select(e => e.CollectKey).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>Splits a valid live ledger into archivable entries (Confirmed/Rejected with DayKey strictly
+    /// before <paramref name="currentDayKey"/>) grouped by month key, and the remaining live entries.</summary>
+    public static bool TryPartitionArchivable(FlowerRackGoldCollectAttemptLedger? state, string? currentDayKey,
+        out IReadOnlyDictionary<string, IReadOnlyList<FlowerRackGoldCollectAttemptEntry>> byMonth,
+        out FlowerRackGoldCollectAttemptLedger remaining)
+    {
+        byMonth = Array.Empty<KeyValuePair<string, IReadOnlyList<FlowerRackGoldCollectAttemptEntry>>>().ToDictionary(kv => kv.Key, kv => kv.Value);
+        remaining = FlowerRackGoldCollectAttemptLedger.Empty;
+        if (!IsValid(state) || !TryParseDayKey(currentDayKey, out var current)) return false;
+        var grouped = new SortedDictionary<string, List<FlowerRackGoldCollectAttemptEntry>>(StringComparer.Ordinal);
+        var kept = ImmutableArray.CreateBuilder<FlowerRackGoldCollectAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if ((entry.Phase == FlowerRackGoldCollectAttemptPhase.Confirmed || entry.Phase == FlowerRackGoldCollectAttemptPhase.Rejected)
+                && TryParseDayKey(entry.DayKey, out var entryDate) && entryDate < current)
+            {
+                var monthKey = MonthKeyOf(entry.DayKey)!;
+                if (!grouped.TryGetValue(monthKey, out var list)) grouped[monthKey] = list = new List<FlowerRackGoldCollectAttemptEntry>();
+                list.Add(entry);
+            }
+            else
+            {
+                kept.Add(entry);
+            }
+        }
+        byMonth = grouped.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<FlowerRackGoldCollectAttemptEntry>)kv.Value, StringComparer.Ordinal);
+        remaining = new FlowerRackGoldCollectAttemptLedger(kept.ToImmutable());
+        return true;
+    }
+
+    /// <summary>Merges archivable entries into a monthly archive shard. Only Confirmed/Rejected entries with
+    /// valid rejection state are accepted; duplicate AttemptIds with different content or duplicate
+    /// (DayKey, CollectKey) business keys are rejected; exact duplicates already in the shard are skipped.
+    /// Result is sorted by AttemptId strictly ascending with unique IDs and capped at
+    /// <see cref="MaxArchivedAttemptsPerMonth"/>.</summary>
+    public static bool TryMergeArchive(FlowerRackGoldCollectAttemptLedger? existing, IReadOnlyList<FlowerRackGoldCollectAttemptEntry>? incoming,
+        out FlowerRackGoldCollectAttemptLedger merged)
+    {
+        merged = FlowerRackGoldCollectAttemptLedger.Empty;
+        if (existing is null || incoming is null || !IsValid(existing)) return false;
+        if (existing.Entries.Length > MaxArchivedAttemptsPerMonth) return false;
+        var byId = new Dictionary<long, FlowerRackGoldCollectAttemptEntry>();
+        var seenBusinessKeys = new HashSet<(string, string)>();
+        foreach (var entry in existing.Entries)
+        {
+            if (!byId.TryAdd(entry.AttemptId, entry)) return false;
+            if (!seenBusinessKeys.Add((entry.DayKey, entry.CollectKey))) return false;
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || entry.AttemptId <= 0 || !IsCanonicalDayKey(entry.DayKey) || string.IsNullOrWhiteSpace(entry.CollectKey)
+                || entry.PlannedMatureGold <= 0 || entry.SentUnixMs < 0) return false;
+            if (entry.Phase != FlowerRackGoldCollectAttemptPhase.Confirmed && entry.Phase != FlowerRackGoldCollectAttemptPhase.Rejected) return false;
+            if (entry.Phase == FlowerRackGoldCollectAttemptPhase.Rejected
+                ? entry.Rejection is < (int)FlowerRackGoldCollectRejectionCategory.ServerRejected or > (int)FlowerRackGoldCollectRejectionCategory.SnapshotUnknown
+                : entry.Rejection != NoRejection) return false;
+            if (byId.TryGetValue(entry.AttemptId, out var prior))
+            {
+                if (!prior.Equals(entry)) return false;
+                continue; // identical entry already archived: idempotent skip
+            }
+            if (!seenBusinessKeys.Add((entry.DayKey, entry.CollectKey))) return false;
+            byId.Add(entry.AttemptId, entry);
+        }
+        var sorted = byId.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        if (sorted.Length > MaxArchivedAttemptsPerMonth) return false;
+        merged = new FlowerRackGoldCollectAttemptLedger(sorted);
+        return IsValid(merged);
     }
 
     private static int Find(FlowerRackGoldCollectAttemptLedger state, long attemptId)
