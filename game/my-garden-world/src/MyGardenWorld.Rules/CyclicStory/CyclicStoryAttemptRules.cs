@@ -121,6 +121,54 @@ public static class CyclicStoryAttemptRules
         return new(true, "cyclic-story-attempt-unknown-resolved-" + Suffix(phase), state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = phase }) });
     }
 
+    /// <summary>
+    /// The single legal-confirmation entry point shared by the verifier and receipt adoption.
+    /// Both ledgers must be valid and the target key must exist in <paramref name="current"/>.
+    /// A receipt equal to <paramref name="current"/> with a Confirmed target reports
+    /// <paramref name="alreadyAdopted"/>; otherwise the receipt must be exactly the unique
+    /// InFlight-&gt;Confirmed (<see cref="SettleInFlight"/>) or Unknown-&gt;Confirmed
+    /// (<see cref="ResolveUnknown"/>) transition from <paramref name="current"/>.
+    /// </summary>
+    public static bool TryApplyReceiptConfirmation(CyclicStoryAttemptLedger? current, CyclicStoryAttemptLedger? receiptLedger, CyclicStoryAttemptKey? key,
+        out CyclicStoryAttemptTransition transition, out bool alreadyAdopted)
+    {
+        alreadyAdopted = false;
+        if (!IsValid(current) || !IsValid(receiptLedger) || !IsValidKey(key))
+        {
+            transition = Rejected(current, "cyclic-story-attempt-receipt-state-invalid");
+            return false;
+        }
+        var target = current!.Entries.FirstOrDefault(entry => entry is not null && entry.Key.Equals(key));
+        if (target is null)
+        {
+            transition = Rejected(current, "cyclic-story-attempt-not-found");
+            return false;
+        }
+        if (receiptLedger!.Equals(current))
+        {
+            if (target.Phase != CyclicStoryAttemptPhase.Confirmed)
+            {
+                transition = Rejected(current, "cyclic-story-attempt-receipt-unchanged-unconfirmed");
+                return false;
+            }
+            alreadyAdopted = true;
+            transition = new(true, "cyclic-story-attempt-already-confirmed", current);
+            return true;
+        }
+        transition = target.Phase switch
+        {
+            CyclicStoryAttemptPhase.InFlight => SettleInFlight(current, target.AttemptId, CyclicStoryAttemptOutcome.Confirmed),
+            CyclicStoryAttemptPhase.Unknown => ResolveUnknown(current, target.AttemptId, CyclicStoryAttemptOutcome.Confirmed),
+            _ => Rejected(current, "cyclic-story-attempt-not-confirmable"),
+        };
+        if (!transition.Accepted || !receiptLedger.Equals(transition.State))
+        {
+            transition = Rejected(current, "cyclic-story-attempt-receipt-ledger-mismatch");
+            return false;
+        }
+        return true;
+    }
+
     private static CyclicStoryAttemptPhase PhaseFor(CyclicStoryAttemptOutcome outcome) => outcome switch
     {
         CyclicStoryAttemptOutcome.Confirmed => CyclicStoryAttemptPhase.Confirmed,

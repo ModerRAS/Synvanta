@@ -119,26 +119,18 @@ public sealed class CyclicNoteVerifier : IActionVerifier
     }
 
     /// <summary>
-    /// Shared with <see cref="CyclicNoteReceiptConfirmation"/>: the receipt ledger must deserialize,
-    /// both ledgers must be valid, the target entry must exist in the current ledger, and the
-    /// receipt ledger must be exactly the unique <c>SettleInFlight</c>/<c>ResolveUnknown</c> to
-    /// Confirmed transition from the current ledger. Any deletion, rollback, insertion or
-    /// unrelated entry change therefore fails, as do Pending/BusinessRejected/Abandoned/Confirmed targets.
+    /// Delegates to the single Rules entry point <see cref="MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptRules.TryApplyReceiptConfirmation"/>:
+    /// the receipt ledger must deserialize and be exactly the unique InFlight/Unknown to
+    /// Confirmed transition from the current ledger. An already-adopted receipt (equal to
+    /// current) proves no new transition, so it is rejected here.
     /// </summary>
     private static bool TryValidateConfirmationTransition(MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptLedger current, string receiptLedgerJson, long batchId, string periodKey, long taskId)
     {
         if (!MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptCodec.TryDeserialize(receiptLedgerJson, out var receiptLedger, out _)
-            || receiptLedger is null || !MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptRules.IsValid(current)
-            || !MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptRules.IsValid(receiptLedger)) return false;
-        var target = current.Entries.FirstOrDefault(entry => entry is not null && entry.Key.Equals(new MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptKey(batchId, periodKey, taskId)));
-        if (target is null) return false;
-        MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptTransition transition = target.Phase switch
-        {
-            MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptPhase.InFlight => MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptRules.SettleInFlight(current, target.AttemptId, MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptOutcome.Confirmed),
-            MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptPhase.Unknown => MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptRules.ResolveUnknown(current, target.AttemptId, MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptOutcome.Confirmed),
-            _ => new(false, "cyclic-note-attempt-not-confirmable", current),
-        };
-        return transition.Accepted && receiptLedger.Equals(transition.State);
+            || receiptLedger is null) return false;
+        return MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptRules.TryApplyReceiptConfirmation(
+            current, receiptLedger, new MyGardenWorld.Rules.CyclicStory.CyclicNoteAttemptKey(batchId, periodKey, taskId), out _, out var alreadyAdopted)
+            && !alreadyAdopted;
     }
 
     private static bool ContainsChangedSnapshot(ObservationRecord observation, string baselineLedgerJson)

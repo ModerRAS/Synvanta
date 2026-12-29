@@ -46,27 +46,16 @@ public static class CyclicStoryReceiptConfirmation
             return AdoptionDecision.Reject;
         if (!CyclicStoryAttemptCodec.TryDeserialize(ledgerJson, out var receiptLedger, out _))
             return AdoptionDecision.Reject;
-        if (receiptLedger is null || !CyclicStoryAttemptRules.IsValid(current) || !CyclicStoryAttemptRules.IsValid(receiptLedger))
+        if (receiptLedger is null) return AdoptionDecision.Reject;
+        // The legal-confirmation decision is owned solely by the Rules entry point;
+        // this class only parses the receipt strictly (above) and maps its result.
+        if (!CyclicStoryAttemptRules.TryApplyReceiptConfirmation(current, receiptLedger, new CyclicStoryAttemptKey(batchId, periodKey, orderIdx), out _, out var alreadyAdopted))
             return AdoptionDecision.Reject;
-        var targetKey = new CyclicStoryAttemptKey(batchId, periodKey, orderIdx);
-        var target = current.Entries.FirstOrDefault(entry => entry is not null && entry.Key.Equals(targetKey));
-        if (target is null)
-            return AdoptionDecision.Reject;
-        if (receiptLedger.Equals(current))
+        if (alreadyAdopted)
         {
-            if (target.Phase != CyclicStoryAttemptPhase.Confirmed)
-                return AdoptionDecision.Reject;
             adopted = current;
             return AdoptionDecision.AlreadyAdopted;
         }
-        CyclicStoryAttemptTransition transition = target.Phase switch
-        {
-            CyclicStoryAttemptPhase.InFlight => CyclicStoryAttemptRules.SettleInFlight(current, target.AttemptId, CyclicStoryAttemptOutcome.Confirmed),
-            CyclicStoryAttemptPhase.Unknown => CyclicStoryAttemptRules.ResolveUnknown(current, target.AttemptId, CyclicStoryAttemptOutcome.Confirmed),
-            _ => new(false, "cyclic-story-attempt-not-confirmable", current),
-        };
-        if (!transition.Accepted || !receiptLedger.Equals(transition.State))
-            return AdoptionDecision.Reject;
         adopted = receiptLedger;
         return AdoptionDecision.Adopt;
     }
