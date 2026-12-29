@@ -50,7 +50,6 @@ public sealed class WaterwheelBucketGenerationFileStore : IWaterwheelBucketGener
         var json = WaterwheelBucketGenerationCodec.Serialize(state);
         lock (_gate)
         {
-            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }

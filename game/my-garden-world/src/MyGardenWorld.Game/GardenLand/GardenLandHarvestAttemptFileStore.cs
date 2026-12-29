@@ -48,7 +48,6 @@ public sealed class GardenLandHarvestAttemptFileStore : IGardenLandHarvestAttemp
         var json = GardenLandHarvestAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
-            if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
             if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }

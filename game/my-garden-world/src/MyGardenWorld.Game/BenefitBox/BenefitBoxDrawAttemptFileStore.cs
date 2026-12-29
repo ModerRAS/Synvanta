@@ -49,7 +49,6 @@ public sealed class BenefitBoxDrawAttemptFileStore : IBenefitBoxDrawAttemptStore
         var json = BenefitBoxDrawAttemptCodec.Serialize(ledger);
         lock (_gate)
         {
-            if (Directory.Exists(_path)) return false;
             return _storage.TryWriteTextAtomic(_path, json);
         }
     }

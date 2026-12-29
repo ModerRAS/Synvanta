@@ -8,10 +8,15 @@ namespace MyGardenWorld.Game.Tests;
 /// port interface files and the FileSystemLedgerStorage adapter must depend only on
 /// consumer-owned narrow store ports. Executable code (comments and string/char literals
 /// stripped) must not name a concrete store type, and reflection must find no concrete
-/// store type in any constructor/method parameter, field or property. Stores are discovered
-/// from the Game assembly so a new concrete store is caught automatically. A store may be
-/// exempt from implementing a port only when no consumer uses it; that exemption is recorded
-/// explicitly in <see cref="PortExemptStores"/>.</summary>
+/// store type in any constructor/method parameter or return type, field, property or
+/// event of any non-store production type, unwrapping by-ref, arrays, pointers and
+/// generic arguments recursively. Concrete stores are discovered both by name and by
+/// implementing a consumer <c>I*Store*</c> port, so a store whose name does not end in
+/// "Store" is still caught. Read-only role interfaces (names containing "Read") must
+/// expose no write member, no write lease and no file path property; a leased-read port
+/// (<c>TryAcquireExclusiveLease</c>) is allowed because it only coordinates reads.
+/// A store may be exempt from implementing a port only when no consumer uses it;
+/// that exemption is recorded explicitly in <see cref="PortExemptStores"/>.</summary>
 public sealed class CoordinatorDependencyInversionArchitectureTests
 {
     private static readonly string[] PortExemptStores = Array.Empty<string>();
@@ -27,9 +32,88 @@ public sealed class CoordinatorDependencyInversionArchitectureTests
             : Path.Combine(dir.FullName, "game", "my-garden-world", "src", "MyGardenWorld.Game");
     }
 
+    /// <summary>Concrete stores discovered by name suffix <em>or</em> by implementing a
+    /// consumer <c>I*Store*</c> port, so a store with an unusual name is still caught.</summary>
     private static IEnumerable<Type> ConcreteStores() =>
         Assembly.Load("MyGardenWorld.Game").GetTypes()
-        .Where(t => t.IsClass && !t.IsAbstract && t.Name.EndsWith("Store", StringComparison.Ordinal) && t.Namespace is not null && t.Namespace.StartsWith("MyGardenWorld.Game", StringComparison.Ordinal) && !t.Namespace.Contains("Tests", StringComparison.Ordinal));
+        .Where(t => t.IsClass && !t.IsAbstract && t.Namespace is not null
+            && t.Namespace.StartsWith("MyGardenWorld.Game", StringComparison.Ordinal)
+            && !t.Namespace.Contains("Tests", StringComparison.Ordinal))
+        .Where(t => t.Name.EndsWith("Store", StringComparison.Ordinal)
+            || t.GetInterfaces().Any(i => i.IsPublic && i.Name.StartsWith('I')
+                && i.Name.Contains("Store", StringComparison.Ordinal) && i.Namespace is not null
+                && i.Namespace.StartsWith("MyGardenWorld.Game", StringComparison.Ordinal)));
+
+    /// <summary>True when <paramref name="type"/> is, or recursively contains through
+    /// by-ref/array/pointer unwrapping and generic arguments, a concrete store type.</summary>
+    internal static bool ContainsConcreteStore(Type type, IReadOnlySet<Type> storeTypes)
+    {
+        if (type.IsByRef || type.IsPointer || type.IsArray)
+            return ContainsConcreteStore(type.GetElementType()!, storeTypes);
+        if (storeTypes.Contains(type)) return true;
+        if (type.IsGenericType)
+            return type.GetGenericArguments().Any(argument => ContainsConcreteStore(argument, storeTypes));
+        return false;
+    }
+
+    /// <summary>Every member (public and non-public, declared only) of <paramref name="type"/>
+    /// that exposes a concrete store in a parameter, return type, field, property or event.</summary>
+    internal static IReadOnlyList<string> FindConcreteStoreLeaks(Type type, IReadOnlySet<Type> storeTypes)
+    {
+        var leaks = new List<string>();
+        foreach (var member in type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+        {
+            var memberTypes = member switch
+            {
+                MethodInfo method => method.GetParameters().Select(p => p.ParameterType)
+                    .Append(method.ReturnType),
+                FieldInfo field => new[] { field.FieldType! },
+                PropertyInfo property => new[] { property.PropertyType },
+                EventInfo eventInfo => new[] { eventInfo.EventHandlerType! },
+                _ => Array.Empty<Type>()
+            };
+            foreach (var memberType in memberTypes)
+            {
+                if (ContainsConcreteStore(memberType, storeTypes))
+                    leaks.Add($"{type.FullName}.{member.Name} exposes concrete store via {memberType}");
+            }
+        }
+        return leaks;
+    }
+
+    /// <summary>Read-only role interfaces (names containing "Read") must not expose
+    /// <c>Write*</c>/<c>TryWrite*</c> members, a lease whose name mentions "Write", or
+    /// <c>FullPath</c>/<c>Path</c>/<c>FilePath</c> properties. Checked over the whole
+    /// inheritance chain, not only declared members.</summary>
+    internal static IReadOnlyList<string> FindReadOnlyInterfaceViolations(Type interfaceType)
+    {
+        var violations = new List<string>();
+        foreach (var chain in new[] { interfaceType }.Concat(interfaceType.GetInterfaces()))
+        {
+            foreach (var method in chain.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                if (method.Name.StartsWith("Write", StringComparison.Ordinal)
+                    || method.Name.StartsWith("TryWrite", StringComparison.Ordinal))
+                    violations.Add($"{interfaceType.FullName} exposes write member {method.Name}");
+                if (method.Name.Contains("Lease", StringComparison.Ordinal)
+                    && method.Name.Contains("Write", StringComparison.Ordinal))
+                    violations.Add($"{interfaceType.FullName} exposes write lease member {method.Name}");
+            }
+            foreach (var property in chain.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                if (property.Name is "FullPath" or "Path" or "FilePath")
+                    violations.Add($"{interfaceType.FullName} exposes path property {property.Name}");
+            }
+        }
+        return violations;
+    }
+
+    private static bool IsReadOnlyRoleInterface(Type type) =>
+        type.IsInterface && type.IsPublic && type.Namespace is not null
+        && type.Namespace.StartsWith("MyGardenWorld.Game", StringComparison.Ordinal)
+        && !type.Namespace.Contains("Tests", StringComparison.Ordinal)
+        && type.Name.Contains("Read", StringComparison.Ordinal);
 
     /// <summary>Removes line/block comments and string/char literals so only executable code remains.</summary>
     private static string StripCommentsAndLiterals(string source)
@@ -129,22 +213,19 @@ public sealed class CoordinatorDependencyInversionArchitectureTests
                 declaring = declaring.DeclaringType;
             if (declaring is not null)
                 continue; // nested inside a concrete store implementation; its store reference is the store's own wiring.
-            foreach (var member in type.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
-            {
-                var memberTypes = member switch
-                {
-                    MethodBase method => method.GetParameters().Select(p => p.ParameterType),
-                    FieldInfo field => new[] { field.FieldType },
-                    PropertyInfo property => new[] { property.PropertyType },
-                    _ => Array.Empty<Type>()
-                };
-                foreach (var memberType in memberTypes)
-                {
-                    var unwrapped = memberType.IsByRef ? memberType.GetElementType() : memberType;
-                    if (unwrapped is not null && storeTypes.Contains(unwrapped))
-                        offenders.Add($"{type.FullName}.{member.Name} exposes concrete store {unwrapped.Name}");
-                }
-            }
+            offenders.AddRange(FindConcreteStoreLeaks(type, storeTypes));
+        }
+        Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void Read_only_role_interfaces_expose_no_write_lease_or_path_surface()
+    {
+        var offenders = new List<string>();
+        foreach (var type in Assembly.Load("MyGardenWorld.Game").GetTypes())
+        {
+            if (IsReadOnlyRoleInterface(type))
+                offenders.AddRange(FindReadOnlyInterfaceViolations(type));
         }
         Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
     }
