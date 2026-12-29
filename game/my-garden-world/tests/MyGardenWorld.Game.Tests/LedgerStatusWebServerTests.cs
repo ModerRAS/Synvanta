@@ -25,9 +25,13 @@ public sealed class LedgerStatusWebServerTests : IDisposable
         Assert.Equal("my-garden-world-ledger-status", doc.RootElement.GetProperty("app").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("schema").GetInt32());
         Assert.Equal("1", doc.RootElement.GetProperty("version").GetString());
-        Assert.Equal(43, doc.RootElement.GetProperty("ledgers").GetArrayLength());
-        Assert.Equal(43, doc.RootElement.GetProperty("summary").GetProperty("ledgers").GetInt32());
-        Assert.Equal(43, doc.RootElement.GetProperty("summary").GetProperty("missing").GetInt32());
+        var expected = LedgerCatalog.Probeable.Count;
+        Assert.Equal(expected, doc.RootElement.GetProperty("ledgers").GetArrayLength());
+        Assert.Equal(expected, doc.RootElement.GetProperty("summary").GetProperty("ledgers").GetInt32());
+        Assert.Equal(expected, doc.RootElement.GetProperty("summary").GetProperty("missing").GetInt32());
+        var reportedNames = doc.RootElement.GetProperty("ledgers").EnumerateArray()
+            .Select(entry => entry.GetProperty("name").GetString()).ToArray();
+        Assert.Equal(LedgerCatalog.Probeable.Select(entry => entry.DisplayName).ToArray(), reportedNames);
         Assert.Equal(0, doc.RootElement.GetProperty("summary").GetProperty("valid").GetInt32());
         cts.Cancel();
         await run;
@@ -44,7 +48,7 @@ public sealed class LedgerStatusWebServerTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync(cts.Token);
         Assert.Contains("<table>", body, StringComparison.Ordinal);
-        Assert.Contains("summary ledgers=43", body, StringComparison.Ordinal);
+        Assert.Contains("summary ledgers=" + LedgerCatalog.Probeable.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), body, StringComparison.Ordinal);
         Assert.Contains("YzCallAttempt", body, StringComparison.Ordinal);
         cts.Cancel();
         await run;
