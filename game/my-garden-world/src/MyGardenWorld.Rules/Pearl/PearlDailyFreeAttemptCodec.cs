@@ -8,6 +8,9 @@ namespace MyGardenWorld.Rules.Pearl;
 /// <summary>Strict v1 canonical JSON for the pure pearl daily-free attempt ledger. It proves structure only.</summary>
 public static class PearlDailyFreeAttemptCodec
 {
+    private static readonly HashSet<string> RootFields = new(StringComparer.Ordinal) { "version", "entries" };
+    private static readonly HashSet<string> EntryFields = new(StringComparer.Ordinal) { "attemptId", "dayKey", "sentUnixMs", "phase", "rejection" };
+
     public static string Serialize(PearlDailyFreeAttemptLedger? ledger)
     {
         if (!PearlDailyFreeAttemptRules.IsValid(ledger)) throw new ArgumentException("Invalid pearl daily-free attempt ledger.", nameof(ledger));
@@ -37,6 +40,9 @@ public static class PearlDailyFreeAttemptCodec
         {
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) { error = "pearl-daily-free-attempt-json-root"; return false; }
+            var rootNames = new HashSet<string>(StringComparer.Ordinal); var rootCount = 0;
+            foreach (var property in root.EnumerateObject()) { rootCount++; rootNames.Add(property.Name); }
+            if (rootCount != 2 || !rootNames.SetEquals(RootFields)) { error = "pearl-daily-free-attempt-json-root"; return false; }
             if (!TryInt(root, "version", out var version) || version != 1) { error = "pearl-daily-free-attempt-json-version"; return false; }
             if (!root.TryGetProperty("entries", out var entriesElement) || entriesElement.ValueKind != JsonValueKind.Array)
             { error = "pearl-daily-free-attempt-json-entries"; return false; }
@@ -44,6 +50,9 @@ public static class PearlDailyFreeAttemptCodec
             foreach (var element in entriesElement.EnumerateArray())
             {
                 if (element.ValueKind != JsonValueKind.Object) { error = "pearl-daily-free-attempt-json-entry"; return false; }
+                var entryNames = new HashSet<string>(StringComparer.Ordinal); var entryCount = 0;
+                foreach (var property in element.EnumerateObject()) { entryCount++; entryNames.Add(property.Name); }
+                if (entryCount != 5 || !entryNames.SetEquals(EntryFields)) { error = "pearl-daily-free-attempt-json-entry"; return false; }
                 if (!TryLong(element, "attemptId", out var attemptId) || !TryString(element, "dayKey", out var dayKey)
                     || !TryLong(element, "sentUnixMs", out var sentUnixMs) || !TryInt(element, "phase", out var phase)
                     || !TryInt(element, "rejection", out var rejection))
