@@ -53,6 +53,9 @@
 - 归档入口：`BenefitBoxDrawAttemptLocalEntry` 是默认关闭的显式本地入口（`Archive` /
   `ReserveNext`），Host 只注册、不自动调用；不接真实会话/传输，不发送任何请求。
   触发方式由调用方显式选择（Manual / CrossDay / BeforeReserve / CapacityPressure）。
+  `BenefitBoxDrawAttemptArchiveTrigger` 仅为调用方标签：`Archive` 忽略该参数，
+  所有触发值产生完全相同的归档内容、结果与是否写盘；它只供调用方在自身日志中
+  记录调用原因，不门控、不跳过、不改变归档行为。
 - 归档内容：仅 `Confirmed` 终态条目；`Pending` / `Reserved` / `LockedUnknown` / `Rejected`
   不得进入归档。归档只校验结构完整性（字段、阶段、唯一 AttemptId），不防本地篡改：
   本地文件被改动后仍可能通过结构校验，归档不是可信历史证据。
@@ -63,5 +66,11 @@
   不会把其它日的 Confirmed 条目误归档。
 - 尝试编号：归档后实时账本清空时，`ReserveNext` 读实时账本与全部月分片取 `max + 1`，
   杜绝归档后编号复用；调用方自编 AttemptId 仍须全局单调。
+  并发保证：`IBenefitBoxDrawAttemptStore` 的租约只覆盖单个存储（单个文件路径），
+  没有跨 live 与分片的单一租约令牌。`ReserveNext` 先取 live 租约、再按月键升序取
+  全部已知分片租约，并在持有全部租约期间读全历史 max 与内联预留（分片集合只在
+  live 租约持有后枚举）；拿不到 live 或任一分片租约时返回 `Unavailable` 且不写盘，
+  释放后重试会重新读 max，安全且不产生重复 AttemptId（不依赖读与预留分离时
+  两个并发调用同取 `max + 1` 的失败）。JSON v1 与业务语义不变。
 - 自定义路径：归档路径由 `IBenefitBoxDrawAttemptArchiveResolver.ForMonth` 生成，
   保留实时账本的父目录；自定义路径不在 Host 默认组合内，须显式注册解析器。
