@@ -21,7 +21,7 @@ public static class CyclicNoteRewardEvidenceHostComposition
         if (string.IsNullOrWhiteSpace(configuration.EvidenceStorePath))
             throw new ArgumentException("Evidence store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new CyclicNoteRewardEvidenceFileStore(configuration.EvidenceStorePath), configuration.EvidenceStorePath);
+        services.RegisterFileStoreOnce(storage => new CyclicNoteRewardEvidenceFileStore(configuration.EvidenceStorePath, storage), configuration.EvidenceStorePath);
         return services;
     }
 }

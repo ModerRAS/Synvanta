@@ -1,4 +1,5 @@
 using MyGardenWorld.Game.BenefitBox;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -6,7 +7,7 @@ public sealed class BenefitBoxFailureCooldownCoordinatorTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-benefit-box-cooldown-" + Guid.NewGuid().ToString("N"));
 
-    private BenefitBoxFailureCooldownStore Store() => new(Path.Combine(_directory, "cooldown.json"));
+    private BenefitBoxFailureCooldownStore Store() => new(Path.Combine(_directory, "cooldown.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Held_lease_makes_records_unavailable_without_writing()

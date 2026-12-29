@@ -21,7 +21,7 @@ public static class PearlHireAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new PearlHireAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new PearlHireAttemptFileStore(configuration.AttemptStorePath, storage), configuration.AttemptStorePath);
         return services;
     }
 }

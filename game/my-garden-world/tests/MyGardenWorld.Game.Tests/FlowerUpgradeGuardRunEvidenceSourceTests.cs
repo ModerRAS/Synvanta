@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.FlowerUpgrade;
 using MyGardenWorld.Rules.FlowerUpgrade;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerUpgradeGuardRunEvidenceSourceTests
@@ -25,7 +27,7 @@ public sealed class FlowerUpgradeGuardRunEvidenceSourceTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-run-evidence-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "cooldown.json");
         try
         {
-            var store = new FlowerUpgradeGuardCooldownFileStore(path); var source = new FlowerUpgradeGuardRunEvidenceSource(counter, store.AsReader());
+            var store = new FlowerUpgradeGuardCooldownFileStore(path, new FileSystemLedgerStorage()); var source = new FlowerUpgradeGuardRunEvidenceSource(counter, store.AsReader());
             Assert.Equal(3, source.ReadUpgradesThisRun()); Assert.Null(source.ReadCooldown()!.BlockedUntilUnixMs);
             Assert.True(store.RecordBusinessRejection(1_800_000_000_000, 300_000).Accepted);
             Assert.Equal(1_800_000_300_000, source.ReadCooldown()!.BlockedUntilUnixMs);

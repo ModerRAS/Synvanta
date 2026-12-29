@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.ActivityRewards;
 using MyGardenWorld.Rules.ActivityRewards;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 public sealed class YzCallAttemptCoordinatorTests : IDisposable
@@ -8,7 +10,7 @@ public sealed class YzCallAttemptCoordinatorTests : IDisposable
     private static readonly DateOnly Period = new(2026, 12, 28);
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-yzcall-" + Guid.NewGuid().ToString("N"));
 
-    private YzCallAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"));
+    private YzCallAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Reserve_persists_before_any_dispatch_and_repeat_is_already_recorded()
@@ -65,7 +67,7 @@ public sealed class YzCallAttemptCoordinatorTests : IDisposable
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new YzCallAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new YzCallAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 5, 5801, Period));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, YzCallAttemptCoordinator.Reserve(store, 2, 5802, Period));

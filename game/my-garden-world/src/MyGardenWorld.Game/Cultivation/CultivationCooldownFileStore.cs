@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.Cultivation;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -29,18 +30,20 @@ public sealed class CultivationCooldownFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public CultivationCooldownFileStore(string path)
+    public CultivationCooldownFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit cultivation cooldown path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -58,7 +61,7 @@ public sealed class CultivationCooldownFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -95,7 +98,7 @@ public sealed class CultivationCooldownFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -111,9 +114,9 @@ public sealed class CultivationCooldownFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "cultivation-cooldown", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "cultivation-cooldown", out error);
 
-            return stream is null ? null : new CultivationCooldownFileLease(stream);
+            return lease is null ? null : new CultivationCooldownFileLease(lease);
 
         }
 
@@ -125,15 +128,15 @@ public sealed class CultivationCooldownFileStore
 
 /// <summary>One optional OS exclusive sibling-lock handle. Dispose releases it; there is no waiting or stale takeover.</summary>
 
-public sealed class CultivationCooldownFileLease : IDisposable
+public sealed class CultivationCooldownFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
-    internal CultivationCooldownFileLease(FileStream stream) => _stream = stream;
+    internal CultivationCooldownFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

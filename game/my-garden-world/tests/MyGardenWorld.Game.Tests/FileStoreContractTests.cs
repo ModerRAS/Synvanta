@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 using Xunit;
 
 namespace MyGardenWorld.Game.Tests;
@@ -40,7 +41,7 @@ public sealed class FileStoreContractTests
         "YzCallAttemptFileStore"
     };
 
-    private static readonly Assembly GameAssembly = typeof(LedgerFileStoreEngine).Assembly;
+    private static readonly Assembly GameAssembly = typeof(FileSystemLedgerStorage).Assembly;
 
     public static IEnumerable<object[]> Stores()
     {
@@ -68,7 +69,7 @@ public sealed class FileStoreContractTests
     private static List<Type> DiscoverStores()
     {
         return GameAssembly.GetTypes()
-            .Where(t => t.IsClass && !t.IsAbstract && t.GetConstructor(new[] { typeof(string) }) is not null)
+            .Where(t => t.IsClass && !t.IsAbstract && t.GetConstructor(new[] { typeof(string), typeof(IAtomicLedgerStorage) }) is not null)
             .Where(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
                 .Any(m => m.Name == "Read" && m.GetParameters().Length == 0) ||
                 t.GetMethods(BindingFlags.Public | BindingFlags.Instance)
@@ -487,7 +488,7 @@ public sealed class FileStoreContractTests
 
     private static object Create(Type storeType, string filePath)
     {
-        return Activator.CreateInstance(storeType, filePath)!;
+        return Activator.CreateInstance(storeType, filePath, new FileSystemLedgerStorage())!;
     }
 
     private static string ReadStatus(Type storeType, object store)

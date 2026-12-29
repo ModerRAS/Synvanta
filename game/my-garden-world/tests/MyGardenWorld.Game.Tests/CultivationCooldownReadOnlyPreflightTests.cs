@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.Cultivation;
 using MyGardenWorld.Rules.Cultivation;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CultivationCooldownReadOnlyPreflightTests
@@ -15,7 +17,7 @@ public sealed class CultivationCooldownReadOnlyPreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "nested", "cooldowns.json");
         try
         {
-            var store = new CultivationCooldownFileStore(path);
+            var store = new CultivationCooldownFileStore(path, new FileSystemLedgerStorage());
             var disabled = CultivationCooldownReadOnlyPreflight.EvaluateStart(new(), ReadyStart() with { FailureBlockedUntilUnixMs = 0 }, store);
             Assert.True(disabled.Evaluated); Assert.Null(disabled.Error); Assert.Equal(CultivationChainKind.Start, disabled.Chain); Assert.Null(disabled.EffectiveCooldown!.BlockedUntilUnixMs); Assert.False(disabled.Decision!.Eligible); Assert.Equal("cultivation-start-disabled", disabled.Decision.Reason);
             Assert.False(Directory.Exists(dir)); Assert.Equal(CultivationCooldownFileStatus.Missing, store.Read().Status);
@@ -32,7 +34,7 @@ public sealed class CultivationCooldownReadOnlyPreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "cooldowns.json");
         try
         {
-            var store = new CultivationCooldownFileStore(path); var coordinator = new CultivationCooldownCoordinator(store);
+            var store = new CultivationCooldownFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CultivationCooldownCoordinator(store);
             Assert.Equal(CultivationCooldownCoordinatorStatus.Applied, coordinator.RecordBusinessRejection(CultivationChainKind.Start, 999_000).Status);
             var blocked = CultivationCooldownReadOnlyPreflight.EvaluateStart(new(true), ReadyStart() with { FailureBlockedUntilUnixMs = null }, store); Assert.True(blocked.Evaluated); Assert.Equal(2_799_000, blocked.EffectiveCooldown!.BlockedUntilUnixMs); Assert.Equal("cultivation-start-failure-cooldown", blocked.Decision!.Reason);
             var recv = CultivationCooldownReadOnlyPreflight.EvaluateRecv(new(true), ReadyRecv() with { FailureBlockedUntilUnixMs = 0 }, store); Assert.Null(recv.EffectiveCooldown!.BlockedUntilUnixMs); Assert.True(recv.Decision!.Eligible);
@@ -48,7 +50,7 @@ public sealed class CultivationCooldownReadOnlyPreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "cooldowns.json");
         try
         {
-            var store = new CultivationCooldownFileStore(path);
+            var store = new CultivationCooldownFileStore(path, new FileSystemLedgerStorage());
             using var lease = store.TryAcquireExclusiveLease(out var leaseError);
             Assert.NotNull(lease); Assert.Null(leaseError);
             var busyStart = CultivationCooldownReadOnlyPreflight.EvaluateStartUnderLease(new(true), ReadyStart(), store);
@@ -70,7 +72,7 @@ public sealed class CultivationCooldownReadOnlyPreflightTests
         try
         {
             Directory.CreateDirectory(dir); var corrupt = "{\"version\":1,\"startBlockedUntilUnixMs\":0,\"recvBlockedUntilUnixMs\":null}"; File.WriteAllText(path, corrupt);
-            var store = new CultivationCooldownFileStore(path); var broken = CultivationCooldownReadOnlyPreflight.EvaluateStart(new(true), ReadyStart(), store);
+            var store = new CultivationCooldownFileStore(path, new FileSystemLedgerStorage()); var broken = CultivationCooldownReadOnlyPreflight.EvaluateStart(new(true), ReadyStart(), store);
             Assert.False(broken.Evaluated); Assert.Equal("cultivation-cooldown-state-invalid", broken.Error); Assert.Equal(CultivationChainKind.Start, broken.Chain); Assert.Null(broken.EffectiveCooldown); Assert.Null(broken.Decision); Assert.Equal(corrupt, File.ReadAllText(path));
             var recvBroken = CultivationCooldownReadOnlyPreflight.EvaluateRecv(new(true), ReadyRecv(), store); Assert.False(recvBroken.Evaluated); Assert.Equal("cultivation-cooldown-state-invalid", recvBroken.Error); Assert.Equal(CultivationChainKind.Recv, recvBroken.Chain); Assert.Equal(corrupt, File.ReadAllText(path));
             var noStore = CultivationCooldownReadOnlyPreflight.EvaluateStart(new(true), ReadyStart(), null); Assert.False(noStore.Evaluated); Assert.Equal("cultivation-cooldown-store-missing", noStore.Error); Assert.Null(noStore.Decision);

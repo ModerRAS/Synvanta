@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.ExperienceGuard;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.ExperienceGuard;
 
@@ -13,12 +14,14 @@ public sealed record ExperienceGuardFollowStateFileRead(ExperienceGuardFollowSta
 public sealed class ExperienceGuardFollowStateStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public ExperienceGuardFollowStateStore(string path)
+    public ExperienceGuardFollowStateStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit follow-state path is required.", nameof(path));
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -27,7 +30,7 @@ public sealed class ExperienceGuardFollowStateStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing:
                     return new(ExperienceGuardFollowStateFileStatus.Missing, null, null);
@@ -47,7 +50,7 @@ public sealed class ExperienceGuardFollowStateStore
         var json = ExperienceGuardFollowStateCodec.Serialize(state);
         lock (_gate)
         {
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -55,16 +58,16 @@ public ExperienceGuardFollowStateFileLease? TryAcquireExclusiveLease(out string?
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "experience-guard-follow-file", out error);
-            return stream is null ? null : new ExperienceGuardFollowStateFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "experience-guard-follow-file", out error);
+            return lease is null ? null : new ExperienceGuardFollowStateFileLease(lease);
         }
     }
 }
 
 /// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
-public sealed class ExperienceGuardFollowStateFileLease : IDisposable
+public sealed class ExperienceGuardFollowStateFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal ExperienceGuardFollowStateFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal ExperienceGuardFollowStateFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.VipTiming;
 using MyGardenWorld.Rules.VipTiming;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class MonthFlowerPurchaseFilePreflightTests
@@ -14,7 +16,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new MonthFlowerAttemptFileStore(path);
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage());
             var defaults = MonthFlowerPurchaseFilePreflight.Evaluate(new(), Ready() with { LedgerStatus = MonthFlowerLedgerStatus.ConfirmedCurrentFlower }, store);
             Assert.True(defaults.Evaluated); Assert.Null(defaults.Error); Assert.Equal(MonthFlowerLedgerStatus.Clean, defaults.LedgerStatus); Assert.False(defaults.Eligibility!.Eligible); Assert.Equal("month-flower-purchase-disabled", defaults.Eligibility.Reason); Assert.Equal(MonthFlowerAttemptFileStatus.Missing, store.Read().Status);
             var enabled = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready() with { LedgerStatus = MonthFlowerLedgerStatus.Unknown }, store);
@@ -31,7 +33,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new MonthFlowerAttemptFileStore(path);
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage());
             var result = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
             Assert.True(result.Evaluated); Assert.Null(result.Error); Assert.Equal(MonthFlowerLedgerStatus.Clean, result.LedgerStatus);
             Assert.True(result.Eligibility!.Eligible);
@@ -46,7 +48,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new MonthFlowerAttemptFileStore(path);
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage());
             using var held = store.TryAcquireExclusiveLease(out _);
             Assert.NotNull(held);
             var busy = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
@@ -66,7 +68,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         try
         {
             Directory.CreateDirectory(dir); File.WriteAllText(path, "{\"version\":1,\"attemptsThisCycle\":0}");
-            var store = new MonthFlowerAttemptFileStore(path);
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage());
             var before = File.ReadAllText(path);
             var result = MonthFlowerPurchaseFilePreflight.EvaluateUnderLease(new(true), Ready(), store);
             Assert.False(result.Evaluated); Assert.Equal("month-flower-attempt-schema-invalid", result.Error);
@@ -81,7 +83,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new MonthFlowerAttemptFileStore(path); store.Write(new MonthFlowerAttemptState(1, 201, null, MonthFlowerPendingPhase.None));
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()); store.Write(new MonthFlowerAttemptState(1, 201, null, MonthFlowerPendingPhase.None));
             var same = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready(201) with { LedgerStatus = MonthFlowerLedgerStatus.Clean }, store);
             Assert.True(same.Evaluated); Assert.Equal(MonthFlowerLedgerStatus.ConfirmedCurrentFlower, same.LedgerStatus); Assert.Equal("month-flower-cycle-attempt-limit-or-invalid", same.Eligibility!.Reason);
             var other = MonthFlowerPurchaseFilePreflight.Evaluate(new(true, 168, 202), Ready(202) with { LedgerStatus = MonthFlowerLedgerStatus.Corrupt }, store);
@@ -99,7 +101,7 @@ public sealed class MonthFlowerPurchaseFilePreflightTests
         try
         {
             Directory.CreateDirectory(dir); File.WriteAllText(path, "{\"version\":1,\"attemptsThisCycle\":0}");
-            var store = new MonthFlowerAttemptFileStore(path);
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage());
             var broken = MonthFlowerPurchaseFilePreflight.Evaluate(new(true), Ready() with { LedgerStatus = MonthFlowerLedgerStatus.Clean }, store);
             Assert.False(broken.Evaluated); Assert.Equal("month-flower-attempt-schema-invalid", broken.Error); Assert.Equal(MonthFlowerLedgerStatus.Unknown, broken.LedgerStatus); Assert.Null(broken.Eligibility); Assert.False(new MonthFlowerPurchasePreflightResult(false, "x", MonthFlowerLedgerStatus.Clean, new(true, "x")).Evaluated);
             File.Delete(path);

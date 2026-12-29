@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using MyGardenWorld.Game.Waterwheel;
 using MyGardenWorld.Rules.GardenWater;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -10,7 +11,7 @@ public sealed class WaterwheelBucketFailureStoreTests : IDisposable
     private static readonly long Noon = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-waterwheel-" + Guid.NewGuid().ToString("N"));
 
-    private WaterwheelBucketFailureStore Store() => new(Path.Combine(_directory, "failures.json"));
+    private WaterwheelBucketFailureStore Store() => new(Path.Combine(_directory, "failures.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Codec_round_trips_entries_and_rejects_duplicates_or_bad_shapes()

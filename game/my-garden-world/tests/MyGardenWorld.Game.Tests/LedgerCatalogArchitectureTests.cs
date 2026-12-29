@@ -66,7 +66,7 @@ public sealed class LedgerCatalogArchitectureTests
     {
         var source = string.Concat(Directory.GetFiles(Path.Combine(HostRoot(), "Compositions"), "*.cs").Select(File.ReadAllText));
         foreach (var entry in LedgerCatalog.All.Where(entry => entry.Kind == LedgerCatalogKind.FileStore))
-            Assert.Contains($"RegisterFileStoreOnce(() => new {entry.Key}(", source);
+            Assert.Contains($"RegisterFileStoreOnce(storage => new {entry.Key}(", source);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class LedgerCatalogArchitectureTests
     {
         var source = string.Concat(Directory.GetFiles(Path.Combine(HostRoot(), "Compositions"), "*.cs").Select(File.ReadAllText));
         var catalogued = LedgerCatalog.All.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
-        var registered = System.Text.RegularExpressions.Regex.Matches(source, @"RegisterFileStoreOnce\(\(\) => new (\w+)\(")
+        var registered = System.Text.RegularExpressions.Regex.Matches(source, @"RegisterFileStoreOnce\(storage => new (\w+)\(")
             .Select(match => match.Groups[1].Value).Distinct(StringComparer.Ordinal).ToArray();
         Assert.NotEmpty(registered);
         Assert.Equal(46, registered.Length);

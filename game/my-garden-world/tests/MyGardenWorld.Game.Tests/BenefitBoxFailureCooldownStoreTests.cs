@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.BenefitBox;
 using MyGardenWorld.Rules.BenefitBox;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -7,7 +8,7 @@ public sealed class BenefitBoxFailureCooldownStoreTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-benefitbox-cooldown-" + Guid.NewGuid().ToString("N"));
 
-    private BenefitBoxFailureCooldownStore Store() => new(Path.Combine(_directory, "cooldown.json"));
+    private BenefitBoxFailureCooldownStore Store() => new(Path.Combine(_directory, "cooldown.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Codec_round_trips_blocked_and_empty_and_rejects_bad_shapes()

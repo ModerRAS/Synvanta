@@ -2,11 +2,13 @@ using MyGardenWorld.Game.FlowerRack;
 using MyGardenWorld.Rules.FlowerRack;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerRackMakeAttemptCoordinatorTests
 {
-    private static FlowerRackMakeAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "flower-rack-make-attempts.json"));
+    private static FlowerRackMakeAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "flower-rack-make-attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void reserve_pending_confirm_persists_across_instances()
@@ -15,7 +17,7 @@ public sealed class FlowerRackMakeAttemptCoordinatorTests
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackMakeAttemptCoordinator.Reserve(store, 1, "2026-12-28", 42, 1000));
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Pending, FlowerRackMakeAttemptCoordinator.MarkPending(store, 1));
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Confirmed, FlowerRackMakeAttemptCoordinator.MarkConfirmed(store, 1));
-        var reopened = new FlowerRackMakeAttemptFileStore(store.FullPath);
+        var reopened = new FlowerRackMakeAttemptFileStore(store.FullPath, new FileSystemLedgerStorage());
         var read = reopened.Read();
         Assert.Equal(FlowerRackMakeAttemptFileStatus.Valid, read.Status);
         Assert.Equal(FlowerRackMakeAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
@@ -53,7 +55,7 @@ public sealed class FlowerRackMakeAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new FlowerRackMakeAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new FlowerRackMakeAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackMakeAttemptCoordinator.Reserve(store, 5, "2026-12-28", 42, 1000));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, FlowerRackMakeAttemptCoordinator.Reserve(store, 2, "2026-12-28", 43, 1001));

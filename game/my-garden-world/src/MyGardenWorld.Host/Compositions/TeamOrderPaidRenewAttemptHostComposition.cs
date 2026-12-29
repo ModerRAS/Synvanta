@@ -21,7 +21,7 @@ public static class TeamOrderPaidRenewAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new TeamOrderPaidRenewAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new TeamOrderPaidRenewAttemptFileStore(configuration.AttemptStorePath, storage), configuration.AttemptStorePath);
         return services;
     }
 }

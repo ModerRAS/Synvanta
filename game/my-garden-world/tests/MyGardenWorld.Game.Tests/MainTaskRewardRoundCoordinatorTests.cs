@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.PalaceOrders;
 using MyGardenWorld.Rules.PalaceOrders;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -7,7 +8,7 @@ public sealed class MainTaskRewardRoundCoordinatorTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-main-task-round-" + Guid.NewGuid().ToString("N"));
 
-    private MainTaskRewardRoundFileStore Store() => new(Path.Combine(_directory, "round.json"));
+    private MainTaskRewardRoundFileStore Store() => new(Path.Combine(_directory, "round.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Codec_round_trips_empty_and_pending_and_rejects_bad_shapes()

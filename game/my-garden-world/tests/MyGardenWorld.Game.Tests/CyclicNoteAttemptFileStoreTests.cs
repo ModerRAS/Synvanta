@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CyclicNoteAttemptFileStoreTests
@@ -15,14 +17,14 @@ public sealed class CyclicNoteAttemptFileStoreTests
         var path = TempPath(); var dir = Path.GetDirectoryName(Path.GetDirectoryName(path))!;
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var missing = store.Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Missing, missing.Status); Assert.Null(missing.Ledger); Assert.Null(missing.Error); Assert.False(File.Exists(path));
-            store.Write(Empty); var empty = new CyclicNoteAttemptFileStore(path).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, empty.Status); Assert.Equal(Empty, empty.Ledger); Assert.Null(empty.Error); Assert.Equal("{\"version\":1,\"entries\":[]}", File.ReadAllText(path));
-            var pending = CyclicNoteAttemptRules.Reserve(Empty, 1, K()).State; store.Write(pending); var readPending = new CyclicNoteAttemptFileStore(path).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, readPending.Status); Assert.Equal(pending, readPending.Ledger);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var missing = store.Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Missing, missing.Status); Assert.Null(missing.Ledger); Assert.Null(missing.Error); Assert.False(File.Exists(path));
+            store.Write(Empty); var empty = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, empty.Status); Assert.Equal(Empty, empty.Ledger); Assert.Null(empty.Error); Assert.Equal("{\"version\":1,\"entries\":[]}", File.ReadAllText(path));
+            var pending = CyclicNoteAttemptRules.Reserve(Empty, 1, K()).State; store.Write(pending); var readPending = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, readPending.Status); Assert.Equal(pending, readPending.Ledger);
             var only = Assert.Single(readPending.Ledger!.Entries); Assert.Equal(CyclicNoteAttemptPhase.Pending, only.Phase); Assert.Equal(K(), only.Key); Assert.Equal(1, only.AttemptId);
             Assert.Equal("cyclic-note-attempt-target-already-recorded", CyclicNoteAttemptRules.Reserve(readPending.Ledger, 2, K()).Reason); Assert.Equal(CyclicNoteAttemptPhase.Pending, pending.Entries.Single().Phase);
             var inFlight = CyclicNoteAttemptRules.MarkInFlight(readPending.Ledger, 1).State; var confirmed = CyclicNoteAttemptRules.SettleInFlight(inFlight, 1, CyclicNoteAttemptOutcome.Confirmed).State; var next = CyclicNoteAttemptRules.Reserve(confirmed, 4, K(task: 22, period: "day-2", batch: 100)).State; store.Write(next);
-            var both = new CyclicNoteAttemptFileStore(path).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, both.Status); Assert.Equal(next, both.Ledger); Assert.Equal(new long[] { 1, 4 }, both.Ledger!.Entries.Select(e => e.AttemptId)); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, both.Ledger.Entries[0].Phase); Assert.Equal(CyclicNoteAttemptPhase.Pending, both.Ledger.Entries[1].Phase); Assert.Equal(CyclicNoteAttemptPhase.Pending, pending.Entries.Single().Phase);
-            Assert.Equal("cyclic-note-attempt-unresolved-blocks", CyclicNoteAttemptRules.Reserve(next, 5, K(task: 33)).Reason); Assert.Equal(next, new CyclicNoteAttemptFileStore(path).Read().Ledger); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
+            var both = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, both.Status); Assert.Equal(next, both.Ledger); Assert.Equal(new long[] { 1, 4 }, both.Ledger!.Entries.Select(e => e.AttemptId)); Assert.Equal(CyclicNoteAttemptPhase.Confirmed, both.Ledger.Entries[0].Phase); Assert.Equal(CyclicNoteAttemptPhase.Pending, both.Ledger.Entries[1].Phase); Assert.Equal(CyclicNoteAttemptPhase.Pending, pending.Entries.Single().Phase);
+            Assert.Equal("cyclic-note-attempt-unresolved-blocks", CyclicNoteAttemptRules.Reserve(next, 5, K(task: 33)).Reason); Assert.Equal(next, new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).Read().Ledger); Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -33,8 +35,8 @@ public sealed class CyclicNoteAttemptFileStoreTests
         var path = TempPath(); var dir = Path.GetDirectoryName(Path.GetDirectoryName(path))!;
         try
         {
-            foreach (var blank in new string?[] { null, "", "  " }) Assert.Throws<ArgumentException>(() => new CyclicNoteAttemptFileStore(blank!));
-            var store = new CyclicNoteAttemptFileStore(path); Assert.Throws<ArgumentNullException>(() => store.Write(null!)); Assert.Throws<ArgumentException>(() => store.Write(new CyclicNoteAttemptLedger(default)));
+            foreach (var blank in new string?[] { null, "", "  " }) Assert.Throws<ArgumentException>(() => new CyclicNoteAttemptFileStore(blank!, new FileSystemLedgerStorage()));
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); Assert.Throws<ArgumentNullException>(() => store.Write(null!)); Assert.Throws<ArgumentException>(() => store.Write(new CyclicNoteAttemptLedger(default)));
             var pending = CyclicNoteAttemptRules.Reserve(Empty, 1, K()).State;
             Assert.Throws<ArgumentException>(() => store.Write(pending with { Entries = pending.Entries.Add(pending.Entries[0] with { AttemptId = 0 }) }));
             Assert.Throws<ArgumentException>(() => store.Write(pending with { Entries = pending.Entries.SetItem(0, pending.Entries[0] with { Key = K(period: "  ") }) }));
@@ -43,9 +45,9 @@ public sealed class CyclicNoteAttemptFileStoreTests
             Directory.CreateDirectory(Path.GetDirectoryName(path)!); const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(path, corrupt);
             var bad = store.Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Invalid, bad.Status); Assert.Null(bad.Ledger); Assert.Equal("cyclic-note-attempt-schema-invalid", bad.Error);
             Assert.Throws<ArgumentException>(() => store.Write(new CyclicNoteAttemptLedger(default))); Assert.Equal(corrupt, File.ReadAllText(path));
-            File.WriteAllText(path, "{not-json"); Assert.Equal("cyclic-note-attempt-json-invalid", new CyclicNoteAttemptFileStore(path).Read().Error); Assert.Equal("{not-json", File.ReadAllText(path));
-            store.Write(pending); var recovered = new CyclicNoteAttemptFileStore(path).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, recovered.Status); Assert.Equal(pending, recovered.Ledger);
-            var directoryTarget = Path.Combine(Path.GetDirectoryName(path)!, "directory-at-data-path"); Directory.CreateDirectory(directoryTarget); var directoryRead = new CyclicNoteAttemptFileStore(directoryTarget).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Invalid, directoryRead.Status); Assert.Null(directoryRead.Ledger); Assert.Equal("cyclic-note-attempt-file-read-failed", directoryRead.Error);
+            File.WriteAllText(path, "{not-json"); Assert.Equal("cyclic-note-attempt-json-invalid", new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).Read().Error); Assert.Equal("{not-json", File.ReadAllText(path));
+            store.Write(pending); var recovered = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Valid, recovered.Status); Assert.Equal(pending, recovered.Ledger);
+            var directoryTarget = Path.Combine(Path.GetDirectoryName(path)!, "directory-at-data-path"); Directory.CreateDirectory(directoryTarget); var directoryRead = new CyclicNoteAttemptFileStore(directoryTarget, new FileSystemLedgerStorage()).Read(); Assert.Equal(CyclicNoteAttemptFileStatus.Invalid, directoryRead.Status); Assert.Null(directoryRead.Ledger); Assert.Equal("cyclic-note-attempt-file-read-failed", directoryRead.Error);
             Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
@@ -57,8 +59,8 @@ public sealed class CyclicNoteAttemptFileStoreTests
         var path = TempPath(); var dir = Path.GetDirectoryName(Path.GetDirectoryName(path))!;
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var lease = store.TryAcquireExclusiveLease(out var error); Assert.NotNull(lease); Assert.Null(error); Assert.True(File.Exists(path + ".lock"));
-            Assert.Null(store.TryAcquireExclusiveLease(out var sameError)); Assert.Equal("cyclic-note-attempt-file-lock-busy", sameError); Assert.Null(new CyclicNoteAttemptFileStore(path).TryAcquireExclusiveLease(out var otherError)); Assert.Equal("cyclic-note-attempt-file-lock-busy", otherError);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var lease = store.TryAcquireExclusiveLease(out var error); Assert.NotNull(lease); Assert.Null(error); Assert.True(File.Exists(path + ".lock"));
+            Assert.Null(store.TryAcquireExclusiveLease(out var sameError)); Assert.Equal("cyclic-note-attempt-file-lock-busy", sameError); Assert.Null(new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()).TryAcquireExclusiveLease(out var otherError)); Assert.Equal("cyclic-note-attempt-file-lock-busy", otherError);
             var one = CyclicNoteAttemptRules.Reserve(Empty, 1, K()).State; store.Write(one); Assert.Equal(one, store.Read().Ledger); lease!.Dispose(); lease.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
             var next = store.TryAcquireExclusiveLease(out error); Assert.NotNull(next); Assert.Null(error); next!.Dispose(); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }

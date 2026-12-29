@@ -21,8 +21,8 @@ public static class MainTaskRewardHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath) || string.IsNullOrWhiteSpace(configuration.RoundStorePath))
             throw new ArgumentException("Attempt and round store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new MainTaskRewardAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
-        services.RegisterFileStoreOnce(() => new MainTaskRewardRoundFileStore(configuration.RoundStorePath), configuration.RoundStorePath);
+        services.RegisterFileStoreOnce(storage => new MainTaskRewardAttemptFileStore(configuration.AttemptStorePath, storage), configuration.AttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new MainTaskRewardRoundFileStore(configuration.RoundStorePath, storage), configuration.RoundStorePath);
         return services;
     }
 }

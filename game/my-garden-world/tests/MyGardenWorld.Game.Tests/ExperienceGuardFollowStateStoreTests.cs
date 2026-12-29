@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.ExperienceGuard;
 using MyGardenWorld.Rules.ExperienceGuard;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -7,7 +8,7 @@ public sealed class ExperienceGuardFollowStateStoreTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-eg-follow-" + Guid.NewGuid().ToString("N"));
 
-    private ExperienceGuardFollowStateStore Store() => new(Path.Combine(_directory, "follow-state.json"));
+    private ExperienceGuardFollowStateStore Store() => new(Path.Combine(_directory, "follow-state.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Codec_round_trips_all_field_shapes()

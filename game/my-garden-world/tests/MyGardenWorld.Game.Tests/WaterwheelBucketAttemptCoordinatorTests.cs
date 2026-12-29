@@ -2,11 +2,13 @@ using MyGardenWorld.Game.GardenWater;
 using MyGardenWorld.Rules.GardenWater;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class WaterwheelBucketAttemptCoordinatorTests
 {
-    private static WaterwheelBucketAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "waterwheel-bucket-attempts.json"));
+    private static WaterwheelBucketAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "waterwheel-bucket-attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void reserve_pending_confirm_persists_across_instances()
@@ -15,7 +17,7 @@ public sealed class WaterwheelBucketAttemptCoordinatorTests
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 1, "2026-12-28", 4, 1000));
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Pending, WaterwheelBucketAttemptCoordinator.MarkPending(store, 1));
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Confirmed, WaterwheelBucketAttemptCoordinator.MarkConfirmed(store, 1));
-        var reopened = new WaterwheelBucketAttemptFileStore(store.FullPath);
+        var reopened = new WaterwheelBucketAttemptFileStore(store.FullPath, new FileSystemLedgerStorage());
         var read = reopened.Read();
         Assert.Equal(WaterwheelBucketAttemptFileStatus.Valid, read.Status);
         Assert.Equal(WaterwheelBucketAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
@@ -53,7 +55,7 @@ public sealed class WaterwheelBucketAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new WaterwheelBucketAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new WaterwheelBucketAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.Reserved, WaterwheelBucketAttemptCoordinator.Reserve(store, 5, "2026-12-28", 4, 1000));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(WaterwheelBucketAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, WaterwheelBucketAttemptCoordinator.Reserve(store, 2, "2026-12-28", 5, 1001));

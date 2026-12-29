@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.SpecialOrders;
 using MyGardenWorld.Rules.SpecialOrders;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -7,7 +8,7 @@ public sealed class SpecialOrderStockFreezeCoordinatorTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-stock-freeze-" + Guid.NewGuid().ToString("N"));
 
-    private SpecialOrderStockFreezeFileStore Store() => new(Path.Combine(_directory, "freeze.json"));
+    private SpecialOrderStockFreezeFileStore Store() => new(Path.Combine(_directory, "freeze.json"), new FileSystemLedgerStorage());
 
     private static SpecialOrderFingerprint Fingerprint() =>
         SpecialOrderStockFreezeRules.TryCreateFingerprint(11, 22, 3, 1_700_000_000_000L, new long[] { 101, 102 })!;

@@ -3,6 +3,8 @@ using System.Reflection;
 using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CyclicNoteEvidenceArchivePolicyTests
@@ -39,8 +41,8 @@ public sealed class CyclicNoteEvidenceArchivePolicyTests
         var root = TempDir(); Directory.CreateDirectory(root); var path = Path.Combine(root, "attempts.json"); var archivePath = Path.Combine(root, "archive", "bundle.json");
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = new CyclicNoteAttemptCoordinator(store); var evidence = Evidence(); var alternate = Alternate();
-            Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Before(), Period).Status); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Before(), Period).Status); var confirmed = coordinator.ConfirmInFlightFromEvidence(evidence); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, confirmed.Status); var done = Assert.IsType<CyclicNoteAttemptLedger>(confirmed.Ledger); var ledgerRaw = File.ReadAllText(path); var evidenceStore = new CyclicNoteRewardEvidenceFileStore(archivePath);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicNoteAttemptCoordinator(store); var evidence = Evidence(); var alternate = Alternate();
+            Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.AdmitAndReserveFirst(7, On, Before(), Period).Status); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.MarkInFlightIfStillEligible(7, On, Before(), Period).Status); var confirmed = coordinator.ConfirmInFlightFromEvidence(evidence); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, confirmed.Status); var done = Assert.IsType<CyclicNoteAttemptLedger>(confirmed.Ledger); var ledgerRaw = File.ReadAllText(path); var evidenceStore = new CyclicNoteRewardEvidenceFileStore(archivePath, new FileSystemLedgerStorage());
             var first = coordinator.ArchiveConfirmedEvidence(evidence, evidenceStore); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, first.Status); Assert.Equal(done, first.Ledger); var firstRaw = File.ReadAllText(archivePath); Assert.Equal(Json(evidence), Json(evidenceStore.Read().Evidence!));
             File.SetAttributes(archivePath, FileAttributes.ReadOnly);
             try
@@ -50,7 +52,7 @@ public sealed class CyclicNoteEvidenceArchivePolicyTests
             }
             finally { File.SetAttributes(archivePath, FileAttributes.Normal); }
             var consented = coordinator.ArchiveConfirmedEvidence(alternate, evidenceStore, allowOverwriteExistingDifferentEvidence: true); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.Archived, consented.Status); Assert.Equal(done, consented.Ledger); Assert.Equal(Json(alternate), Json(evidenceStore.Read().Evidence!)); Assert.NotEqual(firstRaw, File.ReadAllText(archivePath)); Assert.Equal(ledgerRaw, File.ReadAllText(path));
-            var invalidPath = Path.Combine(root, "invalid-archive", "bundle.json"); var invalidStore = new CyclicNoteRewardEvidenceFileStore(invalidPath); invalidStore.Write(alternate); const string corrupt = "{not-json"; File.WriteAllText(invalidPath, corrupt); var preserved = coordinator.ArchiveConfirmedEvidence(evidence, invalidStore, allowOverwriteExistingDifferentEvidence: true); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, preserved.Status); Assert.Equal("cyclic-note-evidence-archive-invalid-existing-preserved", preserved.Reason); Assert.Equal(done, preserved.Ledger); Assert.Equal(corrupt, File.ReadAllText(invalidPath)); Assert.Equal(ledgerRaw, File.ReadAllText(path));
+            var invalidPath = Path.Combine(root, "invalid-archive", "bundle.json"); var invalidStore = new CyclicNoteRewardEvidenceFileStore(invalidPath, new FileSystemLedgerStorage()); invalidStore.Write(alternate); const string corrupt = "{not-json"; File.WriteAllText(invalidPath, corrupt); var preserved = coordinator.ArchiveConfirmedEvidence(evidence, invalidStore, allowOverwriteExistingDifferentEvidence: true); Assert.Equal(CyclicNoteRewardEvidenceArchiveStatus.ConfirmedArchiveFailed, preserved.Status); Assert.Equal("cyclic-note-evidence-archive-invalid-existing-preserved", preserved.Reason); Assert.Equal(done, preserved.Ledger); Assert.Equal(corrupt, File.ReadAllText(invalidPath)); Assert.Equal(ledgerRaw, File.ReadAllText(path));
             Assert.Equal("attempts.json", Path.GetFileName(Assert.Single(Directory.GetFiles(root), f => !f.EndsWith(".lock", StringComparison.Ordinal)))); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(archivePath)); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
         }
         finally { foreach (var file in Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories) : []) File.SetAttributes(file, FileAttributes.Normal); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }

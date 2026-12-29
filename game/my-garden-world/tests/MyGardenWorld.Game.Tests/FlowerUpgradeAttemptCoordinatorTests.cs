@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.FlowerUpgrade;
 using MyGardenWorld.Rules.FlowerUpgrade;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -14,7 +15,7 @@ public sealed class FlowerUpgradeAttemptCoordinatorTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    private FlowerUpgradeAttemptFileStore NewStore() => new(Path.Combine(_directory, "attempt.json"));
+    private FlowerUpgradeAttemptFileStore NewStore() => new(Path.Combine(_directory, "attempt.json"), new FileSystemLedgerStorage());
 
     private static FlowerUpgradeCostRow Cost() => new(42, 3, 100, 7, 2);
 

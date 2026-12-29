@@ -1,5 +1,6 @@
 using MyGardenWorld.Rules.BenefitBox;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.BenefitBox;
 
@@ -14,12 +15,14 @@ public sealed record BenefitBoxDrawAttemptFileRead(BenefitBoxDrawAttemptFileStat
 public sealed class BenefitBoxDrawAttemptFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public BenefitBoxDrawAttemptFileStore(string path)
+    public BenefitBoxDrawAttemptFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit benefit-box draw attempt path is required.");
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -28,7 +31,7 @@ public sealed class BenefitBoxDrawAttemptFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing: return new(BenefitBoxDrawAttemptFileStatus.Missing, null, null);
                 case LedgerFileReadKind.Invalid: return new(BenefitBoxDrawAttemptFileStatus.Invalid, null, "benefit-box-draw-attempt-file-read-failed");
@@ -47,7 +50,7 @@ public sealed class BenefitBoxDrawAttemptFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) return false;
-            return LedgerFileStoreEngine.TryWriteTextAtomic(_path, json);
+            return _storage.TryWriteTextAtomic(_path, json);
         }
     }
 
@@ -55,15 +58,15 @@ public sealed class BenefitBoxDrawAttemptFileStore
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "benefit-box-draw-attempt-file", out error);
-            return stream is null ? null : new BenefitBoxDrawAttemptFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "benefit-box-draw-attempt-file", out error);
+            return lease is null ? null : new BenefitBoxDrawAttemptFileLease(lease);
         }
     }
 }
 
-public sealed class BenefitBoxDrawAttemptFileLease : IDisposable
+public sealed class BenefitBoxDrawAttemptFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal BenefitBoxDrawAttemptFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal BenefitBoxDrawAttemptFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

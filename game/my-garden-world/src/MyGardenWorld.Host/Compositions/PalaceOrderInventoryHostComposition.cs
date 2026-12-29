@@ -21,8 +21,8 @@ public static class PalaceOrderInventoryHostComposition
         if (string.IsNullOrWhiteSpace(configuration.ReservationStorePath) || string.IsNullOrWhiteSpace(configuration.ShortageStorePath))
             throw new ArgumentException("Reservation and shortage store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new PalaceOrderReservationFileStore(configuration.ReservationStorePath), configuration.ReservationStorePath);
-        services.RegisterFileStoreOnce(() => new PalaceOrderShortageFileStore(configuration.ShortageStorePath), configuration.ShortageStorePath);
+        services.RegisterFileStoreOnce(storage => new PalaceOrderReservationFileStore(configuration.ReservationStorePath, storage), configuration.ReservationStorePath);
+        services.RegisterFileStoreOnce(storage => new PalaceOrderShortageFileStore(configuration.ShortageStorePath, storage), configuration.ShortageStorePath);
         return services;
     }
 }

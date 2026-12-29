@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.PalaceOrders;
 using MyGardenWorld.Rules.PalaceOrders;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -14,7 +15,7 @@ public sealed class PalaceOrderReservationCoordinatorTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    private PalaceOrderReservationFileStore NewStore() => new(Path.Combine(_directory, "reservation.json"));
+    private PalaceOrderReservationFileStore NewStore() => new(Path.Combine(_directory, "reservation.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Codec_round_trips_and_rejects_bad_shapes()

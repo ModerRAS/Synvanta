@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.Mail;
 using MyGardenWorld.Rules.Mail;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 public sealed class MailAttemptCoordinatorTests : IDisposable
@@ -8,7 +10,7 @@ public sealed class MailAttemptCoordinatorTests : IDisposable
     private const string CorruptJson = @"{""version"":1,""entries"":[{""attemptId"":1}]}";
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-mail-" + Guid.NewGuid().ToString("N"));
 
-    private MailAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"));
+    private MailAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Reserve_persists_before_any_dispatch_and_repeat_is_already_recorded()
@@ -65,7 +67,7 @@ public sealed class MailAttemptCoordinatorTests : IDisposable
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new MailAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new MailAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 5, 42, 0));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, MailAttemptCoordinator.Reserve(store, 2, 43, 0));

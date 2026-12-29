@@ -12,6 +12,7 @@ using MyGardenWorld.Game.GardenWater;
 using MyGardenWorld.Game.Mail;
 using MyGardenWorld.Game.MaterialShop;
 using MyGardenWorld.Game.PalaceOrders;
+using MyGardenWorld.Game.Persistence;
 using MyGardenWorld.Game.Pearl;
 using MyGardenWorld.Game.ResidentOrders;
 using MyGardenWorld.Game.ShareRewards;
@@ -53,7 +54,7 @@ public static class LedgerStatusScanner
         {
             try
             {
-                var store = Activator.CreateInstance(entry.StoreType, Path.Combine(stateDirectory, entry.FileName))
+                var store = Activator.CreateInstance(entry.StoreType, Path.Combine(stateDirectory, entry.FileName), new FileSystemLedgerStorage())
                     ?? throw new InvalidOperationException($"{entry.TypeName} construction returned null.");
                 var readMethod = entry.StoreType.GetMethod("Read", Type.EmptyTypes);
                 if (readMethod is not null)

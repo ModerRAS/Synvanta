@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.FlowerUpgrade;
 using MyGardenWorld.Rules.FlowerUpgrade;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerUpgradeGuardLedgerCoordinatorTests
@@ -9,7 +11,7 @@ public sealed class FlowerUpgradeGuardLedgerCoordinatorTests
     private static readonly long T0 = DateTimeOffset.Parse("2026-12-31T03:30:00Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
     private static readonly long NextLocalDay = DateTimeOffset.Parse("2026-12-31T16:00:01Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
     private static readonly FlowerUpgradeCostRow Cost = new(23001, 1, 80, 22001, 1);
-    private static FlowerUpgradeGuardLedgerCoordinator Coordinator(string path) => new(new FlowerUpgradeGuardLedgerFileStore(path));
+    private static FlowerUpgradeGuardLedgerCoordinator Coordinator(string path) => new(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()));
 
     [Fact]
     public void Reservation_inflight_and_settlement_survive_new_coordinators_and_block_next_reservation_until_new_local_day()
@@ -57,7 +59,7 @@ public sealed class FlowerUpgradeGuardLedgerCoordinatorTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-coord-lease-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var store = new FlowerUpgradeGuardLedgerFileStore(path);
+            var store = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
             var held = store.TryAcquireExclusiveLease(out _);
             Assert.NotNull(held);
             var c = new FlowerUpgradeGuardLedgerCoordinator(store);

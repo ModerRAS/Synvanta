@@ -2,6 +2,8 @@ using MyGardenWorld.Game.TeamOrders;
 using MyGardenWorld.Rules.TeamOrders;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
@@ -11,7 +13,7 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
     [Fact]
     public void reserve_pending_confirm_persists()
     {
-        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath());
+        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Reserved,
             TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 1, "c1", 100, 100));
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Pending,
@@ -26,7 +28,7 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
     [Fact]
     public void same_challenge_second_attempt_blocked()
     {
-        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath());
+        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Reserved,
             TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 1, "c1", 100, 100));
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.ChallengeAlreadyAttempted,
@@ -38,7 +40,7 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
     [Fact]
     public void lock_unknown_and_reject_persist()
     {
-        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath());
+        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 1, "c1", 100, 100);
         TeamOrderPaidRenewAttemptCoordinator.MarkPending(store, 1);
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.LockedUnknown,
@@ -53,7 +55,7 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
     [Fact]
     public void lease_busy_is_unavailable()
     {
-        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath());
+        var store = new TeamOrderPaidRenewAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Unavailable,
@@ -65,7 +67,7 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
     public void invalid_store_content_is_unavailable()
     {
         var path = NewPath(); File.WriteAllText(path, "garbage");
-        var store = new TeamOrderPaidRenewAttemptFileStore(path);
+        var store = new TeamOrderPaidRenewAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Unavailable,
             TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 1, "c1", 100, 100));
         Assert.Equal("garbage", File.ReadAllText(path));
@@ -73,7 +75,7 @@ public sealed class TeamOrderPaidRenewAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new TeamOrderPaidRenewAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new TeamOrderPaidRenewAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.Reserved, TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 5, "c1", 100, 100));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(TeamOrderPaidRenewAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, TeamOrderPaidRenewAttemptCoordinator.Reserve(store, 2, "c2", 100, 100));

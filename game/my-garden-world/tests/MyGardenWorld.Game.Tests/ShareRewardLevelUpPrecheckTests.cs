@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.ShareRewards;
 using MyGardenWorld.Rules.ShareRewards;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class ShareRewardLevelUpPrecheckTests
@@ -17,7 +19,7 @@ public sealed class ShareRewardLevelUpPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-level-precheck-empty-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path));
+            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()));
             Assert.Equal("share-level-disabled", ShareRewardLevelUpPrecheck.Evaluate(ShareRewardSettings.AllDisabled, 5, 6, ledger, Now, Utc8).Reason);
             Assert.Equal("share-level-disabled", ShareRewardLevelUpPrecheck.Evaluate(null, 5, 6, ledger, 0, Utc8).Reason);
             var ok = ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, ledger, Now, Utc8); Assert.True(ok.Eligible); Assert.Equal(6, ok.CandidateTargetId); Assert.False(File.Exists(path));
@@ -35,10 +37,10 @@ public sealed class ShareRewardLevelUpPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-level-precheck-leased-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path));
+            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()));
             var ok = ShareRewardLevelUpPrecheck.EvaluateUnderLease(Enabled, 5, 6, ledger, Now, Utc8);
             Assert.True(ok.Eligible); Assert.Equal(6, ok.CandidateTargetId); Assert.False(File.Exists(path));
-            using var held = new ShareRewardAttemptFileStore(path).TryAcquireExclusiveLease(out var holdError);
+            using var held = new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()).TryAcquireExclusiveLease(out var holdError);
             Assert.NotNull(held); Assert.Null(holdError);
             Assert.Equal("share-level-ledger-unavailable", ShareRewardLevelUpPrecheck.EvaluateUnderLease(Enabled, 5, 6, ledger, Now, Utc8).Reason);
             held.Dispose();
@@ -53,11 +55,11 @@ public sealed class ShareRewardLevelUpPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-level-precheck-flow-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path));
+            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()));
             Assert.True(coordinator.Reserve(ShareRewardKind.LevelUp, Day, 6).Accepted);
             Assert.Equal("share-level-pending-blocks", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, coordinator, Now, Utc8).Reason);
             Assert.True(coordinator.MarkInFlight().Accepted); Assert.True(coordinator.Settle(ShareRewardAttemptPhase.Confirmed).Accepted);
-            Assert.Equal("share-level-already-attempted", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path)), Now, Utc8).Reason);
+            Assert.Equal("share-level-already-attempted", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage())), Now, Utc8).Reason);
             Assert.True(coordinator.Reserve(ShareRewardKind.LevelUp, Day, 7).Accepted); Assert.True(coordinator.MarkInFlight().Accepted); Assert.True(coordinator.Settle(ShareRewardAttemptPhase.Confirmed).Accepted);
             var second = ShareRewardLevelUpPrecheck.Evaluate(Enabled, 6, 8, coordinator, Now, Utc8); Assert.True(second.Eligible); Assert.Equal(8, second.CandidateTargetId);
             Assert.True(coordinator.Reserve(ShareRewardKind.LevelUp, Day, 8).Accepted); Assert.True(coordinator.MarkInFlight().Accepted); Assert.True(coordinator.Settle(ShareRewardAttemptPhase.Confirmed).Accepted);
@@ -74,21 +76,21 @@ public sealed class ShareRewardLevelUpPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-level-precheck-days-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path));
+            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()));
             Assert.True(coordinator.Reserve(ShareRewardKind.LevelUp, Day, 6).Accepted); Assert.True(coordinator.MarkInFlight().Accepted); Assert.True(coordinator.Settle(ShareRewardAttemptPhase.Unknown).Accepted);
             Assert.Equal("share-level-pending-blocks", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, coordinator, Now, Utc8).Reason);
             Assert.Equal("share-attempt-pending-blocks-rollover", coordinator.RollToDay("2026-12-28").Reason);
             Assert.Equal("share-level-ledger-stale", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, coordinator, NextDay, Utc8).Reason);
-            var secondPath = Path.Combine(directory, "confirmed.json"); var confirmed = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(secondPath));
+            var secondPath = Path.Combine(directory, "confirmed.json"); var confirmed = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(secondPath, new FileSystemLedgerStorage()));
             Assert.True(confirmed.Reserve(ShareRewardKind.LevelUp, Day, 6).Accepted); Assert.True(confirmed.MarkInFlight().Accepted); Assert.True(confirmed.Settle(ShareRewardAttemptPhase.Confirmed).Accepted);
             Assert.Equal("share-level-ledger-stale", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 6, 7, confirmed, NextDay, Utc8).Reason);
             Assert.True(confirmed.RollToDay("2026-12-28").Accepted);
             Assert.Equal("share-level-already-attempted", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 5, 6, confirmed, NextDay, Utc8).Reason);
             var newLevel = ShareRewardLevelUpPrecheck.Evaluate(Enabled, 6, 7, confirmed, NextDay, Utc8); Assert.True(newLevel.Eligible); Assert.Equal(7, newLevel.CandidateTargetId);
-            var wrongPath = Path.Combine(directory, "art.json"); var wrong = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(wrongPath)); Assert.True(wrong.Reserve(ShareRewardKind.FlowerArtFirst, "2026-12-28", 4).Accepted);
+            var wrongPath = Path.Combine(directory, "art.json"); var wrong = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(wrongPath, new FileSystemLedgerStorage())); Assert.True(wrong.Reserve(ShareRewardKind.FlowerArtFirst, "2026-12-28", 4).Accepted);
             Assert.Equal("share-level-ledger-invalid", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 6, 7, wrong, NextDay, Utc8).Reason);
             var badPath = Path.Combine(directory, "bad.json"); File.WriteAllText(badPath, "{bad");
-            Assert.Equal("share-level-ledger-unavailable", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 6, 7, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(badPath)), NextDay, Utc8).Reason);
+            Assert.Equal("share-level-ledger-unavailable", ShareRewardLevelUpPrecheck.Evaluate(Enabled, 6, 7, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(badPath, new FileSystemLedgerStorage())), NextDay, Utc8).Reason);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

@@ -9,6 +9,8 @@ using Synvanta.Automation.Contracts.State;
 using Synvanta.Automation.Contracts.Verification;
 using ObservationRecord = Synvanta.Automation.Contracts.Observation.Observation;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 /// <summary>End-to-end: a real verifier confirms from raw observations, and adoption succeeds
@@ -61,7 +63,7 @@ public sealed class CyclicReceiptAdoptionEndToEndTests : IDisposable
     [Fact]
     public void Real_story_verifier_confirmation_then_raw_observation_adopts()
     {
-        var store = new CyclicStoryAttemptFileStore(Path.Combine(_directory, "story.json"));
+        var store = new CyclicStoryAttemptFileStore(Path.Combine(_directory, "story.json"), new FileSystemLedgerStorage());
         var inFlight = new CyclicStoryAttemptLedger(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,
             new CyclicStoryAttemptKey(BatchId, PeriodKey, OrderIdx), CyclicStoryAttemptPhase.InFlight)));
         var confirmed = new CyclicStoryAttemptLedger(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,
@@ -81,7 +83,7 @@ public sealed class CyclicReceiptAdoptionEndToEndTests : IDisposable
     [Fact]
     public void Real_note_verifier_confirmation_then_raw_observation_adopts()
     {
-        var store = new CyclicNoteAttemptFileStore(Path.Combine(_directory, "note.json"));
+        var store = new CyclicNoteAttemptFileStore(Path.Combine(_directory, "note.json"), new FileSystemLedgerStorage());
         var inFlight = new CyclicNoteAttemptLedger(ImmutableArray.Create(new CyclicNoteAttemptEntry(1,
             new CyclicNoteAttemptKey(BatchId, PeriodKey, TaskId), CyclicNoteAttemptPhase.InFlight)));
         var confirmed = new CyclicNoteAttemptLedger(ImmutableArray.Create(new CyclicNoteAttemptEntry(1,
@@ -100,7 +102,7 @@ public sealed class CyclicReceiptAdoptionEndToEndTests : IDisposable
     [Fact]
     public void Unlinked_receipt_observation_is_rejected_and_store_unchanged()
     {
-        var store = new CyclicStoryAttemptFileStore(Path.Combine(_directory, "forged.json"));
+        var store = new CyclicStoryAttemptFileStore(Path.Combine(_directory, "forged.json"), new FileSystemLedgerStorage());
         var inFlight = new CyclicStoryAttemptLedger(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,
             new CyclicStoryAttemptKey(BatchId, PeriodKey, OrderIdx), CyclicStoryAttemptPhase.InFlight)));
         var confirmed = new CyclicStoryAttemptLedger(ImmutableArray.Create(new CyclicStoryAttemptEntry(1,

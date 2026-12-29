@@ -1,27 +1,35 @@
 using System.Text;
+using MyGardenWorld.Game.LedgerStorage;
 
-namespace MyGardenWorld.Game.LedgerStorage;
-
-/// <summary>Neutral read classification shared by every ledger file store adapter.</summary>
-public enum LedgerFileReadKind
-{
-    Ok,
-    Missing,
-    Invalid,
-}
+namespace MyGardenWorld.Game.Persistence;
 
 /// <summary>
-/// Shared atomic ledger file storage engine. Every <c>*FileStore</c> adapter delegates
-/// path normalization, read classification, atomic write and exclusive locking here so
-/// a durability or locking rule only ever changes in one place. Adapters keep their own
-/// codec, status enum and lease type; this engine knows nothing about ledger shapes.
+/// File-system implementation of <see cref="IAtomicLedgerStorage"/>. Holds the shared atomic
+/// write, read-classification and exclusive-lock mechanics in one place; ledger stores
+/// depend only on the port. The previous static engine body is moved here verbatim except
+/// that the two test-only seams are now instance collaborators supplied through an internal
+/// constructor, so production instances never carry test hooks and stores never see them.
 /// </summary>
-public static class LedgerFileStoreEngine
+public sealed class FileSystemLedgerStorage : IAtomicLedgerStorage
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
+    private readonly Func<string, string, bool>? _verifyOverride;
+    private readonly Action? _faultHook;
+
+    public FileSystemLedgerStorage() { }
+
+    /// <summary>Test-only seam: replaces the read-back verification of
+    /// <see cref="TryWriteTextAtomic"/> so tests can observe the rollback path without
+    /// corrupting real files. Production code never uses this constructor.</summary>
+    internal FileSystemLedgerStorage(Func<string, string, bool>? verifyOverride, Action? faultHook)
+    {
+        _verifyOverride = verifyOverride;
+        _faultHook = faultHook;
+    }
+
     /// <summary>Rejects blank paths and returns the normalized absolute path.</summary>
-    public static string NormalizePath(string path, string paramName = "path")
+    public string NormalizePath(string path, string paramName = "path")
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("Path must not be blank.", paramName);
         return Path.GetFullPath(path);
@@ -32,7 +40,7 @@ public static class LedgerFileStoreEngine
     /// <see cref="FileNotFoundException"/>/<see cref="DirectoryNotFoundException"/>;
     /// every other expected I/O failure (including a directory target) is Invalid.
     /// </summary>
-    public static LedgerFileReadKind TryReadText(string path, out string? text)
+    public LedgerFileReadKind TryReadText(string path, out string? text)
     {
         text = null;
         try
@@ -53,44 +61,24 @@ public static class LedgerFileStoreEngine
     }
 
     /// <summary>
-    /// Test-only seam: when set, replaces the read-back verification of
-    /// <see cref="TryWriteTextAtomic"/> so tests can observe the rollback path
-    /// without corrupting real files. Production code never sets it.
-    /// </summary>
-    [ThreadStatic]
-    internal static Func<string, string, bool>? VerifyOverrideForTests;
-
-    /// <summary>
-    /// Test-only seam: when set, invoked after the backup has been made (or after the
-    /// temporary file is written when there is no previous target) and immediately
-    /// before the atomic replacement, so tests can inject a failure in the gap
-    /// between backup and replacement and prove the previous target is never lost.
-    /// Production code never sets it.
-    /// </summary>
-    [ThreadStatic]
-    internal static Action? FaultHookForTests;
-
-    /// <summary>
     /// Writes through a unique temporary file in the same directory, flushes to disk,
     /// then replaces the target in one atomic step. The previous target is never
     /// moved aside: while it is still in place a timestamp-preserving backup copy
-    /// is made, so a crash between
-    /// backup and replacement leaves the previous target readable at its path and
-    /// the backup is only an extra reference. The replacement is a single
-    /// <c>File.Move(temp, target, overwrite: true)</c> (rename semantics: atomic
-    /// within the volume on Windows and Unix). After replacement the target is
-    /// verified by reading it back; if verification fails (or an expected I/O
-    /// failure occurs after the replacement) the backup is atomically moved back
-    /// over the target, restoring the previous bytes; if there was no previous
-    /// target the just-written target is deleted. Any expected I/O, permission or
-    /// argument failure returns false; rollback is best-effort, so if the rollback
-    /// move itself fails a <c>.bak</c> file may remain beside the target (it is
-    /// never read by <see cref="TryReadText"/>) and the caller must still treat the
-    /// write as failed. On success the backup is deleted best-effort; if that
-    /// delete fails the orphaned <c>.bak</c> is inert and the write still counts
-    /// as successful.
+    /// is made, so a crash between backup and replacement leaves the previous target
+    /// readable at its path and the backup is only an extra reference. The replacement
+    /// is a single <c>File.Move(temp, target, overwrite: true)</c> (rename semantics:
+    /// atomic within the volume on Windows and Unix). After replacement the target is
+    /// verified by reading it back; if verification fails (or an expected I/O failure
+    /// occurs after the replacement) the backup is atomically moved back over the
+    /// target, restoring the previous bytes; if there was no previous target the
+    /// just-written target is deleted. Any expected I/O, permission or argument
+    /// failure returns false; rollback is best-effort, so if the rollback move itself
+    /// fails a <c>.bak</c> file may remain beside the target (it is never read by
+    /// <see cref="TryReadText"/>) and the caller must still treat the write as failed.
+    /// On success the backup is deleted best-effort; if that delete fails the orphaned
+    /// <c>.bak</c> is inert and the write still counts as successful.
     /// </summary>
-    public static bool TryWriteTextAtomic(string path, string text)
+    public bool TryWriteTextAtomic(string path, string text)
     {
         if (Directory.Exists(path)) return false;
         // A read-only target must stay unwritable (the pre-engine File.Move overwrite
@@ -115,12 +103,12 @@ public static class LedgerFileStoreEngine
                 backup = Path.Combine(directory, "." + Path.GetFileName(path) + "." + Guid.NewGuid().ToString("N") + ".bak");
                 MakeBackup(path, backup);
             }
-            FaultHookForTests?.Invoke();
+            _faultHook?.Invoke();
             File.Move(temporary, path, overwrite: true);
             temporary = string.Empty;
             replaced = true;
-            var verified = VerifyOverrideForTests is not null
-                ? VerifyOverrideForTests(path, text)
+            var verified = _verifyOverride is not null
+                ? _verifyOverride(path, text)
                 : ReadBackMatches(path, text);
             if (!verified)
             {
@@ -210,11 +198,10 @@ public static class LedgerFileStoreEngine
     /// is enforced by the OS: on Windows <see cref="FileShare.None"/> denies every
     /// other open of the file, and on Unix .NET maps <see cref="FileShare.None"/>
     /// to an exclusive non-blocking <c>flock</c> on the open file description.
-    /// Callers wrap the returned stream in their own lease type. Busy and
-    /// unavailable are reported through <paramref name="error"/> prefixed by
-    /// <paramref name="errorPrefix"/>.
+    /// Busy and unavailable are reported through <paramref name="errorMessage"/>
+    /// prefixed by <paramref name="errorPrefix"/>.
     /// </summary>
-    public static FileStream? TryAcquireExclusiveLock(string path, string errorPrefix, out string? error)
+    public ILedgerLease? TryAcquireExclusiveLock(string path, string errorPrefix, out string? errorMessage)
     {
         FileStream? stream = null;
         try
@@ -222,20 +209,29 @@ public static class LedgerFileStoreEngine
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             stream = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
-            error = null;
-            return stream;
+            errorMessage = null;
+            return new FileSystemLedgerLease(stream);
         }
         catch (IOException)
         {
             stream?.Dispose();
-            error = errorPrefix + "-lock-busy";
+            errorMessage = errorPrefix + "-lock-busy";
             return null;
         }
         catch (UnauthorizedAccessException)
         {
             stream?.Dispose();
-            error = errorPrefix + "-lock-unavailable";
+            errorMessage = errorPrefix + "-lock-unavailable";
             return null;
         }
+    }
+
+    private sealed class FileSystemLedgerLease : ILedgerLease
+    {
+        private FileStream? _stream;
+
+        internal FileSystemLedgerLease(FileStream stream) => _stream = stream;
+
+        public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
     }
 }

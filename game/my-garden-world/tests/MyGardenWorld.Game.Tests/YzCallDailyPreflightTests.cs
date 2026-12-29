@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using MyGardenWorld.Game.ActivityRewards;
 using MyGardenWorld.Rules.ActivityRewards;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -11,7 +12,7 @@ public sealed class YzCallDailyPreflightTests : IDisposable
     private static readonly YzCallDailyPolicy Enabled = new(true);
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-yzcall-preflight-" + Guid.NewGuid().ToString("N"));
 
-    private YzCallAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"));
+    private YzCallAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"), new FileSystemLedgerStorage());
 
     private static JsonObject OneActive(long batchId = 11001)
     {

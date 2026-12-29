@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CyclicNoteGuardedReservationTests
@@ -21,7 +23,7 @@ public sealed class CyclicNoteGuardedReservationTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json"); Directory.CreateDirectory(dir);
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = new CyclicNoteAttemptCoordinator(store);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicNoteAttemptCoordinator(store);
             var reserved = coordinator.AdmitAndReserveFirst(7, On, Green(), Period);
             Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, reserved.Status); Assert.Equal("cyclic-note-attempt-reserved-in-memory", reserved.Reason);
             var pending = Assert.IsType<CyclicNoteAttemptLedger>(reserved.Ledger); var entry = Assert.Single(pending.Entries);
@@ -29,7 +31,7 @@ public sealed class CyclicNoteGuardedReservationTests
             var pendingBytes = File.ReadAllText(path);
             var observed = new CyclicNoteRewardAdmissionFilePreflight(store).Evaluate(On, Green(), Period);
             Assert.Equal(CyclicNoteRewardAdmissionFileStatus.Rejected, observed.Status); Assert.Equal("cyclic-note-attempt-unresolved-blocks", observed.Reason); Assert.Equal(pending, observed.ObservedLedger); Assert.Empty(observed.Candidates); Assert.Equal(pendingBytes, File.ReadAllText(path));
-            var restartedStore = new CyclicNoteAttemptFileStore(path); var restarted = new CyclicNoteAttemptCoordinator(restartedStore);
+            var restartedStore = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var restarted = new CyclicNoteAttemptCoordinator(restartedStore);
             var inspected = restarted.Inspect(); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Observed, inspected.Status); Assert.Equal(pending, inspected.Ledger);
             var parallel = restarted.AdmitAndReserveFirst(8, On, Green(), Period);
             Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Rejected, parallel.Status); Assert.Equal("cyclic-note-attempt-unresolved-blocks", parallel.Reason); Assert.Equal(pending, parallel.Ledger); Assert.Equal(pendingBytes, File.ReadAllText(path));
@@ -54,7 +56,7 @@ public sealed class CyclicNoteGuardedReservationTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json"); Directory.CreateDirectory(dir);
         try
         {
-            var coordinator = new CyclicNoteAttemptCoordinator(new CyclicNoteAttemptFileStore(path));
+            var coordinator = new CyclicNoteAttemptCoordinator(new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()));
             var none = Model(S(11, done: CyclicNoteFact.No), S(22, ready: CyclicNoteFact.No), S(33, claimed: CyclicNoteFact.Yes));
             var off = coordinator.AdmitAndReserveFirst(1, new(false), Green(), Period); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Rejected, off.Status); Assert.Equal("cyclic-note-reward-disabled", off.Reason); Assert.Equal(CyclicNoteAttemptLedger.Empty, off.Ledger);
             Assert.Equal("cyclic-note-reward-policy-missing", coordinator.AdmitAndReserveFirst(1, null, Green(), Period).Reason); Assert.Equal("cyclic-note-reward-model-missing", coordinator.AdmitAndReserveFirst(1, On, null, Period).Reason);
@@ -75,7 +77,7 @@ public sealed class CyclicNoteGuardedReservationTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json"); Directory.CreateDirectory(dir);
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = new CyclicNoteAttemptCoordinator(store);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicNoteAttemptCoordinator(store);
             var lease = store.TryAcquireExclusiveLease(out var leaseError); Assert.NotNull(lease); Assert.Null(leaseError);
             var busy = coordinator.AdmitAndReserveFirst(1, On, Green(), Period);
             Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("cyclic-note-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Ledger); lease!.Dispose(); Assert.All(Directory.GetFiles(dir), f => f.EndsWith(".lock", StringComparison.Ordinal));

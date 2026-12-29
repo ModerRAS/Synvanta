@@ -1,12 +1,14 @@
 using MyGardenWorld.Game.ShareRewards;
 using MyGardenWorld.Rules.ShareRewards;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class ShareRewardAttemptCoordinatorTests
 {
     private const string Day = "2026-12-27";
-    private static ShareRewardAttemptCoordinator Coordinator(string path) => new(new ShareRewardAttemptFileStore(path));
+    private static ShareRewardAttemptCoordinator Coordinator(string path) => new(new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()));
 
     [Fact]
     public void Accepted_transitions_are_persisted_and_survive_new_coordinators_with_business_rejection_consuming_forever()
@@ -58,7 +60,7 @@ public sealed class ShareRewardAttemptCoordinatorTests
             Assert.False(Coordinator(path).Reserve(ShareRewardKind.LevelUp, Day, 1).Accepted); Assert.Equal("share-attempt-json-invalid", Coordinator(path).Reserve(ShareRewardKind.LevelUp, Day, 1).Reason);
             Assert.False(Coordinator(path).MarkInFlight().Accepted); Assert.Equal("{bad", File.ReadAllText(path));
             File.Delete(path);
-            using (var held = new ShareRewardAttemptFileStore(path).TryAcquireExclusiveLease(out var heldError))
+            using (var held = new ShareRewardAttemptFileStore(path, new FileSystemLedgerStorage()).TryAcquireExclusiveLease(out var heldError))
             {
                 Assert.NotNull(held); Assert.Null(heldError);
                 var blocked = Coordinator(path).Reserve((ShareRewardKind)99, Day, 1);

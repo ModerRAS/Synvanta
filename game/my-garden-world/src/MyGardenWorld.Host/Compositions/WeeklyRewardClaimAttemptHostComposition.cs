@@ -21,7 +21,7 @@ public static class WeeklyRewardClaimAttemptHostComposition
         if (string.IsNullOrWhiteSpace(configuration.AttemptStorePath))
             throw new ArgumentException("Attempt store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new WeeklyRewardClaimAttemptFileStore(configuration.AttemptStorePath), configuration.AttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new WeeklyRewardClaimAttemptFileStore(configuration.AttemptStorePath, storage), configuration.AttemptStorePath);
         return services;
     }
 }

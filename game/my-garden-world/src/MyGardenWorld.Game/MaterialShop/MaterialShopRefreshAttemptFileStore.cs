@@ -1,17 +1,20 @@
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 using MyGardenWorld.Rules.MaterialShop;
 
 namespace MyGardenWorld.Game.MaterialShop;
 
-/// <summary>Atomic file store for the material-shop refresh attempt ledger, backed by the shared <see cref="LedgerFileStoreEngine"/>.</summary>
+/// <summary>Atomic file store for the material-shop refresh attempt ledger, backed by the shared <see cref="IAtomicLedgerStorage"/>.</summary>
 public sealed class MaterialShopRefreshAttemptFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public MaterialShopRefreshAttemptFileStore(string path)
+    public MaterialShopRefreshAttemptFileStore(string path, IAtomicLedgerStorage storage)
     {
-        _path = LedgerFileStoreEngine.NormalizePath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public MaterialShopRefreshAttemptFileStoreReadStatus TryRead(out MaterialShopRefreshAttemptLedger ledger)
@@ -19,7 +22,7 @@ public sealed class MaterialShopRefreshAttemptFileStore
         lock (_gate)
         {
             ledger = MaterialShopRefreshAttemptLedger.Empty;
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing: return MaterialShopRefreshAttemptFileStoreReadStatus.Missing;
                 case LedgerFileReadKind.Invalid: return MaterialShopRefreshAttemptFileStoreReadStatus.Invalid;
@@ -35,19 +38,19 @@ public sealed class MaterialShopRefreshAttemptFileStore
     {
         lock (_gate)
         {
-            return LedgerFileStoreEngine.TryWriteTextAtomic(_path, MaterialShopRefreshAttemptCodec.Serialize(ledger));
+            return _storage.TryWriteTextAtomic(_path, MaterialShopRefreshAttemptCodec.Serialize(ledger));
         }
     }
 
     public bool TryAcquireExclusiveLease(out MaterialShopRefreshAttemptFileLease lease)
     {
-        var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "material-shop-refresh-attempt-file", out _);
-        if (stream is null)
+        var acquired = _storage.TryAcquireExclusiveLock(_path, "material-shop-refresh-attempt-file", out _);
+        if (acquired is null)
         {
             lease = null!;
             return false;
         }
-        lease = new MaterialShopRefreshAttemptFileLease(stream);
+        lease = new MaterialShopRefreshAttemptFileLease(acquired);
         return true;
     }
 }
@@ -59,17 +62,11 @@ public enum MaterialShopRefreshAttemptFileStoreReadStatus
     Invalid,
 }
 
-public sealed class MaterialShopRefreshAttemptFileLease : IDisposable
+public sealed class MaterialShopRefreshAttemptFileLease : ILedgerLease
 {
-    private readonly FileStream _stream;
-    private bool _disposed;
+    private ILedgerLease? _lease;
 
-    internal MaterialShopRefreshAttemptFileLease(FileStream stream) => _stream = stream;
+    internal MaterialShopRefreshAttemptFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _stream.Dispose();
-    }
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

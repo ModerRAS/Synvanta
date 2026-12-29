@@ -21,7 +21,7 @@ public static class BenefitBoxFailureCooldownHostComposition
         if (string.IsNullOrWhiteSpace(configuration.FailureCooldownStorePath))
             throw new ArgumentException("Failure cooldown store path must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new BenefitBoxFailureCooldownStore(configuration.FailureCooldownStorePath), configuration.FailureCooldownStorePath);
+        services.RegisterFileStoreOnce(storage => new BenefitBoxFailureCooldownStore(configuration.FailureCooldownStorePath, storage), configuration.FailureCooldownStorePath);
         return services;
     }
 }

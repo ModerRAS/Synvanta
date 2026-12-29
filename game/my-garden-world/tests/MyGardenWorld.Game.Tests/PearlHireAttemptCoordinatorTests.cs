@@ -2,6 +2,8 @@ using MyGardenWorld.Game.Pearl;
 using MyGardenWorld.Rules.Pearl;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class PearlHireAttemptCoordinatorTests
@@ -11,7 +13,7 @@ public sealed class PearlHireAttemptCoordinatorTests
     [Fact]
     public void Reserve_records_once_per_cycle_and_advances_phases()
     {
-        var store = new PearlHireAttemptFileStore(TempPath());
+        var store = new PearlHireAttemptFileStore(TempPath(), new FileSystemLedgerStorage());
         Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Reserved,
             PearlHireAttemptCoordinator.Reserve(store, 1, 10, 77));
         Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.AlreadyRecorded,
@@ -29,7 +31,7 @@ public sealed class PearlHireAttemptCoordinatorTests
     [Fact]
     public void MarkConfirmed_before_attempted_is_not_attempted()
     {
-        var store = new PearlHireAttemptFileStore(TempPath());
+        var store = new PearlHireAttemptFileStore(TempPath(), new FileSystemLedgerStorage());
         PearlHireAttemptCoordinator.Reserve(store, 1, 10, 77);
         Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.NotAttempted,
             PearlHireAttemptCoordinator.MarkConfirmed(store, 1));
@@ -40,7 +42,7 @@ public sealed class PearlHireAttemptCoordinatorTests
     [Fact]
     public void Reserve_is_unavailable_while_another_lease_is_held()
     {
-        var store = new PearlHireAttemptFileStore(TempPath());
+        var store = new PearlHireAttemptFileStore(TempPath(), new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out var holdError);
         Assert.NotNull(held);
         Assert.Null(holdError);
@@ -51,7 +53,7 @@ public sealed class PearlHireAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new PearlHireAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new PearlHireAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.Reserved, PearlHireAttemptCoordinator.Reserve(store, 5, 10, 77));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(PearlHireAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, PearlHireAttemptCoordinator.Reserve(store, 2, 10, 78));

@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.FlowerUpgrade;
 using MyGardenWorld.Rules.FlowerUpgrade;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerUpgradeGuardLedgerFileStoreTests
@@ -15,7 +17,7 @@ public sealed class FlowerUpgradeGuardLedgerFileStoreTests
         var directory = TempDirectory(); var path = Path.Combine(directory, "nested", "guard-ledger.json");
         try
         {
-            var store = new FlowerUpgradeGuardLedgerFileStore(path);
+            var store = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
             Assert.Equal(Path.GetFullPath(path), store.FullPath);
             var missing = store.Read(); Assert.Equal(FlowerUpgradeLedgerFileStatus.Missing, missing.Status); Assert.Null(missing.State); Assert.Null(missing.Error);
             var empty = new FlowerUpgradeGuardLedgerState("2026-12-31", 0, 0, null);
@@ -33,16 +35,16 @@ public sealed class FlowerUpgradeGuardLedgerFileStoreTests
         var directory = TempDirectory(); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var store = new FlowerUpgradeGuardLedgerFileStore(path);
+            var store = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
             var t0 = DateTimeOffset.Parse("2026-12-31T03:30:00Z", System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeMilliseconds();
             var reserved = FlowerUpgradeGuardLedgerRules.Prepare(null, t0, Utc8, Cost).State!;
             store.Write(reserved);
-            var reread = new FlowerUpgradeGuardLedgerFileStore(path).Read(); Assert.Equal(FlowerUpgradeLedgerFileStatus.Valid, reread.Status); Assert.Equal(reserved, reread.State);
+            var reread = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(FlowerUpgradeLedgerFileStatus.Valid, reread.Status); Assert.Equal(reserved, reread.State);
             var flight = FlowerUpgradeGuardLedgerRules.MarkInFlight(reread.State); Assert.True(flight.Accepted); store.Write(flight.State!);
-            var rereadFlight = new FlowerUpgradeGuardLedgerFileStore(path).Read(); Assert.Equal(FlowerUpgradeLedgerPhase.InFlight, rereadFlight.State!.Pending!.Phase);
+            var rereadFlight = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(FlowerUpgradeLedgerPhase.InFlight, rereadFlight.State!.Pending!.Phase);
             var blocked = FlowerUpgradeGuardLedgerRules.Prepare(rereadFlight.State, t0, Utc8, Cost); Assert.False(blocked.Accepted);
             var confirmed = FlowerUpgradeGuardLedgerRules.Settle(rereadFlight.State, FlowerUpgradeLedgerPhase.Confirmed).State!; store.Write(confirmed);
-            Assert.Equal(confirmed, new FlowerUpgradeGuardLedgerFileStore(path).Read().State);
+            Assert.Equal(confirmed, new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()).Read().State);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -54,15 +56,15 @@ public sealed class FlowerUpgradeGuardLedgerFileStoreTests
         try
         {
             Directory.CreateDirectory(directory); File.WriteAllText(path, "{broken");
-            var store = new FlowerUpgradeGuardLedgerFileStore(path);
+            var store = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
             var invalid = store.Read(); Assert.Equal(FlowerUpgradeLedgerFileStatus.Invalid, invalid.Status); Assert.Null(invalid.State); Assert.Equal("flower-upgrade-ledger-json-invalid", invalid.Error);
             Assert.Equal("{broken", File.ReadAllText(path));
             Assert.Throws<ArgumentException>(() => store.Write(new FlowerUpgradeGuardLedgerState("bad", 0, 0, null)));
             Assert.Equal("{broken", File.ReadAllText(path));
             var valid = new FlowerUpgradeGuardLedgerState("2026-12-31", 1, 80, null); store.Write(valid);
             Assert.Equal(valid, store.Read().State);
-            Assert.Throws<ArgumentException>(() => new FlowerUpgradeGuardLedgerFileStore("  "));
-            var unused = TempDirectory(); var invalidOnly = new FlowerUpgradeGuardLedgerFileStore(Path.Combine(unused, "x.json"));
+            Assert.Throws<ArgumentException>(() => new FlowerUpgradeGuardLedgerFileStore("  ", new FileSystemLedgerStorage()));
+            var unused = TempDirectory(); var invalidOnly = new FlowerUpgradeGuardLedgerFileStore(Path.Combine(unused, "x.json"), new FileSystemLedgerStorage());
             Assert.Throws<ArgumentException>(() => invalidOnly.Write(new FlowerUpgradeGuardLedgerState("bad", 0, 0, null))); Assert.False(Directory.Exists(unused));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }

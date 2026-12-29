@@ -11,6 +11,8 @@ using MyGardenWorld.Rules.MaterialShop;
 using MyGardenWorld.Rules.GardenWater;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 public sealed class LedgerStatusScannerTests : IDisposable
@@ -24,7 +26,7 @@ public sealed class LedgerStatusScannerTests : IDisposable
     public void Scan_reports_valid_yzcall_entry_with_entry_count()
     {
         var yzcall = CatalogEntry("YzCallAttempt");
-        var store = new YzCallAttemptFileStore(Path.Combine(_directory, yzcall.FileName));
+        var store = new YzCallAttemptFileStore(Path.Combine(_directory, yzcall.FileName), new FileSystemLedgerStorage());
         store.Write(new YzCallAttemptLedger(ImmutableArray.Create(
             new YzCallAttemptEntry(1, new YzCallAttemptKey(5801, new DateOnly(2026, 12, 28)), YzCallAttemptPhase.Reserved))));
 
@@ -64,7 +66,7 @@ public sealed class LedgerStatusScannerTests : IDisposable
         var missing = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "MaterialShopRefreshAttempt");
         Assert.Equal("Missing", missing.Status);
 
-        var store = new MaterialShopRefreshAttemptFileStore(Path.Combine(_directory, refresh.FileName));
+        var store = new MaterialShopRefreshAttemptFileStore(Path.Combine(_directory, refresh.FileName), new FileSystemLedgerStorage());
         Assert.True(store.TryWrite(MaterialShopRefreshAttemptLedger.Empty));
         var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "MaterialShopRefreshAttempt");
         Assert.Equal("Valid", valid.Status);
@@ -87,7 +89,7 @@ public sealed class LedgerStatusScannerTests : IDisposable
         var missing = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "BenefitBoxFailureCooldown");
         Assert.Equal("Missing", missing.Status);
         Assert.Null(missing.EntryCount);
-        new BenefitBoxFailureCooldownStore(Path.Combine(_directory, cooldown.FileName)).Write(new BenefitBoxFailureCooldown(1_700_000_600_000L));
+        new BenefitBoxFailureCooldownStore(Path.Combine(_directory, cooldown.FileName), new FileSystemLedgerStorage()).Write(new BenefitBoxFailureCooldown(1_700_000_600_000L));
         var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "BenefitBoxFailureCooldown");
         Assert.Equal(cooldown.FileName, valid.FileName);
         Assert.Equal("Valid", valid.Status);
@@ -99,7 +101,7 @@ public sealed class LedgerStatusScannerTests : IDisposable
     public void Scan_reports_experience_guard_follow_state_valid_in_custom_state_directory()
     {
         var follow = CatalogEntry("ExperienceGuardFollowState");
-        new ExperienceGuardFollowStateStore(Path.Combine(_directory, follow.FileName)).Write(new ExperienceGuardFollowState(12, false, null, 12, 340.5m));
+        new ExperienceGuardFollowStateStore(Path.Combine(_directory, follow.FileName), new FileSystemLedgerStorage()).Write(new ExperienceGuardFollowState(12, false, null, 12, 340.5m));
         var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "ExperienceGuardFollowState");
         Assert.Equal(follow.FileName, valid.FileName);
         Assert.Equal("Valid", valid.Status);
@@ -111,7 +113,7 @@ public sealed class LedgerStatusScannerTests : IDisposable
     public void Scan_reports_waterwheel_bucket_failure_entry_count_in_custom_state_directory()
     {
         var failures = CatalogEntry("WaterwheelBucketFailure");
-        new WaterwheelBucketFailureStore(Path.Combine(_directory, failures.FileName)).Write(ImmutableArray.Create(
+        new WaterwheelBucketFailureStore(Path.Combine(_directory, failures.FileName), new FileSystemLedgerStorage()).Write(ImmutableArray.Create(
             new WaterwheelBucketFailureState("2026-12-28", 1, 1, 1_735_000_000_000L),
             new WaterwheelBucketFailureState("2026-12-28", 2, 3, null)));
         var valid = Assert.Single(LedgerStatusScanner.Scan(_directory), scanned => scanned.Name == "WaterwheelBucketFailure");

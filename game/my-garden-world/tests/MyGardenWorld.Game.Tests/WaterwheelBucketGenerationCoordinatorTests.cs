@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.Waterwheel;
 using MyGardenWorld.Rules.GardenWater;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -14,7 +15,7 @@ public sealed class WaterwheelBucketGenerationCoordinatorTests : IDisposable
     private static readonly WaterwheelStaticConfig Config =
         new(true, null, 60, 5, 8, Array.Empty<WaterwheelRewardBand>());
 
-    private WaterwheelBucketGenerationFileStore Store() => new(Path.Combine(_directory, "generation.json"));
+    private WaterwheelBucketGenerationFileStore Store() => new(Path.Combine(_directory, "generation.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Codec_round_trips_state_and_rejects_bad_shapes()

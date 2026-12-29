@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.BenefitBox;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.BenefitBox;
 
@@ -13,12 +14,14 @@ public sealed record BenefitBoxFailureCooldownFileRead(BenefitBoxFailureCooldown
 public sealed class BenefitBoxFailureCooldownStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public BenefitBoxFailureCooldownStore(string path)
+    public BenefitBoxFailureCooldownStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit cooldown path is required.", nameof(path));
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -27,7 +30,7 @@ public sealed class BenefitBoxFailureCooldownStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing:
                     return new(BenefitBoxFailureCooldownFileStatus.Missing, null, null);
@@ -47,7 +50,7 @@ public sealed class BenefitBoxFailureCooldownStore
         var json = BenefitBoxFailureCooldownCodec.Serialize(cooldown);
         lock (_gate)
         {
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -55,16 +58,16 @@ public BenefitBoxFailureCooldownFileLease? TryAcquireExclusiveLease(out string? 
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "benefit-box-cooldown-ledger", out error);
-            return stream is null ? null : new BenefitBoxFailureCooldownFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "benefit-box-cooldown-ledger", out error);
+            return lease is null ? null : new BenefitBoxFailureCooldownFileLease(lease);
         }
     }
 }
 
 /// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
-public sealed class BenefitBoxFailureCooldownFileLease : IDisposable
+public sealed class BenefitBoxFailureCooldownFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal BenefitBoxFailureCooldownFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal BenefitBoxFailureCooldownFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

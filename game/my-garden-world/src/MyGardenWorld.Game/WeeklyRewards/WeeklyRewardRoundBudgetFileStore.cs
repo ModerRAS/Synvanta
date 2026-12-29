@@ -1,5 +1,6 @@
 using MyGardenWorld.Rules.WeeklyRewards;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.WeeklyRewards;
 
@@ -14,12 +15,14 @@ public sealed record WeeklyRewardRoundBudgetFileRead(WeeklyRewardRoundBudgetFile
 public sealed class WeeklyRewardRoundBudgetFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public WeeklyRewardRoundBudgetFileStore(string path)
+    public WeeklyRewardRoundBudgetFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit weekly round budget path is required.");
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -28,7 +31,7 @@ public sealed class WeeklyRewardRoundBudgetFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing: return new(WeeklyRewardRoundBudgetFileStatus.Missing, null, null);
                 case LedgerFileReadKind.Invalid: return new(WeeklyRewardRoundBudgetFileStatus.Invalid, null, "weekly-round-file-read-failed");
@@ -46,7 +49,7 @@ public sealed class WeeklyRewardRoundBudgetFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -54,16 +57,16 @@ public sealed class WeeklyRewardRoundBudgetFileStore
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "weekly-round-file", out error);
-            return stream is null ? null : new WeeklyRewardRoundBudgetFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-round-file", out error);
+            return lease is null ? null : new WeeklyRewardRoundBudgetFileLease(lease);
         }
     }
 }
 
 /// <summary>One optional exclusive sibling-file lock. Dispose releases it; no waiting or stale takeover.</summary>
-public sealed class WeeklyRewardRoundBudgetFileLease : IDisposable
+public sealed class WeeklyRewardRoundBudgetFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal WeeklyRewardRoundBudgetFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal WeeklyRewardRoundBudgetFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

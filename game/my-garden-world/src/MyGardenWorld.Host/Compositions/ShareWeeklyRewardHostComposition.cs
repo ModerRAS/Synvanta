@@ -29,10 +29,10 @@ public static class ShareWeeklyRewardHostComposition
             || string.IsNullOrWhiteSpace(configuration.WeeklyRoundBudgetStorePath))
             throw new ArgumentException("All store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new ShareRewardAttemptFileStore(configuration.ShareAttemptStorePath), configuration.ShareAttemptStorePath);
-        services.RegisterFileStoreOnce(() => new ShareRewardCultivationCooldownFileStore(configuration.ShareCultivationCooldownStorePath), configuration.ShareCultivationCooldownStorePath);
-        services.RegisterFileStoreOnce(() => new WeeklyRewardActionCooldownFileStore(configuration.WeeklyActionCooldownStorePath), configuration.WeeklyActionCooldownStorePath);
-        services.RegisterFileStoreOnce(() => new WeeklyRewardRoundBudgetFileStore(configuration.WeeklyRoundBudgetStorePath), configuration.WeeklyRoundBudgetStorePath);
+        services.RegisterFileStoreOnce(storage => new ShareRewardAttemptFileStore(configuration.ShareAttemptStorePath, storage), configuration.ShareAttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new ShareRewardCultivationCooldownFileStore(configuration.ShareCultivationCooldownStorePath, storage), configuration.ShareCultivationCooldownStorePath);
+        services.RegisterFileStoreOnce(storage => new WeeklyRewardActionCooldownFileStore(configuration.WeeklyActionCooldownStorePath, storage), configuration.WeeklyActionCooldownStorePath);
+        services.RegisterFileStoreOnce(storage => new WeeklyRewardRoundBudgetFileStore(configuration.WeeklyRoundBudgetStorePath, storage), configuration.WeeklyRoundBudgetStorePath);
         return services;
     }
 }

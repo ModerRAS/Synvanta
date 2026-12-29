@@ -7,6 +7,8 @@ using MyGardenWorld.Rules.ActivityRewards;
 using MyGardenWorld.Rules.CyclicStory;
 using MyGardenWorld.Rules.MaterialShop;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 /// <summary>
@@ -119,7 +121,7 @@ public sealed class LedgerContractRegistryTests
     }
 
     [Fact]
-    public void Every_attempt_rules_type_exposes_IsValid_and_every_store_takes_one_string_path()
+    public void Every_attempt_rules_type_exposes_IsValid_and_every_store_takes_path_and_storage()
     {
         foreach (var name in ExpectedAttemptRules)
         {
@@ -134,7 +136,7 @@ public sealed class LedgerContractRegistryTests
         {
             var type = typeof(MaterialShopRefreshAttemptFileStore).Assembly.GetType(name);
             Assert.NotNull(type);
-            Assert.Contains(type!.GetConstructors(), c => c.GetParameters().Length == 1 && c.GetParameters()[0].ParameterType == typeof(string));
+            Assert.Contains(type!.GetConstructors(), c => c.GetParameters().Length == 2 && c.GetParameters()[0].ParameterType == typeof(string) && c.GetParameters()[1].ParameterType == typeof(IAtomicLedgerStorage));
         }
     }
 
@@ -178,7 +180,7 @@ public sealed class LedgerContractRegistryTests
     public void MaterialShopRefresh_store_contract_missing_write_readback_lease_and_corrupt()
     {
         var path = TempPath("refresh.json");
-        var store = new MaterialShopRefreshAttemptFileStore(path);
+        var store = new MaterialShopRefreshAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(MaterialShopRefreshAttemptFileStoreReadStatus.Missing, store.TryRead(out _));
         var ledger = MaterialShopRefreshAttemptLedger.Empty;
         Assert.True(MaterialShopRefreshAttemptRules.TryReserve(ledger, "2026-12-29", 1, 0, 0, out ledger, out _));
@@ -220,7 +222,7 @@ public sealed class LedgerContractRegistryTests
     public void YzCall_store_contract_missing_write_read_lease_and_corrupt()
     {
         var path = TempPath("yzcall.json");
-        var store = new YzCallAttemptFileStore(path);
+        var store = new YzCallAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(YzCallAttemptFileStatus.Missing, store.Read().Status);
         var ledger = YzCallAttemptRules.Reserve(YzCallAttemptLedger.Empty, 1, new YzCallAttemptKey(1, new DateOnly(2026, 12, 29))).State;
         store.Write(ledger);

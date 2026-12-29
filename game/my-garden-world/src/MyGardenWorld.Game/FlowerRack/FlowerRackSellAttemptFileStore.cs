@@ -1,5 +1,6 @@
 using MyGardenWorld.Rules.FlowerRack;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.FlowerRack;
 
@@ -14,12 +15,14 @@ public sealed record FlowerRackSellAttemptFileRead(FlowerRackSellAttemptFileStat
 public sealed class FlowerRackSellAttemptFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public FlowerRackSellAttemptFileStore(string path)
+    public FlowerRackSellAttemptFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit flower-rack sell attempt path is required.");
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -28,7 +31,7 @@ public sealed class FlowerRackSellAttemptFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing: return new(FlowerRackSellAttemptFileStatus.Missing, null, null);
                 case LedgerFileReadKind.Invalid: return new(FlowerRackSellAttemptFileStatus.Invalid, null, "flower-rack-sell-attempt-file-read-failed");
@@ -46,7 +49,7 @@ public sealed class FlowerRackSellAttemptFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -54,16 +57,16 @@ public sealed class FlowerRackSellAttemptFileStore
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "flower-rack-sell-attempt-file", out error);
-            return stream is null ? null : new FlowerRackSellAttemptFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-rack-sell-attempt-file", out error);
+            return lease is null ? null : new FlowerRackSellAttemptFileLease(lease);
         }
     }
 }
 
 /// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
-public sealed class FlowerRackSellAttemptFileLease : IDisposable
+public sealed class FlowerRackSellAttemptFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal FlowerRackSellAttemptFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal FlowerRackSellAttemptFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.ShareRewards;
 using MyGardenWorld.Rules.ShareRewards;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class ShareRewardCultivationPrecheckTests
@@ -18,7 +20,7 @@ public sealed class ShareRewardCultivationPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-share-precheck-empty-" + Guid.NewGuid().ToString("N")); var ledgerPath = Path.Combine(directory, "ledger.json"); var cooldownPath = Path.Combine(directory, "cooldown.json");
         try
         {
-            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath)); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath);
+            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath, new FileSystemLedgerStorage())); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             var disabled = ShareRewardCultivationPrecheck.Evaluate(ShareRewardSettings.AllDisabled, Rows, 0, ledger, cooldown, Now, Utc8); Assert.False(disabled.Eligible); Assert.Equal("share-cultivation-disabled", disabled.Reason); Assert.Null(disabled.CandidateTargetId);
             Assert.Equal("share-cultivation-disabled", ShareRewardCultivationPrecheck.Evaluate(null, Rows, 0, ledger, cooldown, 0, Utc8).Reason);
             var eligible = ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, ledger, cooldown, Now, Utc8); Assert.True(eligible.Eligible); Assert.Equal(10, eligible.CandidateTargetId); Assert.False(File.Exists(ledgerPath)); Assert.False(File.Exists(cooldownPath));
@@ -34,10 +36,10 @@ public sealed class ShareRewardCultivationPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-share-precheck-leased-" + Guid.NewGuid().ToString("N")); var ledgerPath = Path.Combine(directory, "ledger.json"); var cooldownPath = Path.Combine(directory, "cooldown.json");
         try
         {
-            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath)); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath);
+            var ledger = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath, new FileSystemLedgerStorage())); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             var eligible = ShareRewardCultivationPrecheck.EvaluateUnderLease(Enabled, Rows, 0, ledger, cooldown, Now, Utc8);
             Assert.True(eligible.Eligible); Assert.Equal(10, eligible.CandidateTargetId); Assert.False(File.Exists(ledgerPath)); Assert.False(File.Exists(cooldownPath));
-            using var held = new ShareRewardAttemptFileStore(ledgerPath).TryAcquireExclusiveLease(out var holdError);
+            using var held = new ShareRewardAttemptFileStore(ledgerPath, new FileSystemLedgerStorage()).TryAcquireExclusiveLease(out var holdError);
             Assert.NotNull(held); Assert.Null(holdError);
             Assert.Equal("share-cultivation-ledger-unavailable", ShareRewardCultivationPrecheck.EvaluateUnderLease(Enabled, Rows, 0, ledger, cooldown, Now, Utc8).Reason);
             held.Dispose();
@@ -52,7 +54,7 @@ public sealed class ShareRewardCultivationPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-share-precheck-flow-" + Guid.NewGuid().ToString("N")); var ledgerPath = Path.Combine(directory, "ledger.json"); var cooldownPath = Path.Combine(directory, "cooldown.json");
         try
         {
-            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath)); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath);
+            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath, new FileSystemLedgerStorage())); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             Assert.True(coordinator.Reserve(ShareRewardKind.Cultivation, Day, 10).Accepted);
             Assert.Equal("share-cultivation-pending-blocks", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 1, coordinator, cooldown, Now, Utc8).Reason);
             Assert.True(coordinator.MarkInFlight().Accepted); Assert.True(coordinator.Settle(ShareRewardAttemptPhase.BusinessRejected).Accepted);
@@ -63,7 +65,7 @@ public sealed class ShareRewardCultivationPrecheckTests
             Assert.Equal("share-cultivation-clock-invalid", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, cooldown, 0, Utc8).Reason);
             Assert.Equal("share-cultivation-run-count-inconsistent", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 2, coordinator, cooldown, Now + 1, Utc8).Reason);
             var expired = ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, cooldown, Now + 1_800_000, Utc8); Assert.True(expired.Eligible); Assert.Equal(30, expired.CandidateTargetId);
-            Assert.Equal(Now + 1_800_000, new ShareRewardCultivationCooldownFileStore(cooldownPath).Read().Cooldown!.BlockedUntilUnixMs);
+            Assert.Equal(Now + 1_800_000, new ShareRewardCultivationCooldownFileStore(cooldownPath, new FileSystemLedgerStorage()).Read().Cooldown!.BlockedUntilUnixMs);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -74,19 +76,19 @@ public sealed class ShareRewardCultivationPrecheckTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-share-precheck-days-" + Guid.NewGuid().ToString("N")); var ledgerPath = Path.Combine(directory, "ledger.json"); var cooldownPath = Path.Combine(directory, "cooldown.json");
         try
         {
-            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath)); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath);
+            var coordinator = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath, new FileSystemLedgerStorage())); var cooldown = new ShareRewardCultivationCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             Assert.True(coordinator.Reserve(ShareRewardKind.Cultivation, Day, 30).Accepted); Assert.True(coordinator.MarkInFlight().Accepted); Assert.True(coordinator.Settle(ShareRewardAttemptPhase.Confirmed).Accepted);
-            var afterConfirmed = ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath)), cooldown, Now, Utc8); Assert.True(afterConfirmed.Eligible); Assert.Equal(10, afterConfirmed.CandidateTargetId);
+            var afterConfirmed = ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(ledgerPath, new FileSystemLedgerStorage())), cooldown, Now, Utc8); Assert.True(afterConfirmed.Eligible); Assert.Equal(10, afterConfirmed.CandidateTargetId);
             Assert.Equal("share-cultivation-ledger-stale", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, cooldown, NextDay, Utc8).Reason);
             Assert.True(coordinator.RollToDay("2026-12-28").Accepted);
             var newDay = ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, cooldown, NextDay, Utc8); Assert.True(newDay.Eligible); Assert.Equal(10, newDay.CandidateTargetId);
             Assert.Equal("share-cultivation-ledger-stale", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, cooldown, Now, Utc8).Reason);
-            var wrongKindPath = Path.Combine(directory, "level.json"); var wrongKind = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(wrongKindPath)); Assert.True(wrongKind.Reserve(ShareRewardKind.LevelUp, "2026-12-28", 5).Accepted);
+            var wrongKindPath = Path.Combine(directory, "level.json"); var wrongKind = new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(wrongKindPath, new FileSystemLedgerStorage())); Assert.True(wrongKind.Reserve(ShareRewardKind.LevelUp, "2026-12-28", 5).Accepted);
             Assert.Equal("share-cultivation-ledger-invalid", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, wrongKind, cooldown, NextDay, Utc8).Reason);
             var badLedgerPath = Path.Combine(directory, "bad-ledger.json"); File.WriteAllText(badLedgerPath, "{bad");
-            Assert.Equal("share-cultivation-ledger-unavailable", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(badLedgerPath)), cooldown, NextDay, Utc8).Reason);
+            Assert.Equal("share-cultivation-ledger-unavailable", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, new ShareRewardAttemptCoordinator(new ShareRewardAttemptFileStore(badLedgerPath, new FileSystemLedgerStorage())), cooldown, NextDay, Utc8).Reason);
             var badCooldownPath = Path.Combine(directory, "bad-cooldown.json"); File.WriteAllText(badCooldownPath, "{bad");
-            Assert.Equal("share-cultivation-cooldown-unknown", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, new ShareRewardCultivationCooldownFileStore(badCooldownPath), NextDay, Utc8).Reason);
+            Assert.Equal("share-cultivation-cooldown-unknown", ShareRewardCultivationPrecheck.Evaluate(Enabled, Rows, 0, coordinator, new ShareRewardCultivationCooldownFileStore(badCooldownPath, new FileSystemLedgerStorage()), NextDay, Utc8).Reason);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

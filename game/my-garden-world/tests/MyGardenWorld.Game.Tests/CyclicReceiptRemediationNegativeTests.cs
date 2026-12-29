@@ -9,6 +9,8 @@ using MyGardenWorld.Rules.Mail;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Observation;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 /// <summary>
@@ -165,7 +167,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
         var deletion = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
         AssertStoryReject(current, StoryReceipt("receipt-1", deletion));
         var path = Path.Combine(_directory, "attempts.json");
-        var store = new CyclicStoryAttemptFileStore(path);
+        var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage());
         store.Write(current);
         var before = File.ReadAllText(path);
         Assert.Equal(CyclicStoryReceiptAdoptionStore.AdoptionOutcome.Rejected,
@@ -276,7 +278,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     public void Story_adoption_held_lease_is_unavailable_and_bytes_unchanged_then_adopted_after_release()
     {
         var path = Path.Combine(_directory, "story-adopt.json");
-        var store = new CyclicStoryAttemptFileStore(path);
+        var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage());
         var inFlight = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.InFlight));
         var confirmed = StoryLedger(StoryEntry(1, CyclicStoryAttemptPhase.Confirmed));
         store.Write(inFlight);
@@ -297,7 +299,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     public void YzCall_reserve_and_mark_attempted_held_lease_unavailable_then_succeed_after_release()
     {
         var path = Path.Combine(_directory, "yzcall.json");
-        var store = new YzCallAttemptFileStore(path);
+        var store = new YzCallAttemptFileStore(path, new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Unavailable, YzCallAttemptCoordinator.Reserve(store, 1, 5801, Period));
@@ -315,7 +317,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     public void Mail_reserve_held_lease_unavailable_then_reserved_after_release()
     {
         var path = Path.Combine(_directory, "mail.json");
-        var store = new MailAttemptFileStore(path);
+        var store = new MailAttemptFileStore(path, new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Unavailable, MailAttemptCoordinator.Reserve(store, 1, 10, 20));
@@ -328,7 +330,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     public void ExperienceGuard_manual_rearm_held_lease_unavailable_then_applied_after_release()
     {
         var path = Path.Combine(_directory, "follow.json");
-        var store = new ExperienceGuardFollowStateStore(path);
+        var store = new ExperienceGuardFollowStateStore(path, new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         var (blockedOutcome, blockedTransition) = ExperienceGuardFollowStateCoordinator.TryManualRearm(store, true, 10);
@@ -343,7 +345,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     [Fact]
     public void YzCall_receipt_evaluator_held_lease_is_indeterminate_then_confirmed_after_release()
     {
-        var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-eval.json"));
+        var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-eval.json"), new FileSystemLedgerStorage());
         Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 1, 5801, Period));
         var receiptJson = YzCallReceiptRules.SerializeReceipt(new YzCallReceiptRules.YzCallReceipt(5801, Period, YzCallReceiptRules.GrantedOutcome, "receipt-1"));
         using var held = store.TryAcquireExclusiveLease(out _);
@@ -356,7 +358,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     [Fact]
     public void Mail_receipt_evaluator_held_lease_is_indeterminate_then_confirmed_after_release()
     {
-        var store = new MailAttemptFileStore(Path.Combine(_directory, "mail-eval.json"));
+        var store = new MailAttemptFileStore(Path.Combine(_directory, "mail-eval.json"), new FileSystemLedgerStorage());
         Assert.Equal(MailAttemptCoordinator.CoordinatorOutcome.Reserved, MailAttemptCoordinator.Reserve(store, 1, 10, 20));
         var receiptJson = MailReceiptRules.SerializeReceipt(new MailReceiptRules.MailReceipt(10, 20, MailReceiptRules.GrantedOutcome, "receipt-1"));
         using var held = store.TryAcquireExclusiveLease(out _);
@@ -369,7 +371,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     [Fact]
     public void YzCall_concurrent_reserves_distinct_keys_all_reserved_no_lost_updates()
     {
-        var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-concurrent.json"));
+        var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-concurrent.json"), new FileSystemLedgerStorage());
         var results = new YzCallAttemptCoordinator.CoordinatorOutcome[16];
         // The lease is non-blocking: a busy attempt reports Unavailable, so callers retry it.
         // AttemptIds must reserve in increasing order, so gate each iteration on the previous id.
@@ -392,7 +394,7 @@ public sealed class CyclicReceiptRemediationNegativeTests : IDisposable
     [Fact]
     public void YzCall_concurrent_reserves_same_key_exactly_one_reserved()
     {
-        var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-same-key.json"));
+        var store = new YzCallAttemptFileStore(Path.Combine(_directory, "yzcall-same-key.json"), new FileSystemLedgerStorage());
         var results = new YzCallAttemptCoordinator.CoordinatorOutcome[8];
         Parallel.For(0, 8, i =>
         {

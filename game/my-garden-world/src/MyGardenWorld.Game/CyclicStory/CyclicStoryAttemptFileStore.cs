@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.CyclicStory;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -37,18 +38,20 @@ public sealed class CyclicStoryAttemptFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public CyclicStoryAttemptFileStore(string path)
+    public CyclicStoryAttemptFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit cyclic-story attempt path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -66,7 +69,7 @@ public sealed class CyclicStoryAttemptFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -103,7 +106,7 @@ public sealed class CyclicStoryAttemptFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -119,9 +122,9 @@ public sealed class CyclicStoryAttemptFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "cyclic-story-attempt-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "cyclic-story-attempt-file", out error);
 
-            return stream is null ? null : new CyclicStoryAttemptFileLease(stream);
+            return lease is null ? null : new CyclicStoryAttemptFileLease(lease);
 
         }
 
@@ -133,15 +136,15 @@ public sealed class CyclicStoryAttemptFileStore
 
 /// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
 
-public sealed class CyclicStoryAttemptFileLease : IDisposable
+public sealed class CyclicStoryAttemptFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
-    internal CyclicStoryAttemptFileLease(FileStream stream) => _stream = stream;
+    internal CyclicStoryAttemptFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.FlowerRack;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerArtFirstShareCoordinatorTests : IDisposable
@@ -8,7 +10,7 @@ public sealed class FlowerArtFirstShareCoordinatorTests : IDisposable
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "mgw-first-share-" + Guid.NewGuid().ToString("N"));
     private readonly FlowerArtFirstShareFileStore _store;
 
-    public FlowerArtFirstShareCoordinatorTests() => _store = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"));
+    public FlowerArtFirstShareCoordinatorTests() => _store = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"), new FileSystemLedgerStorage());
 
     public void Dispose() { try { if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true); } catch { } }
 
@@ -16,7 +18,7 @@ public sealed class FlowerArtFirstShareCoordinatorTests : IDisposable
     public void reserve_pending_confirm_persists_across_store_instances()
     {
         Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Reserved, FlowerArtFirstShareCoordinator.Reserve(_store, 1, "2026-12-28", 301722, 0));
-        var reopened = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"));
+        var reopened = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"), new FileSystemLedgerStorage());
         Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Pending, FlowerArtFirstShareCoordinator.MarkPending(reopened, 1));
         Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Confirmed, FlowerArtFirstShareCoordinator.MarkConfirmed(reopened, 1));
         var read = reopened.Read();
@@ -42,14 +44,14 @@ public sealed class FlowerArtFirstShareCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public void blank_path_rejected() => Assert.Throws<ArgumentException>(() => new FlowerArtFirstShareFileStore("  "));
+    public void blank_path_rejected() => Assert.Throws<ArgumentException>(() => new FlowerArtFirstShareFileStore("  ", new FileSystemLedgerStorage()));
 
     [Fact]
     public void pending_can_lock_unknown_or_reject_and_persist_across_instances()
     {
         Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Reserved, FlowerArtFirstShareCoordinator.Reserve(_store, 1, "2026-12-28", 301722, 0));
         Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.Pending, FlowerArtFirstShareCoordinator.MarkPending(_store, 1));
-        var reopened = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"));
+        var reopened = new FlowerArtFirstShareFileStore(Path.Combine(_dir, "first-share.json"), new FileSystemLedgerStorage());
         Assert.Equal(FlowerArtFirstShareCoordinator.CoordinatorOutcome.LockedUnknown, FlowerArtFirstShareCoordinator.MarkLockedUnknown(reopened, 1));
         var read = reopened.Read();
         Assert.Equal(MyGardenWorld.Rules.FlowerRack.FlowerArtFirstSharePhase.LockedUnknown, read.Ledger!.Entries[0].Phase);

@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.WeeklyRewards;
 using MyGardenWorld.Rules.WeeklyRewards;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class WeeklyRewardAdmissionFilePreflightTests
@@ -21,7 +23,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
         try
         {
-            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             var a = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(true), Weekly(), A(), 1000, budget, cooldown); Assert.True(a.Evaluated); Assert.Null(a.Error); Assert.Equal(WeeklyRewardRoundBudgetRules.Empty, a.Budget); Assert.Equal(A(), a.Cooldown!.Identity); Assert.Null(a.Cooldown.BlockedUntilUnixMs); Assert.True(a.Eligibility!.Eligible); Assert.True(a.Admission!.Admissible);
             var b = WeeklyRewardAdmissionFilePreflight.EvaluateScoreBox(new(true), Box(), B(), 1000, budget, cooldown); Assert.True(b.Admission!.Admissible); Assert.Equal(0, b.Cooldown!.Identity!.GradeIndex);
             var c = WeeklyRewardAdmissionFilePreflight.EvaluateSysLevel(new(true), Level(), C(), 1000, budget, cooldown); Assert.True(c.Admission!.Admissible); Assert.Equal(5, c.Cooldown!.Identity!.Level);
@@ -37,13 +39,13 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
         try
         {
-            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             var budgetCoord = new WeeklyRewardRoundBudgetCoordinator(budget); var cooldownCoord = new WeeklyRewardActionCooldownCoordinator(cooldown, A()); budgetCoord.Reserve(A()); cooldownCoord.RecordBusinessRejection(1000);
             var blocked = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(true), Weekly(), A(), 2000, budget, cooldown); Assert.True(blocked.Evaluated); Assert.Equal(WeeklyRewardRoundPhase.Pending, blocked.Budget!.Phase); Assert.Equal(601_000, blocked.Cooldown!.BlockedUntilUnixMs); Assert.Equal("weekly-admission-cooldown-blocked", blocked.Admission!.Reason); Assert.True(blocked.Eligibility!.Eligible);
             cooldownCoord.RecordAuthoritativeSuccess(); var pendingBudget = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(true), Weekly(), A(), 2000, budget, cooldown); Assert.Equal("weekly-admission-pending-or-unknown-blocks", pendingBudget.Admission!.Reason); Assert.Null(pendingBudget.Cooldown!.BlockedUntilUnixMs);
             Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, budgetCoord.MarkInFlight().Status); Assert.Equal(WeeklyRewardBudgetCoordinatorStatus.Applied, budgetCoord.Settle(WeeklyRewardRoundOutcome.BusinessRejected).Status); var admitted = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(true), Weekly(), A(), 2000, budget, cooldown); Assert.True(admitted.Admission!.Admissible); Assert.Equal(1, admitted.Budget!.AttemptsStarted); Assert.Equal(WeeklyRewardRoundPhase.Ready, admitted.Budget.Phase);
             var wrongCooldown = WeeklyRewardAdmissionFilePreflight.EvaluateScoreBox(new(true), Box(), B(), 2000, budget, cooldown); Assert.True(wrongCooldown.Evaluated); Assert.Equal("weekly-admission-cooldown-identity-mismatch", wrongCooldown.Admission!.Reason); Assert.Equal(A(), wrongCooldown.Cooldown!.Identity);
-            Assert.True(WeeklyRewardRoundBudgetRules.IsValid(admitted.Budget)); Assert.Equal(admitted.Budget, new WeeklyRewardRoundBudgetFileStore(budgetPath).Read().State); Assert.Equal(admitted.Cooldown, new WeeklyRewardActionCooldownFileStore(cooldownPath).Read().Cooldown);
+            Assert.True(WeeklyRewardRoundBudgetRules.IsValid(admitted.Budget)); Assert.Equal(admitted.Budget, new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()).Read().State); Assert.Equal(admitted.Cooldown, new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage()).Read().Cooldown);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
@@ -54,7 +56,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
         try
         {
-            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             var wrongTarget = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivity(new(true), Weekly(), A() with { WeeklyTaskId = 30260002 }, 1000, budget, cooldown); Assert.False(wrongTarget.Evaluated); Assert.Equal("weekly-admission-action-evidence-mismatch", wrongTarget.Error); Assert.True(wrongTarget.Eligibility!.Eligible); Assert.Null(wrongTarget.Admission); Assert.Null(wrongTarget.Budget); Assert.Null(wrongTarget.Cooldown);
             var wrongFamily = WeeklyRewardAdmissionFilePreflight.EvaluateSysLevel(new(true), Level(), C() with { Classify = 2 }, 1000, budget, cooldown); Assert.False(wrongFamily.Evaluated); Assert.Equal("weekly-admission-action-evidence-mismatch", wrongFamily.Error);
             Assert.Equal("weekly-round-file-store-missing", WeeklyRewardAdmissionFilePreflight.EvaluateRoadNode(new(true), Node(), D(), 1000, null, cooldown).Error); Assert.Equal("weekly-cooldown-file-store-missing", WeeklyRewardAdmissionFilePreflight.EvaluateRoadNode(new(true), Node(), D(), 1000, budget, null).Error);
@@ -74,7 +76,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
         try
         {
-            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             var a = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown); Assert.True(a.Evaluated); Assert.Null(a.Error); Assert.Equal(WeeklyRewardRoundBudgetRules.Empty, a.Budget); Assert.True(a.Admission!.Admissible);
             var b = WeeklyRewardAdmissionFilePreflight.EvaluateScoreBoxUnderLease(new(true), Box(), B(), 1000, budget, cooldown); Assert.True(b.Admission!.Admissible);
             var c = WeeklyRewardAdmissionFilePreflight.EvaluateSysLevelUnderLease(new(true), Level(), C(), 1000, budget, cooldown); Assert.True(c.Admission!.Admissible);
@@ -90,7 +92,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
         try
         {
-            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             using var budgetLease = budget.TryAcquireExclusiveLease(out var _); Assert.NotNull(budgetLease);
             var busyBudget = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown);
             Assert.False(busyBudget.Evaluated); Assert.Equal("weekly-round-file-lock-busy", busyBudget.Error); Assert.Null(busyBudget.Admission);
@@ -113,7 +115,7 @@ public sealed class WeeklyRewardAdmissionFilePreflightTests
         var dir = TempDir(); var budgetPath = Path.Combine(dir, "budget.json"); var cooldownPath = Path.Combine(dir, "cooldown.json");
         try
         {
-            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath);
+            var budget = new WeeklyRewardRoundBudgetFileStore(budgetPath, new FileSystemLedgerStorage()); var cooldown = new WeeklyRewardActionCooldownFileStore(cooldownPath, new FileSystemLedgerStorage());
             Directory.CreateDirectory(dir); var badBudget = "{\"version\":2,\"attemptsStarted\":0,\"phase\":0,\"activeAction\":null}"; File.WriteAllText(budgetPath, badBudget);
             var bad = WeeklyRewardAdmissionFilePreflight.EvaluateWeeklyActivityUnderLease(new(true), Weekly(), A(), 1000, budget, cooldown);
             Assert.False(bad.Evaluated); Assert.Equal("weekly-round-version-unsupported", bad.Error); Assert.Null(bad.Admission);

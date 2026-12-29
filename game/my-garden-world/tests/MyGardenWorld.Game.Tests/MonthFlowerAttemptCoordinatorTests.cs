@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.VipTiming;
 using MyGardenWorld.Rules.VipTiming;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class MonthFlowerAttemptCoordinatorTests
@@ -13,14 +15,14 @@ public sealed class MonthFlowerAttemptCoordinatorTests
         var directory = TempDir(); var path = Path.Combine(directory, "attempts.json");
         try
         {
-            var coordinator = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path));
+            var coordinator = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()));
             var reserved = coordinator.Reserve(71); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, reserved.Status); Assert.Equal("month-flower-attempt-reserved-in-memory", reserved.Reason); Assert.Equal(1, reserved.State!.AttemptsThisCycle); Assert.Equal(71, reserved.State.PendingFlowerId);
-            var restarted = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path));
+            var restarted = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()));
             var second = restarted.Reserve(72); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Rejected, second.Status); Assert.Equal("month-flower-attempt-pending-blocks", second.Reason); Assert.Equal(reserved.State, second.State);
             Assert.Equal("month-flower-attempt-pending-prevents-roll", restarted.RollToNextCycle().Reason);
             var flight = restarted.MarkInFlight(); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, flight.Status); Assert.Equal(MonthFlowerAttemptRules.MarkInFlight(reserved.State).State, flight.State);
             var confirmed = restarted.Settle(MonthFlowerAttemptOutcome.Confirmed); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, confirmed.Status); Assert.Equal(71, confirmed.State!.ConfirmedFlowerId); Assert.Null(confirmed.State.PendingFlowerId);
-            Assert.Equal("month-flower-attempt-cycle-limit", new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path)).Reserve(72).Reason);
+            Assert.Equal("month-flower-attempt-cycle-limit", new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage())).Reserve(72).Reason);
             var rolled = restarted.RollToNextCycle(); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, rolled.Status); Assert.Equal(MonthFlowerAttemptRules.Empty, rolled.State);
             Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, restarted.Reserve(72).Status); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
         }
@@ -33,13 +35,13 @@ public sealed class MonthFlowerAttemptCoordinatorTests
         var directory = TempDir(); var path = Path.Combine(directory, "attempts.json");
         try
         {
-            var coordinator = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path));
+            var coordinator = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()));
             Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, coordinator.Reserve(81).Status); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, coordinator.MarkInFlight().Status);
             var unknown = coordinator.Settle(MonthFlowerAttemptOutcome.Unknown); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, unknown.Status); Assert.Equal(MonthFlowerPendingPhase.Unknown, unknown.State!.PendingPhase);
-            var restarted = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path));
+            var restarted = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()));
             foreach (var result in new[] { restarted.Reserve(82), restarted.MarkInFlight(), restarted.Settle(MonthFlowerAttemptOutcome.Confirmed), restarted.Settle(MonthFlowerAttemptOutcome.BusinessRejected), restarted.RollToNextCycle() })
             { Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Rejected, result.Status); Assert.Equal(unknown.State, result.State); }
-            var reopened = new MonthFlowerAttemptFileStore(path).Read(); Assert.Equal(MonthFlowerAttemptFileStatus.Valid, reopened.Status); Assert.Equal(unknown.State, reopened.State);
+            var reopened = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()).Read(); Assert.Equal(MonthFlowerAttemptFileStatus.Valid, reopened.Status); Assert.Equal(unknown.State, reopened.State);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -51,13 +53,13 @@ public sealed class MonthFlowerAttemptCoordinatorTests
         try
         {
             Directory.CreateDirectory(directory); var unsupported = "{\"version\":2,\"attemptsThisCycle\":0,\"confirmedFlowerId\":null,\"pendingFlowerId\":null,\"pendingPhase\":0}"; File.WriteAllText(path, unsupported);
-            var store = new MonthFlowerAttemptFileStore(path); var coordinator = new MonthFlowerAttemptCoordinator(store);
+            var store = new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new MonthFlowerAttemptCoordinator(store);
             var broken = coordinator.Reserve(91); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Unavailable, broken.Status); Assert.Equal("month-flower-attempt-version-unsupported", broken.Reason); Assert.Null(broken.State); Assert.Equal(unsupported, File.ReadAllText(path));
             File.Delete(path); Assert.Equal("month-flower-attempt-flower-invalid", coordinator.Reserve(0).Reason); Assert.Equal(MonthFlowerAttemptFileStatus.Missing, store.Read().Status);
             var invalidOutcome = coordinator.Settle((MonthFlowerAttemptOutcome)99); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Rejected, invalidOutcome.Status); Assert.Null(invalidOutcome.State!.ConfirmedFlowerId);
             using (var lease = store.TryAcquireExclusiveLease(out _))
             {
-                Assert.NotNull(lease); var busy = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path)).Reserve(92); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("month-flower-attempt-lock-busy", busy.Reason); Assert.Null(busy.State);
+                Assert.NotNull(lease); var busy = new MonthFlowerAttemptCoordinator(new MonthFlowerAttemptFileStore(path, new FileSystemLedgerStorage())).Reserve(92); Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Unavailable, busy.Status); Assert.Equal("month-flower-attempt-lock-busy", busy.Reason); Assert.Null(busy.State);
             }
             Assert.Equal(MonthFlowerAttemptCoordinatorStatus.Applied, new MonthFlowerAttemptCoordinator(store).Reserve(93).Status); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }

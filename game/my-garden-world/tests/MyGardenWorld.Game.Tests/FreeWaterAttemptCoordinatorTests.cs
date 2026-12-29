@@ -2,6 +2,8 @@ using MyGardenWorld.Game.GardenWater;
 using MyGardenWorld.Rules.GardenWater;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FreeWaterAttemptCoordinatorTests
@@ -12,7 +14,7 @@ public sealed class FreeWaterAttemptCoordinatorTests
     public void full_lifecycle_persists_and_second_reserve_for_same_slot_blocked()
     {
         var path = TempPath();
-        var store = new FreeWaterAttemptFileStore(path);
+        var store = new FreeWaterAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Reserved, FreeWaterAttemptCoordinator.Reserve(store, 1, "2026-12-28", 0, 1000));
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.SlotDayAlreadyAttempted, FreeWaterAttemptCoordinator.Reserve(store, 2, "2026-12-28", 0, 1000));
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Pending, FreeWaterAttemptCoordinator.MarkPending(store, 1));
@@ -28,7 +30,7 @@ public sealed class FreeWaterAttemptCoordinatorTests
     public void reserve_missing_file_starts_from_empty_and_reject_records_category()
     {
         var path = TempPath();
-        var store = new FreeWaterAttemptFileStore(path);
+        var store = new FreeWaterAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Reserved, FreeWaterAttemptCoordinator.Reserve(store, 1, "2026-12-28", 2, 1000));
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Pending, FreeWaterAttemptCoordinator.MarkPending(store, 1));
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Rejected, FreeWaterAttemptCoordinator.MarkRejected(store, 1, FreeWaterRejectionCategory.ServerRejected));
@@ -42,7 +44,7 @@ public sealed class FreeWaterAttemptCoordinatorTests
     public void held_lease_makes_operations_unavailable_and_corrupt_file_fails_closed()
     {
         var path = TempPath();
-        var store = new FreeWaterAttemptFileStore(path);
+        var store = new FreeWaterAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Reserved, FreeWaterAttemptCoordinator.Reserve(store, 1, "2026-12-28", 0, 1000));
         using (store.TryAcquireExclusiveLease(out _))
         {
@@ -55,7 +57,7 @@ public sealed class FreeWaterAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new FreeWaterAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new FreeWaterAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Reserved, FreeWaterAttemptCoordinator.Reserve(store, 5, "2026-12-28", 0, 1000));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, FreeWaterAttemptCoordinator.Reserve(store, 2, "2026-12-28", 1, 1001));

@@ -1,5 +1,6 @@
 using MyGardenWorld.Game.Mail;
 using MyGardenWorld.Rules.Mail;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -7,7 +8,7 @@ public sealed class MailReceiptEvaluatorTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-mail-receipt-" + Guid.NewGuid().ToString("N"));
 
-    private MailAttemptFileStore Store(string name = "attempts.json") => new(Path.Combine(_directory, name));
+    private MailAttemptFileStore Store(string name = "attempts.json") => new(Path.Combine(_directory, name), new FileSystemLedgerStorage());
 
     [Fact]
     public void Granted_receipt_confirms_against_reserved_ledger_and_file_is_unchanged()

@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.FlowerRack;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -29,18 +30,20 @@ public sealed class FlowerArtFirstShareFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public FlowerArtFirstShareFileStore(string path)
+    public FlowerArtFirstShareFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit flower-art first-share path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -58,7 +61,7 @@ public sealed class FlowerArtFirstShareFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -95,7 +98,7 @@ public sealed class FlowerArtFirstShareFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -111,9 +114,9 @@ public sealed class FlowerArtFirstShareFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "flower-art-first-share-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-art-first-share-file", out error);
 
-            return stream is null ? null : new FlowerArtFirstShareFileLease(stream);
+            return lease is null ? null : new FlowerArtFirstShareFileLease(lease);
 
         }
 
@@ -125,15 +128,15 @@ public sealed class FlowerArtFirstShareFileStore
 
 /// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
 
-public sealed class FlowerArtFirstShareFileLease : IDisposable
+public sealed class FlowerArtFirstShareFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
-    internal FlowerArtFirstShareFileLease(FileStream stream) => _stream = stream;
+    internal FlowerArtFirstShareFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

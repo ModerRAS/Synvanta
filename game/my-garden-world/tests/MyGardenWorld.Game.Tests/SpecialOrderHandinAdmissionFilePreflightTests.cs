@@ -2,6 +2,8 @@ using MyGardenWorld.Game.SpecialOrders;
 using MyGardenWorld.Rules.PalaceOrders;
 using MyGardenWorld.Rules.SpecialOrders;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class SpecialOrderHandinAdmissionFilePreflightTests
@@ -19,7 +21,7 @@ public sealed class SpecialOrderHandinAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "nested", "attempts.json");
         try
         {
-            var store = new SpecialOrderHandinAttemptFileStore(path); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
+            var store = new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
             var green = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Candidate, green.Status); Assert.Equal("special-handin-admission-further-checks-candidate", green.Reason); Assert.Equal(SpecialOrderHandinAttemptLedger.Empty, green.Ledger); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.False(File.Exists(path));
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, coordinator.Reserve(1, SpecialOrderKind.Satin, Fp()).Status);
             var blockedSame = Read(preflight); Assert.Equal(SpecialOrderHandinAdmissionFileStatus.Rejected, blockedSame.Status); Assert.Equal("special-handin-attempt-order-already-recorded", blockedSame.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.Pending, blockedSame.Ledger!.Entries.Single().Phase);
@@ -38,7 +40,7 @@ public sealed class SpecialOrderHandinAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new SpecialOrderHandinAttemptFileStore(path); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
+            var store = new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
             var pending = coordinator.Reserve(1, SpecialOrderKind.Satin, Fp()); var original = File.ReadAllText(path);
             Assert.Equal("special-order-submission-disabled", Read(preflight, policy: new()).Reason); Assert.Equal("special-order-video-or-unknown-not-handin-eligible", Read(preflight, evidence: Ready() with { IsVideo = PalaceOrderFact.Yes }).Reason);
             Assert.Equal("special-order-pending-blocks", Read(preflight, evidence: Ready() with { PendingBlocks = true }).Reason); Assert.Equal("special-order-inventory-insufficient", Read(preflight, evidence: Ready() with { AvailableInventory = 0 }).Reason);
@@ -57,7 +59,7 @@ public sealed class SpecialOrderHandinAdmissionFilePreflightTests
         try
         {
             Assert.Throws<ArgumentNullException>(() => new SpecialOrderHandinAdmissionFilePreflight(null!));
-            var store = new SpecialOrderHandinAttemptFileStore(path); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
+            var store = new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new SpecialOrderHandinAttemptCoordinator(store); var preflight = new SpecialOrderHandinAdmissionFilePreflight(store);
             Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, coordinator.Reserve(1, SpecialOrderKind.Decorate, Fp(npc: 8)).Status);
             using (var lease = store.TryAcquireExclusiveLease(out var leaseError))
             {

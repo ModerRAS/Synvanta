@@ -2,11 +2,13 @@ using MyGardenWorld.Game.WeeklyRewards;
 using MyGardenWorld.Rules.WeeklyRewards;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class WeeklyRewardClaimAttemptCoordinatorTests
 {
-    private static WeeklyRewardClaimAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "weekly-claim-attempts.json"));
+    private static WeeklyRewardClaimAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "weekly-claim-attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void reserve_pending_confirm_persists_across_instances()
@@ -15,7 +17,7 @@ public sealed class WeeklyRewardClaimAttemptCoordinatorTests
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.Reserved, WeeklyRewardClaimAttemptCoordinator.Reserve(store, 1, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:42", 1000));
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.Pending, WeeklyRewardClaimAttemptCoordinator.MarkPending(store, 1));
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.Confirmed, WeeklyRewardClaimAttemptCoordinator.MarkConfirmed(store, 1));
-        var reopened = new WeeklyRewardClaimAttemptFileStore(store.FullPath);
+        var reopened = new WeeklyRewardClaimAttemptFileStore(store.FullPath, new FileSystemLedgerStorage());
         var read = reopened.Read();
         Assert.Equal(WeeklyRewardClaimAttemptFileStatus.Valid, read.Status);
         Assert.Equal(WeeklyRewardClaimAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
@@ -53,7 +55,7 @@ public sealed class WeeklyRewardClaimAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new WeeklyRewardClaimAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new WeeklyRewardClaimAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.Reserved, WeeklyRewardClaimAttemptCoordinator.Reserve(store, 5, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:42", 1000));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(WeeklyRewardClaimAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, WeeklyRewardClaimAttemptCoordinator.Reserve(store, 2, "2026-W52", WeeklyRewardClaimFamily.WeeklyActivity, "task:43", 1001));

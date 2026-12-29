@@ -1,10 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.Tests;
 
-public sealed class LedgerFileStoreEngineTests
+public sealed class FileSystemLedgerStorageTests
 {
     private static string TempDir() => Path.Combine(Path.GetTempPath(), "mygarden-engine-" + Guid.NewGuid().ToString("N"));
 
@@ -15,16 +16,17 @@ public sealed class LedgerFileStoreEngineTests
         var path = Path.Combine(dir, "ledger.json");
         try
         {
-            var first = LedgerFileStoreEngine.TryAcquireExclusiveLock(path, "engine", out var error);
+            var storage = new FileSystemLedgerStorage();
+            var first = storage.TryAcquireExclusiveLock(path, "engine", out var error);
             Assert.NotNull(first);
             Assert.Null(error);
-            var second = LedgerFileStoreEngine.TryAcquireExclusiveLock(path, "engine", out var busyError);
+            var second = storage.TryAcquireExclusiveLock(path, "engine", out var busyError);
             Assert.Null(second);
             Assert.Equal("engine-lock-busy", busyError);
             first!.Dispose();
             // Persistent lock: releasing closes the handle but never deletes the file.
             Assert.True(File.Exists(path + ".lock"));
-            var third = LedgerFileStoreEngine.TryAcquireExclusiveLock(path, "engine", out var error3);
+            var third = storage.TryAcquireExclusiveLock(path, "engine", out var error3);
             Assert.NotNull(third);
             Assert.Null(error3);
             third!.Dispose();
@@ -57,19 +59,20 @@ public sealed class LedgerFileStoreEngineTests
             var holder = child ?? throw new InvalidOperationException("No PowerShell shell (powershell/pwsh) available to hold the lock.");
             // Wait until the child actually holds the lock (bounded poll).
             var deadline = DateTime.UtcNow.AddSeconds(10);
+            var storage = new FileSystemLedgerStorage();
             while (DateTime.UtcNow < deadline)
             {
-                var probe = LedgerFileStoreEngine.TryAcquireExclusiveLock(path, "engine", out _);
+                var probe = storage.TryAcquireExclusiveLock(path, "engine", out _);
                 if (probe is null) break;
                 probe.Dispose();
                 Thread.Sleep(100);
             }
-            var held = LedgerFileStoreEngine.TryAcquireExclusiveLock(path, "engine", out var busyError);
+            var held = storage.TryAcquireExclusiveLock(path, "engine", out var busyError);
             Assert.Null(held);
             Assert.Equal("engine-lock-busy", busyError);
             holder.Kill(entireProcessTree: true);
             holder.WaitForExit(10000);
-            var after = LedgerFileStoreEngine.TryAcquireExclusiveLock(path, "engine", out var errorAfter);
+            var after = storage.TryAcquireExclusiveLock(path, "engine", out var errorAfter);
             Assert.NotNull(after);
             Assert.Null(errorAfter);
             after!.Dispose();
@@ -95,8 +98,8 @@ public sealed class LedgerFileStoreEngineTests
         {
             Directory.CreateDirectory(dir);
             File.WriteAllText(path, "previous");
-            LedgerFileStoreEngine.VerifyOverrideForTests = (_, _) => false;
-            var ok = LedgerFileStoreEngine.TryWriteTextAtomic(path, "new");
+            var storage = new FileSystemLedgerStorage(verifyOverride: (_, _) => false, faultHook: null);
+            var ok = storage.TryWriteTextAtomic(path, "new");
             Assert.False(ok);
             Assert.Equal("previous", File.ReadAllText(path));
             Assert.Empty(Directory.GetFiles(dir, "*.bak"));
@@ -104,7 +107,6 @@ public sealed class LedgerFileStoreEngineTests
         }
         finally
         {
-            LedgerFileStoreEngine.VerifyOverrideForTests = null;
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -116,15 +118,14 @@ public sealed class LedgerFileStoreEngineTests
         var path = Path.Combine(dir, "ledger.json");
         try
         {
-            LedgerFileStoreEngine.VerifyOverrideForTests = (_, _) => false;
-            Assert.False(LedgerFileStoreEngine.TryWriteTextAtomic(path, "new"));
+            var storage = new FileSystemLedgerStorage(verifyOverride: (_, _) => false, faultHook: null);
+            Assert.False(storage.TryWriteTextAtomic(path, "new"));
             Assert.False(File.Exists(path));
             Assert.Empty(Directory.GetFiles(dir, "*.bak"));
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         }
         finally
         {
-            LedgerFileStoreEngine.VerifyOverrideForTests = null;
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -139,11 +140,11 @@ public sealed class LedgerFileStoreEngineTests
             Directory.CreateDirectory(dir);
             File.WriteAllText(path, "previous");
             var writtenBefore = File.GetLastWriteTimeUtc(path);
-            LedgerFileStoreEngine.FaultHookForTests = () => throw new IOException("injected fault between backup and replacement");
-            var ok = LedgerFileStoreEngine.TryWriteTextAtomic(path, "new");
+            var storage = new FileSystemLedgerStorage(verifyOverride: null, faultHook: () => throw new IOException("injected fault between backup and replacement"));
+            var ok = storage.TryWriteTextAtomic(path, "new");
             Assert.False(ok);
             // The previous target was never moved aside, so it is still in place.
-            Assert.Equal(LedgerFileReadKind.Ok, LedgerFileStoreEngine.TryReadText(path, out var text));
+            Assert.Equal(LedgerFileReadKind.Ok, storage.TryReadText(path, out var text));
             Assert.Equal("previous", text);
             Assert.Equal(writtenBefore, File.GetLastWriteTimeUtc(path));
             Assert.Empty(Directory.GetFiles(dir, "*.bak"));
@@ -151,7 +152,6 @@ public sealed class LedgerFileStoreEngineTests
         }
         finally
         {
-            LedgerFileStoreEngine.FaultHookForTests = null;
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -163,15 +163,14 @@ public sealed class LedgerFileStoreEngineTests
         var path = Path.Combine(dir, "ledger.json");
         try
         {
-            LedgerFileStoreEngine.FaultHookForTests = () => throw new IOException("injected fault before replacement");
-            Assert.False(LedgerFileStoreEngine.TryWriteTextAtomic(path, "new"));
+            var storage = new FileSystemLedgerStorage(verifyOverride: null, faultHook: () => throw new IOException("injected fault before replacement"));
+            Assert.False(storage.TryWriteTextAtomic(path, "new"));
             Assert.False(File.Exists(path));
             Assert.Empty(Directory.GetFiles(dir, "*.bak"));
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         }
         finally
         {
-            LedgerFileStoreEngine.FaultHookForTests = null;
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
@@ -186,7 +185,8 @@ public sealed class LedgerFileStoreEngineTests
             Directory.CreateDirectory(dir);
             File.WriteAllText(path, "previous");
             File.SetAttributes(path, FileAttributes.ReadOnly);
-            Assert.False(LedgerFileStoreEngine.TryWriteTextAtomic(path, "new"));
+            var storage = new FileSystemLedgerStorage();
+            Assert.False(storage.TryWriteTextAtomic(path, "new"));
             Assert.Equal("previous", File.ReadAllText(path));
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
             Assert.Empty(Directory.GetFiles(dir, "*.bak"));
@@ -207,11 +207,12 @@ public sealed class LedgerFileStoreEngineTests
         {
             Directory.CreateDirectory(dir);
             File.WriteAllText(path, "previous");
-            Assert.True(LedgerFileStoreEngine.TryWriteTextAtomic(path, "new"));
+            var storage = new FileSystemLedgerStorage();
+            Assert.True(storage.TryWriteTextAtomic(path, "new"));
             Assert.Equal("new", File.ReadAllText(path));
             Assert.Empty(Directory.GetFiles(dir, "*.bak"));
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
-            Assert.Equal(LedgerFileReadKind.Ok, LedgerFileStoreEngine.TryReadText(path, out var text));
+            Assert.Equal(LedgerFileReadKind.Ok, storage.TryReadText(path, out var text));
             Assert.Equal("new", text);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
@@ -224,13 +225,14 @@ public sealed class LedgerFileStoreEngineTests
         try
         {
             Directory.CreateDirectory(dir);
-            Assert.False(LedgerFileStoreEngine.TryWriteTextAtomic(dir, "x"));
+            var storage = new FileSystemLedgerStorage();
+            Assert.False(storage.TryWriteTextAtomic(dir, "x"));
             var blocker = Path.Combine(dir, "blocker");
             File.WriteAllText(blocker, "file");
-            Assert.False(LedgerFileStoreEngine.TryWriteTextAtomic(Path.Combine(blocker, "child.json"), "x"));
-            Assert.Equal(LedgerFileReadKind.Invalid, LedgerFileStoreEngine.TryReadText(dir, out var text));
+            Assert.False(storage.TryWriteTextAtomic(Path.Combine(blocker, "child.json"), "x"));
+            Assert.Equal(LedgerFileReadKind.Invalid, storage.TryReadText(dir, out var text));
             Assert.Null(text);
-            Assert.Equal(LedgerFileReadKind.Missing, LedgerFileStoreEngine.TryReadText(Path.Combine(dir, "absent.json"), out var missing));
+            Assert.Equal(LedgerFileReadKind.Missing, storage.TryReadText(Path.Combine(dir, "absent.json"), out var missing));
             Assert.Null(missing);
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }

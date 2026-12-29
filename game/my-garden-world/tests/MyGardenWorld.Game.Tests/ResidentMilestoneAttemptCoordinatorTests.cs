@@ -2,6 +2,8 @@ using MyGardenWorld.Game.ResidentOrders;
 using MyGardenWorld.Rules.ResidentOrders;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class ResidentMilestoneAttemptCoordinatorTests
@@ -11,7 +13,7 @@ public sealed class ResidentMilestoneAttemptCoordinatorTests
     [Fact]
     public void reserve_pending_confirm_persists()
     {
-        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        var store = new ResidentMilestoneAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
             ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Pending,
@@ -26,7 +28,7 @@ public sealed class ResidentMilestoneAttemptCoordinatorTests
     [Fact]
     public void duplicate_tier_and_cycle_limit()
     {
-        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        var store = new ResidentMilestoneAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
             ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.TierAlreadyAttempted,
@@ -42,7 +44,7 @@ public sealed class ResidentMilestoneAttemptCoordinatorTests
     [Fact]
     public void lease_busy_is_unavailable()
     {
-        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        var store = new ResidentMilestoneAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Unavailable,
@@ -53,7 +55,7 @@ public sealed class ResidentMilestoneAttemptCoordinatorTests
     [Fact]
     public void reject_then_retry_same_tier()
     {
-        var store = new ResidentMilestoneAttemptFileStore(NewPath());
+        var store = new ResidentMilestoneAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved,
             ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 2, 100));
         ResidentMilestoneAttemptCoordinator.MarkPending(store, 1);
@@ -67,7 +69,7 @@ public sealed class ResidentMilestoneAttemptCoordinatorTests
     public void invalid_store_content_is_unavailable()
     {
         var path = NewPath(); File.WriteAllText(path, "garbage");
-        var store = new ResidentMilestoneAttemptFileStore(path);
+        var store = new ResidentMilestoneAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Unavailable,
             ResidentMilestoneAttemptCoordinator.Reserve(store, 1, "d1", 1, 100));
         Assert.Equal("garbage", File.ReadAllText(path));
@@ -75,7 +77,7 @@ public sealed class ResidentMilestoneAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new ResidentMilestoneAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new ResidentMilestoneAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.Reserved, ResidentMilestoneAttemptCoordinator.Reserve(store, 5, "d1", 1, 100));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(ResidentMilestoneAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, ResidentMilestoneAttemptCoordinator.Reserve(store, 2, "d1", 2, 100));

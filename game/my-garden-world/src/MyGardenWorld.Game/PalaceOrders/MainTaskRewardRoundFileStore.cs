@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.PalaceOrders;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.PalaceOrders;
 
@@ -13,12 +14,14 @@ public sealed record MainTaskRewardRoundFileRead(MainTaskRewardRoundFileStatus S
 public sealed class MainTaskRewardRoundFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public MainTaskRewardRoundFileStore(string path)
+    public MainTaskRewardRoundFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit round budget path is required.", nameof(path));
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -27,7 +30,7 @@ public sealed class MainTaskRewardRoundFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing:
                     return new(MainTaskRewardRoundFileStatus.Missing, null, null);
@@ -48,7 +51,7 @@ public sealed class MainTaskRewardRoundFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -56,16 +59,16 @@ public MainTaskRewardRoundFileLease? TryAcquireExclusiveLease(out string? error)
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "main-task-round-ledger", out error);
-            return stream is null ? null : new MainTaskRewardRoundFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "main-task-round-ledger", out error);
+            return lease is null ? null : new MainTaskRewardRoundFileLease(lease);
         }
     }
 }
 
 /// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
-public sealed class MainTaskRewardRoundFileLease : IDisposable
+public sealed class MainTaskRewardRoundFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal MainTaskRewardRoundFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal MainTaskRewardRoundFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

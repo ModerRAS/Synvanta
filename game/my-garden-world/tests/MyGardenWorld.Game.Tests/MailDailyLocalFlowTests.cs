@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using MyGardenWorld.Game.Mail;
 using MyGardenWorld.Rules.ExperienceGuard;
 using MyGardenWorld.Rules.Mail;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -12,7 +13,7 @@ public sealed class MailDailyLocalFlowTests : IDisposable
     private const long NowMs = 1_700_000_000_000L;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-mail-flow-" + Guid.NewGuid().ToString("N"));
 
-    private MailAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"));
+    private MailAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"), new FileSystemLedgerStorage());
 
     private static JsonObject Mail(long msId, double? cTimeSeconds = null)
     {

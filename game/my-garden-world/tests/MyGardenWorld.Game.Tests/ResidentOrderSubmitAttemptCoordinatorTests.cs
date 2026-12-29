@@ -2,11 +2,13 @@ using MyGardenWorld.Game.ResidentOrders;
 using MyGardenWorld.Rules.ResidentOrders;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class ResidentOrderSubmitAttemptCoordinatorTests
 {
-    private static ResidentOrderSubmitAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "resident-order-submit-attempts.json"));
+    private static ResidentOrderSubmitAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "resident-order-submit-attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void reserve_pending_confirm_persists_across_instances()
@@ -15,7 +17,7 @@ public sealed class ResidentOrderSubmitAttemptCoordinatorTests
         Assert.Equal(ResidentOrderSubmitAttemptCoordinator.CoordinatorOutcome.Reserved, ResidentOrderSubmitAttemptCoordinator.Reserve(store, 1, "2026-12-28", 3, "ord-9", 1000));
         Assert.Equal(ResidentOrderSubmitAttemptCoordinator.CoordinatorOutcome.Pending, ResidentOrderSubmitAttemptCoordinator.MarkPending(store, 1));
         Assert.Equal(ResidentOrderSubmitAttemptCoordinator.CoordinatorOutcome.Confirmed, ResidentOrderSubmitAttemptCoordinator.MarkConfirmed(store, 1));
-        var reopened = new ResidentOrderSubmitAttemptFileStore(store.FullPath);
+        var reopened = new ResidentOrderSubmitAttemptFileStore(store.FullPath, new FileSystemLedgerStorage());
         var read = reopened.Read();
         Assert.Equal(ResidentOrderSubmitAttemptFileStatus.Valid, read.Status);
         Assert.Equal(ResidentOrderSubmitAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);

@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CyclicNoteRewardEvidenceReviewTests
@@ -29,7 +31,7 @@ public sealed class CyclicNoteRewardEvidenceReviewTests
         var root = TempDir(); var path = Path.Combine(root, "attempts.json"); var evidencePath = Path.Combine(root, "evidence", "review.json"); Directory.CreateDirectory(root);
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = Seed(store, inFlight: true, out var inFlight); var original = File.ReadAllText(path); var evidence = Evidence(); var evidenceStore = new CyclicNoteRewardEvidenceFileStore(evidencePath); evidenceStore.Write(evidence); var evidenceRaw = File.ReadAllText(evidencePath);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = Seed(store, inFlight: true, out var inFlight); var original = File.ReadAllText(path); var evidence = Evidence(); var evidenceStore = new CyclicNoteRewardEvidenceFileStore(evidencePath, new FileSystemLedgerStorage()); evidenceStore.Write(evidence); var evidenceRaw = File.ReadAllText(evidencePath);
             var loaded = evidenceStore.Read(); Assert.Equal(CyclicNoteRewardEvidenceFileStatus.Valid, loaded.Status); var decoded = Assert.IsType<CyclicNoteRewardClaimEvidence>(loaded.Evidence); var reviewed = coordinator.ReviewRewardClaimEvidence(decoded);
             Assert.Equal(CyclicNoteRewardEvidenceReviewStatus.Confirmed, reviewed.Status); Assert.Equal("cyclic-note-confirmation-evidence-observed", reviewed.Reason); Assert.Equal(inFlight, reviewed.Ledger); Assert.Equal(evidenceRaw, CyclicNoteRewardClaimEvidenceCodec.Serialize(reviewed.Evidence)); Assert.Equal(original, File.ReadAllText(path)); Assert.Equal(evidenceRaw, File.ReadAllText(evidencePath));
             Assert.Equal(CyclicNoteAttemptPhase.InFlight, Assert.Single(coordinator.Inspect().Ledger!.Entries).Phase);
@@ -45,7 +47,7 @@ public sealed class CyclicNoteRewardEvidenceReviewTests
         var root = TempDir(); var path = Path.Combine(root, "attempts.json"); Directory.CreateDirectory(root);
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = Seed(store, inFlight: true, out var inFlight); var original = File.ReadAllText(path); var evidence = Evidence();
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = Seed(store, inFlight: true, out var inFlight); var original = File.ReadAllText(path); var evidence = Evidence();
             var checks = new (CyclicNoteRewardClaimEvidence Evidence, string Reason)[]
             {
                 (evidence with { EvidenceIndependentOfClaim = false }, "cyclic-note-confirmation-evidence-not-independent"),
@@ -57,9 +59,9 @@ public sealed class CyclicNoteRewardEvidenceReviewTests
             foreach (var check in checks) AssertNoReview(coordinator.ReviewRewardClaimEvidence(check.Evidence), check.Reason, inFlight);
             Assert.Equal(original, File.ReadAllText(path)); Assert.Equal(inFlight, coordinator.Inspect().Ledger);
             var lease = store.TryAcquireExclusiveLease(out var leaseError); Assert.NotNull(lease); Assert.Null(leaseError); var busy = coordinator.ReviewRewardClaimEvidence(evidence); Assert.Equal(CyclicNoteRewardEvidenceReviewStatus.Unavailable, busy.Status); Assert.Equal("cyclic-note-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.Ledger); Assert.Null(busy.Evidence); Assert.Equal(original, File.ReadAllText(path)); lease!.Dispose();
-            var missingPath = Path.Combine(root, "missing.json"); var missing = new CyclicNoteAttemptCoordinator(new CyclicNoteAttemptFileStore(missingPath)).ReviewRewardClaimEvidence(evidence); AssertNoReview(missing, "cyclic-note-evidence-attempt-not-found", CyclicNoteAttemptLedger.Empty); Assert.False(File.Exists(missingPath));
-            var pendingPath = Path.Combine(root, "pending.json"); var pendingCoordinator = Seed(new CyclicNoteAttemptFileStore(pendingPath), inFlight: false, out var pending); var pendingRaw = File.ReadAllText(pendingPath); AssertNoReview(pendingCoordinator.ReviewRewardClaimEvidence(evidence), "cyclic-note-evidence-attempt-not-awaiting-confirmation", pending); Assert.Equal(pendingRaw, File.ReadAllText(pendingPath));
-            var brokenPath = Path.Combine(root, "broken.json"); const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(brokenPath, corrupt); var broken = new CyclicNoteAttemptCoordinator(new CyclicNoteAttemptFileStore(brokenPath)).ReviewRewardClaimEvidence(evidence); Assert.Equal(CyclicNoteRewardEvidenceReviewStatus.Unavailable, broken.Status); Assert.Equal("cyclic-note-attempt-schema-invalid", broken.Reason); Assert.Null(broken.Ledger); Assert.Null(broken.Evidence); Assert.Equal(corrupt, File.ReadAllText(brokenPath));
+            var missingPath = Path.Combine(root, "missing.json"); var missing = new CyclicNoteAttemptCoordinator(new CyclicNoteAttemptFileStore(missingPath, new FileSystemLedgerStorage())).ReviewRewardClaimEvidence(evidence); AssertNoReview(missing, "cyclic-note-evidence-attempt-not-found", CyclicNoteAttemptLedger.Empty); Assert.False(File.Exists(missingPath));
+            var pendingPath = Path.Combine(root, "pending.json"); var pendingCoordinator = Seed(new CyclicNoteAttemptFileStore(pendingPath, new FileSystemLedgerStorage()), inFlight: false, out var pending); var pendingRaw = File.ReadAllText(pendingPath); AssertNoReview(pendingCoordinator.ReviewRewardClaimEvidence(evidence), "cyclic-note-evidence-attempt-not-awaiting-confirmation", pending); Assert.Equal(pendingRaw, File.ReadAllText(pendingPath));
+            var brokenPath = Path.Combine(root, "broken.json"); const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(brokenPath, corrupt); var broken = new CyclicNoteAttemptCoordinator(new CyclicNoteAttemptFileStore(brokenPath, new FileSystemLedgerStorage())).ReviewRewardClaimEvidence(evidence); Assert.Equal(CyclicNoteRewardEvidenceReviewStatus.Unavailable, broken.Status); Assert.Equal("cyclic-note-attempt-schema-invalid", broken.Reason); Assert.Null(broken.Ledger); Assert.Null(broken.Evidence); Assert.Equal(corrupt, File.ReadAllText(brokenPath));
             var names = Directory.GetFiles(root).Where(f => !f.EndsWith(".lock", StringComparison.Ordinal)).Select(p => Path.GetFileName(p)!).Order().ToArray(); Assert.Equal(3, names.Length); Assert.True(PersistentLockReleasedProbe.IsReleased(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(pendingPath)); Assert.Empty(Directory.GetFiles(root, "*.tmp"));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
@@ -71,7 +73,7 @@ public sealed class CyclicNoteRewardEvidenceReviewTests
         var root = TempDir(); var path = Path.Combine(root, "attempts.json"); Directory.CreateDirectory(root);
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = Seed(store, inFlight: true, out var inFlight); var evidence = Evidence(); var original = File.ReadAllText(path);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = Seed(store, inFlight: true, out var inFlight); var evidence = Evidence(); var original = File.ReadAllText(path);
             File.SetAttributes(path, FileAttributes.ReadOnly);
             try
             {

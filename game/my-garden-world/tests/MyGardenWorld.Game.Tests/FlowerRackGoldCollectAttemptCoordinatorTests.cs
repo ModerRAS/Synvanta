@@ -2,11 +2,13 @@ using MyGardenWorld.Game.FlowerRack;
 using MyGardenWorld.Rules.FlowerRack;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerRackGoldCollectAttemptCoordinatorTests
 {
-    private static FlowerRackGoldCollectAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "flower-rack-gold-collect-attempts.json"));
+    private static FlowerRackGoldCollectAttemptFileStore NewStore() => new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "flower-rack-gold-collect-attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void reserve_pending_confirm_persists_across_instances()
@@ -15,7 +17,7 @@ public sealed class FlowerRackGoldCollectAttemptCoordinatorTests
         Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackGoldCollectAttemptCoordinator.Reserve(store, 1, "2026-12-28", "rack-batch-1", 3, 1000));
         Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Pending, FlowerRackGoldCollectAttemptCoordinator.MarkPending(store, 1));
         Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Confirmed, FlowerRackGoldCollectAttemptCoordinator.MarkConfirmed(store, 1));
-        var reopened = new FlowerRackGoldCollectAttemptFileStore(store.FullPath);
+        var reopened = new FlowerRackGoldCollectAttemptFileStore(store.FullPath, new FileSystemLedgerStorage());
         var read = reopened.Read();
         Assert.Equal(FlowerRackGoldCollectAttemptFileStatus.Valid, read.Status);
         Assert.Equal(FlowerRackGoldCollectAttemptPhase.Confirmed, read.Ledger!.Entries[0].Phase);
@@ -53,7 +55,7 @@ public sealed class FlowerRackGoldCollectAttemptCoordinatorTests
     [Fact]
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
-        var store = new FlowerRackGoldCollectAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"));
+        var store = new FlowerRackGoldCollectAttemptFileStore(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "attempts.json"), new FileSystemLedgerStorage());
         Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.Reserved, FlowerRackGoldCollectAttemptCoordinator.Reserve(store, 5, "2026-12-28", "rack-batch-1", 3, 1000));
         var before = File.ReadAllText(store.FullPath);
         Assert.Equal(FlowerRackGoldCollectAttemptCoordinator.CoordinatorOutcome.IdNotIncreasing, FlowerRackGoldCollectAttemptCoordinator.Reserve(store, 2, "2026-12-28", "rack-batch-2", 3, 1001));

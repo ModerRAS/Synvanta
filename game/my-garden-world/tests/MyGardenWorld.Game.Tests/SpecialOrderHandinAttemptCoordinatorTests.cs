@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.SpecialOrders;
 using MyGardenWorld.Rules.SpecialOrders;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class SpecialOrderHandinAttemptCoordinatorTests
@@ -14,10 +16,10 @@ public sealed class SpecialOrderHandinAttemptCoordinatorTests
         var dir = TempDir(); var path = Path.Combine(dir, "nested", "attempts.json");
         try
         {
-            var store = new SpecialOrderHandinAttemptFileStore(path); var coord = new SpecialOrderHandinAttemptCoordinator(store);
+            var store = new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage()); var coord = new SpecialOrderHandinAttemptCoordinator(store);
             var initial = coord.Inspect(); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Observed, initial.Status); Assert.Equal(SpecialOrderHandinAttemptLedger.Empty, initial.Ledger); Assert.False(File.Exists(path));
             var reserved = coord.Reserve(1, SpecialOrderKind.Satin, Fp()); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, reserved.Status); Assert.Equal("special-handin-attempt-reserved-in-memory", reserved.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.Pending, reserved.Ledger!.Entries.Single().Phase);
-            var restarted = new SpecialOrderHandinAttemptCoordinator(new SpecialOrderHandinAttemptFileStore(path)); Assert.Equal(reserved.Ledger, restarted.Inspect().Ledger);
+            var restarted = new SpecialOrderHandinAttemptCoordinator(new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage())); Assert.Equal(reserved.Ledger, restarted.Inspect().Ledger);
             var blocked = restarted.Reserve(2, SpecialOrderKind.Decorate, Fp(npc: 9)); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, blocked.Status); Assert.Equal("special-handin-attempt-unresolved-blocks", blocked.Reason); Assert.Equal(reserved.Ledger, blocked.Ledger); Assert.Equal(reserved.Ledger, store.Read().Ledger);
             var inFlight = restarted.MarkInFlight(1); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, inFlight.Status); Assert.Equal("special-handin-attempt-inflight", inFlight.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.InFlight, inFlight.Ledger!.Entries.Single().Phase);
             var settleTwice = restarted.SettleInFlight(1, SpecialOrderHandinOutcome.Confirmed); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, settleTwice.Status); Assert.Equal("special-handin-attempt-confirmed", settleTwice.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.Confirmed, settleTwice.Ledger!.Entries.Single().Phase);
@@ -27,7 +29,7 @@ public sealed class SpecialOrderHandinAttemptCoordinatorTests
             var secondInFlight = restarted.MarkInFlight(4); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, secondInFlight.Status);
             var unknown = restarted.SettleInFlight(4, SpecialOrderHandinOutcome.Unknown); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, unknown.Status); Assert.Equal("special-handin-attempt-unknown", unknown.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.Unknown, unknown.Ledger!.Entries.Last().Phase); Assert.Equal(SpecialOrderHandinAttemptPhase.Confirmed, unknown.Ledger.Entries.First().Phase);
             Assert.Equal("special-handin-attempt-unresolved-blocks", restarted.Reserve(6, SpecialOrderKind.Satin, Fp(npc: 77)).Reason); Assert.Equal(unknown.Ledger, store.Read().Ledger);
-            var resolved = restarted.ResolveUnknown(4, SpecialOrderHandinOutcome.BusinessRejected); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, resolved.Status); Assert.Equal("special-handin-attempt-unknown-resolved-business-rejected", resolved.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.BusinessRejected, resolved.Ledger!.Entries.Last().Phase); Assert.Equal(resolved.Ledger, new SpecialOrderHandinAttemptCoordinator(new SpecialOrderHandinAttemptFileStore(path)).Inspect().Ledger);
+            var resolved = restarted.ResolveUnknown(4, SpecialOrderHandinOutcome.BusinessRejected); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, resolved.Status); Assert.Equal("special-handin-attempt-unknown-resolved-business-rejected", resolved.Reason); Assert.Equal(SpecialOrderHandinAttemptPhase.BusinessRejected, resolved.Ledger!.Entries.Last().Phase); Assert.Equal(resolved.Ledger, new SpecialOrderHandinAttemptCoordinator(new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage())).Inspect().Ledger);
             Assert.Equal("special-handin-attempt-not-unknown", restarted.ResolveUnknown(4, SpecialOrderHandinOutcome.Confirmed).Reason); Assert.Equal("special-handin-attempt-order-already-recorded", restarted.Reserve(5, SpecialOrderKind.Decorate, Fp(npc: 9)).Reason); Assert.Equal(resolved.Ledger, store.Read().Ledger);
             Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
@@ -41,7 +43,7 @@ public sealed class SpecialOrderHandinAttemptCoordinatorTests
         try
         {
             Assert.Throws<ArgumentNullException>(() => new SpecialOrderHandinAttemptCoordinator(null!));
-            var store = new SpecialOrderHandinAttemptFileStore(path); var coord = new SpecialOrderHandinAttemptCoordinator(store);
+            var store = new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage()); var coord = new SpecialOrderHandinAttemptCoordinator(store);
             var badId = coord.Reserve(0, SpecialOrderKind.Satin, Fp()); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Rejected, badId.Status); Assert.Equal("special-handin-attempt-id-invalid", badId.Reason); Assert.Empty(badId.Ledger!.Entries); Assert.False(File.Exists(path));
             Assert.Equal("special-handin-attempt-kind-invalid", coord.Reserve(1, (SpecialOrderKind)9, Fp()).Reason); Assert.Equal("special-handin-attempt-fingerprint-invalid", coord.Reserve(1, SpecialOrderKind.Satin, null!).Reason);
             Assert.Equal("special-handin-attempt-not-found", coord.MarkInFlight(1).Reason); Assert.Equal("special-handin-attempt-not-found", coord.SettleInFlight(1, SpecialOrderHandinOutcome.Confirmed).Reason); Assert.Equal("special-handin-attempt-not-found", coord.ResolveUnknown(1, SpecialOrderHandinOutcome.Confirmed).Reason); Assert.False(File.Exists(path));
@@ -60,7 +62,7 @@ public sealed class SpecialOrderHandinAttemptCoordinatorTests
         var dir = TempDir(); var path = Path.Combine(dir, "nested", "attempts.json");
         try
         {
-            var store = new SpecialOrderHandinAttemptFileStore(path); var coord = new SpecialOrderHandinAttemptCoordinator(store);
+            var store = new SpecialOrderHandinAttemptFileStore(path, new FileSystemLedgerStorage()); var coord = new SpecialOrderHandinAttemptCoordinator(store);
             var reserved = coord.Reserve(1, SpecialOrderKind.Satin, Fp()); Assert.Equal(SpecialOrderHandinAttemptCoordinatorStatus.Applied, reserved.Status);
             using (var held = store.TryAcquireExclusiveLease(out var leaseError))
             {

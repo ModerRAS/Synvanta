@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.VipTiming;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -29,18 +30,20 @@ public sealed class MonthFlowerAttemptFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public MonthFlowerAttemptFileStore(string path)
+    public MonthFlowerAttemptFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit month-flower attempt path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -58,7 +61,7 @@ public sealed class MonthFlowerAttemptFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -95,7 +98,7 @@ public sealed class MonthFlowerAttemptFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -111,9 +114,9 @@ public sealed class MonthFlowerAttemptFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "month-flower-attempt", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "month-flower-attempt", out error);
 
-            return stream is null ? null : new MonthFlowerAttemptFileLease(stream);
+            return lease is null ? null : new MonthFlowerAttemptFileLease(lease);
 
         }
 
@@ -125,15 +128,15 @@ public sealed class MonthFlowerAttemptFileStore
 
 /// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
 
-public sealed class MonthFlowerAttemptFileLease : IDisposable
+public sealed class MonthFlowerAttemptFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
-    internal MonthFlowerAttemptFileLease(FileStream stream) => _stream = stream;
+    internal MonthFlowerAttemptFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

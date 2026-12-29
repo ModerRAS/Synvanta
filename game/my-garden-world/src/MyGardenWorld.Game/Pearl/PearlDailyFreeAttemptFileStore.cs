@@ -1,5 +1,6 @@
 using MyGardenWorld.Rules.Pearl;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.Pearl;
 
@@ -14,12 +15,14 @@ public sealed record PearlDailyFreeAttemptFileRead(PearlDailyFreeAttemptFileStat
 public sealed class PearlDailyFreeAttemptFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public PearlDailyFreeAttemptFileStore(string path)
+    public PearlDailyFreeAttemptFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit pearl daily-free attempt path is required.");
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -28,7 +31,7 @@ public sealed class PearlDailyFreeAttemptFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing: return new(PearlDailyFreeAttemptFileStatus.Missing, null, null);
                 case LedgerFileReadKind.Invalid: return new(PearlDailyFreeAttemptFileStatus.Invalid, null, "pearl-daily-free-attempt-file-read-failed");
@@ -47,7 +50,7 @@ public sealed class PearlDailyFreeAttemptFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) return false;
-            return LedgerFileStoreEngine.TryWriteTextAtomic(_path, json);
+            return _storage.TryWriteTextAtomic(_path, json);
         }
     }
 
@@ -55,15 +58,15 @@ public sealed class PearlDailyFreeAttemptFileStore
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "pearl-daily-free-attempt-file", out error);
-            return stream is null ? null : new PearlDailyFreeAttemptFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "pearl-daily-free-attempt-file", out error);
+            return lease is null ? null : new PearlDailyFreeAttemptFileLease(lease);
         }
     }
 }
 
-public sealed class PearlDailyFreeAttemptFileLease : IDisposable
+public sealed class PearlDailyFreeAttemptFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal PearlDailyFreeAttemptFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal PearlDailyFreeAttemptFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }

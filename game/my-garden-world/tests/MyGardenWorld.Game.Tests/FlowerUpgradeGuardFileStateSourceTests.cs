@@ -7,6 +7,8 @@ using Synvanta.Automation.Contracts.Observation;
 using Synvanta.Automation.Contracts.Runtime;
 using Synvanta.Automation.Contracts.State;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerUpgradeGuardFileStateSourceTests
@@ -50,7 +52,7 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
     }
     private static PreconditionEvaluation Evaluate(string path, long now, int run, FlowerUpgradeRejectionCooldown? cooldown = null)
     {
-        var fileStore = new FlowerUpgradeGuardLedgerFileStore(path);
+        var fileStore = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
         var source = new FlowerUpgradeGuardFileStateSource(new FlowerUpgradeGuardLedgerCoordinator(fileStore), new RunEvidence(run, cooldown), new Clock(now), Utc8);
         var evaluator = new FlowerUpgradeGuardPreconditionEvaluator(Inputs, source, new Clock(now), Utc8);
         return evaluator.Evaluate(FlowerUpgradeGuardPreconditionEvaluator.CreateArguments(23001), Projection());
@@ -64,11 +66,11 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
         {
             var missing = Evaluate(path, T0, 0);
             Assert.Equal(PreconditionStatus.Satisfied, missing.Status); Assert.False(File.Exists(path));
-            var reserved = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Reserve(T0, Utc8, Cost);
+            var reserved = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Reserve(T0, Utc8, Cost);
             Assert.True(reserved.Accepted);
             var blocked = Evaluate(path, T0 + 1, 1);
             Assert.Equal(PreconditionStatus.Unsatisfied, blocked.Status); Assert.Equal("FlowerUpgradeGuardLedgerPendingBlocks", blocked.Code);
-            Assert.False(new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Settle(FlowerUpgradeLedgerPhase.Confirmed, T0 + 2, Utc8).Accepted);
+            Assert.False(new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Settle(FlowerUpgradeLedgerPhase.Confirmed, T0 + 2, Utc8).Accepted);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
@@ -79,7 +81,7 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
         var directory = Path.Combine(Path.GetTempPath(), "mygarden-flower-source-ok-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var coordinator = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path));
+            var coordinator = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()));
             Assert.True(coordinator.Reserve(T0, Utc8, Cost).Accepted);
             Assert.True(coordinator.MarkInFlight(T0 + 1, Utc8).Accepted);
             Assert.True(coordinator.Settle(FlowerUpgradeLedgerPhase.Confirmed, T0 + 2, Utc8).Accepted);
@@ -102,12 +104,12 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
             Directory.CreateDirectory(directory); File.WriteAllText(path, "{bad");
             var corrupt = Evaluate(path, T0, 0); Assert.Equal(PreconditionStatus.Unknown, corrupt.Status); Assert.Equal("FlowerUpgradeGuardRuntimeStateInvalid", corrupt.Code);
             File.Delete(path);
-            var coordinator = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path));
+            var coordinator = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()));
             Assert.True(coordinator.Reserve(T0, Utc8, Cost).Accepted);
             var before = File.ReadAllText(path);
             var rolled = Evaluate(path, NextDay, 0); Assert.Equal(PreconditionStatus.Satisfied, rolled.Status);
             Assert.Equal(before, File.ReadAllText(path)); Assert.Contains("\"dayKey\":\"2026-12-31\"", before);
-            var newDay = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Reserve(NextDay, Utc8, Cost);
+            var newDay = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Reserve(NextDay, Utc8, Cost);
             Assert.True(newDay.Accepted); Assert.Equal("2027-01-01", newDay.State!.DayKey); Assert.Equal(1, newDay.State.AttemptsToday);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
@@ -120,7 +122,7 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
         try
         {
             Assert.Equal(PreconditionStatus.Satisfied, Evaluate(path, T0, 0).Status);
-            using var lease = new FlowerUpgradeGuardLedgerFileStore(path).TryAcquireExclusiveLease(out var leaseError);
+            using var lease = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()).TryAcquireExclusiveLease(out var leaseError);
             Assert.NotNull(lease); Assert.Null(leaseError);
             var busy = Evaluate(path, T0, 0);
             Assert.Equal(PreconditionStatus.Unknown, busy.Status); Assert.Equal("FlowerUpgradeGuardRuntimeStateInvalid", busy.Code);
@@ -137,22 +139,22 @@ public sealed class FlowerUpgradeGuardFileStateSourceTests
         var cooldownPath = Path.Combine(directory, "nested", "cooldown.json");
         try
         {
-            var coordinator = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path));
+            var coordinator = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()));
             Assert.True(coordinator.Reserve(T0, Utc8, Cost).Accepted); Assert.True(coordinator.MarkInFlight(T0 + 1, Utc8).Accepted);
             Assert.True(coordinator.Settle(FlowerUpgradeLedgerPhase.Confirmed, T0 + 2, Utc8).Accepted);
             PreconditionEvaluation EvaluateWithStore(FlowerUpgradeGuardCooldownFileStore store)
             {
                 var clock = new Clock(T0 + 3);
                 var evidence = new RunEvidence(1, reader: store.AsReader());
-                var source = new FlowerUpgradeGuardFileStateSource(new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)), evidence, clock, Utc8);
+                var source = new FlowerUpgradeGuardFileStateSource(new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())), evidence, clock, Utc8);
                 return new FlowerUpgradeGuardPreconditionEvaluator(Inputs, source, clock, Utc8).Evaluate(FlowerUpgradeGuardPreconditionEvaluator.CreateArguments(23001), Projection());
             }
-            Assert.Equal(PreconditionStatus.Satisfied, EvaluateWithStore(new FlowerUpgradeGuardCooldownFileStore(cooldownPath)).Status);
-            var recorded = new FlowerUpgradeGuardCooldownFileStore(cooldownPath).RecordBusinessRejection(T0 + 3, 300_000);
+            Assert.Equal(PreconditionStatus.Satisfied, EvaluateWithStore(new FlowerUpgradeGuardCooldownFileStore(cooldownPath, new FileSystemLedgerStorage())).Status);
+            var recorded = new FlowerUpgradeGuardCooldownFileStore(cooldownPath, new FileSystemLedgerStorage()).RecordBusinessRejection(T0 + 3, 300_000);
             Assert.True(recorded.Accepted); Assert.Equal("flower-upgrade-cooldown-recorded", recorded.Reason); Assert.Equal(T0 + 300_003, recorded.Cooldown!.BlockedUntilUnixMs); Assert.True(File.Exists(cooldownPath));
-            var blocked = EvaluateWithStore(new FlowerUpgradeGuardCooldownFileStore(cooldownPath)); Assert.Equal(PreconditionStatus.Unsatisfied, blocked.Status); Assert.Equal("flower-upgrade-rejection-cooldown", blocked.Detail);
-            var cleared = new FlowerUpgradeGuardCooldownFileStore(cooldownPath).RecordAuthoritativeSuccess();
-            Assert.True(cleared.Accepted); Assert.Null(cleared.Cooldown!.BlockedUntilUnixMs); Assert.Equal(PreconditionStatus.Satisfied, EvaluateWithStore(new FlowerUpgradeGuardCooldownFileStore(cooldownPath)).Status);
+            var blocked = EvaluateWithStore(new FlowerUpgradeGuardCooldownFileStore(cooldownPath, new FileSystemLedgerStorage())); Assert.Equal(PreconditionStatus.Unsatisfied, blocked.Status); Assert.Equal("flower-upgrade-rejection-cooldown", blocked.Detail);
+            var cleared = new FlowerUpgradeGuardCooldownFileStore(cooldownPath, new FileSystemLedgerStorage()).RecordAuthoritativeSuccess();
+            Assert.True(cleared.Accepted); Assert.Null(cleared.Cooldown!.BlockedUntilUnixMs); Assert.Equal(PreconditionStatus.Satisfied, EvaluateWithStore(new FlowerUpgradeGuardCooldownFileStore(cooldownPath, new FileSystemLedgerStorage())).Status);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }

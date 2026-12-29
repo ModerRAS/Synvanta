@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.ActivityRewards;
 using MyGardenWorld.Rules.ActivityRewards;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Host.Tests;
 
 public sealed class YzCallReceiptEvaluatorTests : IDisposable
@@ -8,7 +10,7 @@ public sealed class YzCallReceiptEvaluatorTests : IDisposable
     private static readonly DateOnly Period = new(2026, 12, 27);
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-yzcall-receipt-" + Guid.NewGuid().ToString("N"));
 
-    private YzCallAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"));
+    private YzCallAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"), new FileSystemLedgerStorage());
 
     private static string ReceiptJson(string outcome) => YzCallReceiptRules.SerializeReceipt(new YzCallReceiptRules.YzCallReceipt(11001, Period, outcome, "r-1"));
 
@@ -44,7 +46,7 @@ public sealed class YzCallReceiptEvaluatorTests : IDisposable
         var store = Store();
         Assert.Equal(YzCallAttemptCoordinator.CoordinatorOutcome.Reserved, YzCallAttemptCoordinator.Reserve(store, 1, 11001, Period));
         Assert.Equal(YzCallReceiptRules.ReceiptEvaluation.Failed, YzCallReceiptEvaluator.Evaluate(store, ReceiptJson(YzCallReceiptRules.RejectedOutcome)).Verdict);
-        var fresh = new YzCallAttemptFileStore(Path.Combine(_directory, "fresh.json"));
+        var fresh = new YzCallAttemptFileStore(Path.Combine(_directory, "fresh.json"), new FileSystemLedgerStorage());
         Assert.Equal(YzCallReceiptRules.ReceiptEvaluation.Indeterminate, YzCallReceiptEvaluator.Evaluate(fresh, ReceiptJson(YzCallReceiptRules.GrantedOutcome)).Verdict);
         Assert.Equal(YzCallReceiptRules.ReceiptEvaluation.Invalid, YzCallReceiptEvaluator.Evaluate(store, "{bad").Verdict);
     }

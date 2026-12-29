@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.WeeklyRewards;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -29,18 +30,20 @@ public sealed class WeeklyRewardActionCooldownFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public WeeklyRewardActionCooldownFileStore(string path)
+    public WeeklyRewardActionCooldownFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit weekly cooldown path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -58,7 +61,7 @@ public sealed class WeeklyRewardActionCooldownFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -95,7 +98,7 @@ public sealed class WeeklyRewardActionCooldownFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -111,9 +114,9 @@ public sealed class WeeklyRewardActionCooldownFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "weekly-cooldown-file", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "weekly-cooldown-file", out error);
 
-            return stream is null ? null : new WeeklyRewardActionCooldownFileLease(stream);
+            return lease is null ? null : new WeeklyRewardActionCooldownFileLease(lease);
 
         }
 
@@ -125,15 +128,15 @@ public sealed class WeeklyRewardActionCooldownFileStore
 
 /// <summary>One optional exclusive sibling lock for cooperating callers. Dispose releases it; no waiting or force.</summary>
 
-public sealed class WeeklyRewardActionCooldownFileLease : IDisposable
+public sealed class WeeklyRewardActionCooldownFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
-    internal WeeklyRewardActionCooldownFileLease(FileStream stream) => _stream = stream;
+    internal WeeklyRewardActionCooldownFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

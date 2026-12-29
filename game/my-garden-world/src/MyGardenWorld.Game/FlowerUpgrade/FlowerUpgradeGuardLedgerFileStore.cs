@@ -3,6 +3,7 @@ using System.Text.Json;
 using MyGardenWorld.Rules.FlowerUpgrade;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -31,18 +32,20 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public FlowerUpgradeGuardLedgerFileStore(string path)
+    public FlowerUpgradeGuardLedgerFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit ledger path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -60,7 +63,7 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -97,7 +100,7 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -113,9 +116,9 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "flower-upgrade-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-upgrade-ledger", out error);
 
-            return stream is null ? null : new FlowerUpgradeLedgerFileLease(stream);
+            return lease is null ? null : new FlowerUpgradeLedgerFileLease(lease);
 
         }
 
@@ -127,19 +130,19 @@ public sealed class FlowerUpgradeGuardLedgerFileStore
 
 /// <summary>Owns one exclusive sibling lock-file handle. Disposal releases it; the process OS reclaims it on crash.</summary>
 
-public sealed class FlowerUpgradeLedgerFileLease : IDisposable
+public sealed class FlowerUpgradeLedgerFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
 
 
-    internal FlowerUpgradeLedgerFileLease(FileStream stream) => _stream = stream;
+    internal FlowerUpgradeLedgerFileLease(ILedgerLease lease) => _lease = lease;
 
 
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

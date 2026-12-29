@@ -21,8 +21,8 @@ public static class FlowerUpgradeGuardPersistenceHostComposition
         if (string.IsNullOrWhiteSpace(configuration.GuardLedgerStorePath) || string.IsNullOrWhiteSpace(configuration.GuardCooldownStorePath))
             throw new ArgumentException("Guard ledger and cooldown store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new FlowerUpgradeGuardLedgerFileStore(configuration.GuardLedgerStorePath), configuration.GuardLedgerStorePath);
-        services.RegisterFileStoreOnce(() => new FlowerUpgradeGuardCooldownFileStore(configuration.GuardCooldownStorePath), configuration.GuardCooldownStorePath);
+        services.RegisterFileStoreOnce(storage => new FlowerUpgradeGuardLedgerFileStore(configuration.GuardLedgerStorePath, storage), configuration.GuardLedgerStorePath);
+        services.RegisterFileStoreOnce(storage => new FlowerUpgradeGuardCooldownFileStore(configuration.GuardCooldownStorePath, storage), configuration.GuardCooldownStorePath);
         return services;
     }
 }

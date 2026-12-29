@@ -1,6 +1,7 @@
 using MyGardenWorld.Rules.ShareRewards;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 
 
@@ -29,18 +30,20 @@ public sealed class ShareRewardAttemptFileStore
 {
 
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
 
     private readonly object _gate = new();
 
 
 
-    public ShareRewardAttemptFileStore(string path)
+    public ShareRewardAttemptFileStore(string path, IAtomicLedgerStorage storage)
 
     {
 
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit attempt-ledger path is required.");
 
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
 
     }
 
@@ -58,7 +61,7 @@ public sealed class ShareRewardAttemptFileStore
 
         {
 
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
 
             {
 
@@ -95,7 +98,7 @@ public sealed class ShareRewardAttemptFileStore
 
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
 
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
 
         }
 
@@ -111,9 +114,9 @@ public sealed class ShareRewardAttemptFileStore
 
         {
 
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "share-attempt-ledger", out error);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "share-attempt-ledger", out error);
 
-            return stream is null ? null : new ShareRewardAttemptFileLease(stream);
+            return lease is null ? null : new ShareRewardAttemptFileLease(lease);
 
         }
 
@@ -125,15 +128,15 @@ public sealed class ShareRewardAttemptFileStore
 
 /// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
 
-public sealed class ShareRewardAttemptFileLease : IDisposable
+public sealed class ShareRewardAttemptFileLease : ILedgerLease
 
 {
 
-    private FileStream? _stream;
+    private ILedgerLease? _lease;
 
-    internal ShareRewardAttemptFileLease(FileStream stream) => _stream = stream;
+    internal ShareRewardAttemptFileLease(ILedgerLease lease) => _lease = lease;
 
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 
 }
 

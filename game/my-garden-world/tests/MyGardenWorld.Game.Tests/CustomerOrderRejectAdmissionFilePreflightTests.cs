@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.CustomerOrders;
 using MyGardenWorld.Rules.CustomerOrders;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CustomerOrderRejectAdmissionFilePreflightTests
@@ -17,7 +19,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflightTests
         try
         {
             Assert.Throws<ArgumentNullException>(() => new CustomerOrderRejectAdmissionFilePreflight(null!));
-            var store = new CustomerOrderRejectCooldownFileStore(path); var preflight = new CustomerOrderRejectAdmissionFilePreflight(store);
+            var store = new CustomerOrderRejectCooldownFileStore(path, new FileSystemLedgerStorage()); var preflight = new CustomerOrderRejectAdmissionFilePreflight(store);
             var activeCallerClaim = CustomerOrderRejectCooldownRules.RecordRejectCallFailure(CustomerOrderRejectCooldownRules.Empty, 5, Now).Snapshot!;
             var disabled = preflight.Evaluate(new CustomerOrderRejectPolicy(), Ready(cooldown: activeCallerClaim)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Rejected, disabled.Status); Assert.Equal("customer-order-reject-disabled", disabled.Reason); Assert.Null(disabled.ObservedSnapshot); Assert.False(Directory.Exists(dir));
             Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Rejected, preflight.Evaluate(null, Ready()).Status); Assert.Equal("customer-order-reject-policy-missing", preflight.Evaluate(null, Ready()).Reason);
@@ -34,7 +36,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "cooldown.json");
         try
         {
-            var store = new CustomerOrderRejectCooldownFileStore(path); var coordinator = new CustomerOrderRejectCooldownCoordinator(store); var preflight = new CustomerOrderRejectAdmissionFilePreflight(store);
+            var store = new CustomerOrderRejectCooldownFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CustomerOrderRejectCooldownCoordinator(store); var preflight = new CustomerOrderRejectAdmissionFilePreflight(store);
             Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Applied, coordinator.RecordExplicitRejectCallFailure(5, Now).Status); var original = File.ReadAllText(path);
             var blocked = preflight.Evaluate(On, Ready(cooldown: CustomerOrderRejectCooldownRules.Empty)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Rejected, blocked.Status); Assert.Equal("customer-order-reject-cooldown-active", blocked.Reason); Assert.Equal(Now + 600_000, Assert.Single(blocked.ObservedSnapshot!.Entries).BlockedUntilUnixMs); Assert.Equal(original, File.ReadAllText(path));
             var boundary = preflight.Evaluate(On, Ready(now: Now + 600_000, cooldown: blocked.ObservedSnapshot)); Assert.Equal(CustomerOrderRejectAdmissionFileStatus.Candidate, boundary.Status); Assert.Equal("customer-order-reject-admission-further-checks-candidate", boundary.Reason); Assert.Equal(Now + 600_000, Assert.Single(boundary.ObservedSnapshot!.Entries).BlockedUntilUnixMs);
@@ -49,7 +51,7 @@ public sealed class CustomerOrderRejectAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "cooldown.json");
         try
         {
-            var store = new CustomerOrderRejectCooldownFileStore(path); var coordinator = new CustomerOrderRejectCooldownCoordinator(store); var preflight = new CustomerOrderRejectAdmissionFilePreflight(store);
+            var store = new CustomerOrderRejectCooldownFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CustomerOrderRejectCooldownCoordinator(store); var preflight = new CustomerOrderRejectAdmissionFilePreflight(store);
             Assert.Equal("customer-order-reject-arguments-invalid", preflight.Evaluate(On, Ready(npc: 0)).Reason); Assert.Equal("customer-order-reject-arguments-invalid", preflight.Evaluate(On, Ready(now: 0)).Reason);
             Assert.Equal("customer-order-reject-session-or-guard-blocks", preflight.Evaluate(On, Ready(guards: false)).Reason); Assert.Equal("customer-order-reject-safety-unconfirmed", preflight.Evaluate(On, Ready(safe: CustomerOrderTriState.Unknown)).Reason); Assert.Equal("customer-order-reject-pending-or-uncertain-blocks", preflight.Evaluate(On, Ready(pending: true)).Reason); Assert.Equal("customer-order-reject-cooldown-ledger-not-writable", preflight.Evaluate(On, Ready(writable: false)).Reason); Assert.False(File.Exists(path));
             Assert.Equal(CustomerOrderRejectCooldownCoordinatorStatus.Applied, coordinator.RecordExplicitRejectCallFailure(5, Now).Status); var original = File.ReadAllText(path);

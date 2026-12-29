@@ -2,6 +2,7 @@ using System.Text.Json;
 using MyGardenWorld.Rules.ShareRewards;
 
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.ShareRewards;
 
@@ -18,12 +19,14 @@ public sealed record ShareRewardCooldownOperation(bool Accepted, string Reason, 
 public sealed class ShareRewardCultivationCooldownFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public ShareRewardCultivationCooldownFileStore(string path)
+    public ShareRewardCultivationCooldownFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit cooldown path is required.", nameof(path));
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -32,7 +35,7 @@ public sealed class ShareRewardCultivationCooldownFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing:
                     return new(ShareRewardCooldownFileStatus.Missing, null, null);
@@ -59,7 +62,7 @@ public sealed class ShareRewardCultivationCooldownFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -96,8 +99,8 @@ private ShareRewardAttemptFileLease? TryAcquireExclusiveLease(out string? error)
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "share-cooldown", out error);
-            return stream is null ? null : new ShareRewardAttemptFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "share-cooldown", out error);
+            return lease is null ? null : new ShareRewardAttemptFileLease(lease);
         }
     }
 

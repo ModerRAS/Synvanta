@@ -1,4 +1,5 @@
 using MyGardenWorld.Game.ExperienceGuard;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -6,7 +7,7 @@ public sealed class ExperienceGuardFollowStateCoordinatorTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "mgw-experience-guard-follow-" + Guid.NewGuid().ToString("N"));
 
-    private ExperienceGuardFollowStateStore Store() => new(Path.Combine(_directory, "follow.json"));
+    private ExperienceGuardFollowStateStore Store() => new(Path.Combine(_directory, "follow.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Held_lease_makes_transitions_unavailable_without_writing()

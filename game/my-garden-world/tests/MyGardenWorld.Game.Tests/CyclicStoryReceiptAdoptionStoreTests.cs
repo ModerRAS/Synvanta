@@ -3,6 +3,7 @@ using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 using Synvanta.Automation.Contracts;
 using Synvanta.Automation.Contracts.Observation;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host.Tests;
 
@@ -23,7 +24,7 @@ public sealed class CyclicStoryReceiptAdoptionStoreTests : IDisposable
         new RawPayload(CyclicStoryEvaluationContracts.PayloadContentType, []), CyclicStoryEvaluationContracts.Normalizer,
         CyclicStoryEvaluationContracts.StateSchema, [receipt], status, null);
 
-    private CyclicStoryAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"));
+    private CyclicStoryAttemptFileStore Store() => new(Path.Combine(_directory, "attempts.json"), new FileSystemLedgerStorage());
 
     [Fact]
     public void Legal_confirmation_writes_receipt_ledger_and_repeat_is_already_adopted()

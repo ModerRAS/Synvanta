@@ -21,8 +21,8 @@ public static class WaterwheelHostComposition
         if (string.IsNullOrWhiteSpace(configuration.BucketFailureStorePath) || string.IsNullOrWhiteSpace(configuration.BucketGenerationStorePath))
             throw new ArgumentException("Bucket failure and generation store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new WaterwheelBucketFailureStore(configuration.BucketFailureStorePath), configuration.BucketFailureStorePath);
-        services.RegisterFileStoreOnce(() => new WaterwheelBucketGenerationFileStore(configuration.BucketGenerationStorePath), configuration.BucketGenerationStorePath);
+        services.RegisterFileStoreOnce(storage => new WaterwheelBucketFailureStore(configuration.BucketFailureStorePath, storage), configuration.BucketFailureStorePath);
+        services.RegisterFileStoreOnce(storage => new WaterwheelBucketGenerationFileStore(configuration.BucketGenerationStorePath, storage), configuration.BucketGenerationStorePath);
         return services;
     }
 }

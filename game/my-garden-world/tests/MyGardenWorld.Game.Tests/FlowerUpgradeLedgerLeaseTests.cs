@@ -1,6 +1,8 @@
 using MyGardenWorld.Game.FlowerUpgrade;
 using MyGardenWorld.Rules.FlowerUpgrade;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class FlowerUpgradeLedgerLeaseTests
@@ -17,16 +19,16 @@ public sealed class FlowerUpgradeLedgerLeaseTests
         var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var first = new FlowerUpgradeGuardLedgerFileStore(path);
+            var first = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
             using (var lease = first.TryAcquireExclusiveLease(out var error))
             {
                 Assert.NotNull(lease); Assert.Null(error);
                 Assert.Null(first.TryAcquireExclusiveLease(out var sameStoreError)); Assert.Equal("flower-upgrade-ledger-lock-busy", sameStoreError);
-                var blocked = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Reserve(T0, Utc8, Cost);
+                var blocked = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Reserve(T0, Utc8, Cost);
                 Assert.False(blocked.Accepted); Assert.Equal("flower-upgrade-ledger-lock-busy", blocked.Reason); Assert.Null(blocked.State); Assert.False(File.Exists(path));
             }
             Assert.True(PersistentLockReleasedProbe.IsReleased(path));
-            var reserved = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Reserve(T0, Utc8, Cost);
+            var reserved = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Reserve(T0, Utc8, Cost);
             Assert.True(reserved.Accepted); Assert.Equal(1, reserved.State!.AttemptsToday); Assert.True(File.Exists(path)); Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
@@ -39,14 +41,14 @@ public sealed class FlowerUpgradeLedgerLeaseTests
         var path = Path.Combine(directory, "ledger.json");
         try
         {
-            var first = new FlowerUpgradeGuardLedgerFileStore(path);
+            var first = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage());
             using (var lease = first.TryAcquireExclusiveLease(out var error))
             {
                 Assert.NotNull(lease); Assert.Null(error);
-                var blocked = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Read(T0, Utc8);
+                var blocked = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Read(T0, Utc8);
                 Assert.False(blocked.Accepted); Assert.Equal("flower-upgrade-ledger-lock-busy", blocked.Reason); Assert.Null(blocked.State);
             }
-            var read = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Read(T0, Utc8);
+            var read = new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Read(T0, Utc8);
             Assert.True(read.Accepted); Assert.Equal("flower-upgrade-ledger-empty-day", read.Reason);
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
@@ -63,13 +65,13 @@ public sealed class FlowerUpgradeLedgerLeaseTests
             var tasks = Enumerable.Range(0, 24).Select(i => Task.Run(() =>
             {
                 start.Wait();
-                return new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path)).Reserve(T0 + i, Utc8, Cost);
+                return new FlowerUpgradeGuardLedgerCoordinator(new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage())).Reserve(T0 + i, Utc8, Cost);
             })).ToArray();
             start.Set();
             var results = await Task.WhenAll(tasks);
             Assert.Single(results, static r => r.Accepted);
             Assert.All(results.Where(static r => !r.Accepted), r => { Assert.Contains(r.Reason, RejectedReasons); if (r.Reason == RejectedReasons[0]) Assert.Null(r.State); else Assert.Equal(1, r.State!.AttemptsToday); });
-            var read = new FlowerUpgradeGuardLedgerFileStore(path).Read();
+            var read = new FlowerUpgradeGuardLedgerFileStore(path, new FileSystemLedgerStorage()).Read();
             Assert.Equal(FlowerUpgradeLedgerFileStatus.Valid, read.Status); Assert.Equal(1, read.State!.AttemptsToday); Assert.Equal(80, read.State.GoldSpentToday); Assert.Equal(FlowerUpgradeLedgerPhase.Pending, read.State.Pending!.Phase);
             Assert.True(PersistentLockReleasedProbe.IsReleased(path));
         }

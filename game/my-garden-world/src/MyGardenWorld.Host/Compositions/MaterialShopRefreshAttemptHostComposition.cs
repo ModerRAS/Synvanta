@@ -10,7 +10,7 @@ public static class MaterialShopRefreshAttemptHostComposition
     {
         ArgumentNullException.ThrowIfNull(services);
         if (string.IsNullOrWhiteSpace(ledgerPath)) throw new ArgumentException("Ledger path must not be blank.", nameof(ledgerPath));
-        services.RegisterFileStoreOnce(() => new MaterialShopRefreshAttemptFileStore(ledgerPath), ledgerPath);
+        services.RegisterFileStoreOnce(storage => new MaterialShopRefreshAttemptFileStore(ledgerPath, storage), ledgerPath);
         if (!services.Any(d => d.ServiceType == typeof(MaterialShopRefreshAttemptCoordinator)))
             services.AddSingleton(sp => new MaterialShopRefreshAttemptCoordinator(sp.GetRequiredService<MaterialShopRefreshAttemptFileStore>()));
         return services;

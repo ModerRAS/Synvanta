@@ -24,8 +24,8 @@ public static class CyclicAttemptHostComposition
             || string.IsNullOrWhiteSpace(configuration.CyclicNoteAttemptStorePath))
             throw new ArgumentException("All store paths must not be empty.", nameof(configuration));
         services.AddSingleton(configuration);
-        services.RegisterFileStoreOnce(() => new CyclicStoryAttemptFileStore(configuration.CyclicStoryAttemptStorePath), configuration.CyclicStoryAttemptStorePath);
-        services.RegisterFileStoreOnce(() => new CyclicNoteAttemptFileStore(configuration.CyclicNoteAttemptStorePath), configuration.CyclicNoteAttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new CyclicStoryAttemptFileStore(configuration.CyclicStoryAttemptStorePath, storage), configuration.CyclicStoryAttemptStorePath);
+        services.RegisterFileStoreOnce(storage => new CyclicNoteAttemptFileStore(configuration.CyclicNoteAttemptStorePath, storage), configuration.CyclicNoteAttemptStorePath);
         return services;
     }
 }

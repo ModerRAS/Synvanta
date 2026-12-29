@@ -2,6 +2,8 @@ using MyGardenWorld.Game.MaterialShop;
 using MyGardenWorld.Rules.MaterialShop;
 using Xunit;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class MaterialShopPurchaseAttemptCoordinatorTests
@@ -11,7 +13,7 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     [Fact]
     public void reserve_pending_confirm_persists()
     {
-        var store = new MaterialShopPurchaseAttemptFileStore(NewPath());
+        var store = new MaterialShopPurchaseAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Reserved,
             MaterialShopPurchaseAttemptCoordinator.Reserve(store, 1, "2026-12-28", 7, 100, 100));
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Pending,
@@ -26,7 +28,7 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     [Fact]
     public void same_shop_same_day_blocked()
     {
-        var store = new MaterialShopPurchaseAttemptFileStore(NewPath());
+        var store = new MaterialShopPurchaseAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Reserved,
             MaterialShopPurchaseAttemptCoordinator.Reserve(store, 1, "2026-12-28", 7, 100, 100));
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.ShopDayAlreadyAttempted,
@@ -39,7 +41,7 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     public void non_increasing_reserve_rejected_without_writing_bad_file()
     {
         var path = NewPath();
-        var store = new MaterialShopPurchaseAttemptFileStore(path);
+        var store = new MaterialShopPurchaseAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Reserved,
             MaterialShopPurchaseAttemptCoordinator.Reserve(store, 5, "2026-12-28", 7, 100, 100));
         var before = File.ReadAllText(path);
@@ -56,7 +58,7 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     [Fact]
     public void lock_unknown_and_reject_persist()
     {
-        var store = new MaterialShopPurchaseAttemptFileStore(NewPath());
+        var store = new MaterialShopPurchaseAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         MaterialShopPurchaseAttemptCoordinator.Reserve(store, 1, "2026-12-28", 7, 100, 100);
         MaterialShopPurchaseAttemptCoordinator.MarkPending(store, 1);
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.LockedUnknown,
@@ -71,7 +73,7 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     [Fact]
     public void lease_busy_is_unavailable()
     {
-        var store = new MaterialShopPurchaseAttemptFileStore(NewPath());
+        var store = new MaterialShopPurchaseAttemptFileStore(NewPath(), new FileSystemLedgerStorage());
         using var held = store.TryAcquireExclusiveLease(out _);
         Assert.NotNull(held);
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Unavailable,
@@ -83,7 +85,7 @@ public sealed class MaterialShopPurchaseAttemptCoordinatorTests
     public void invalid_store_content_is_unavailable()
     {
         var path = NewPath(); File.WriteAllText(path, "garbage");
-        var store = new MaterialShopPurchaseAttemptFileStore(path);
+        var store = new MaterialShopPurchaseAttemptFileStore(path, new FileSystemLedgerStorage());
         Assert.Equal(MaterialShopPurchaseAttemptCoordinator.CoordinatorOutcome.Unavailable,
             MaterialShopPurchaseAttemptCoordinator.Reserve(store, 1, "2026-12-28", 7, 100, 100));
         Assert.Equal("garbage", File.ReadAllText(path));

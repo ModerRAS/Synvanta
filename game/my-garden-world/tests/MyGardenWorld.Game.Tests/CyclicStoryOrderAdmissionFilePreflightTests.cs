@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CyclicStoryOrderAdmissionFilePreflightTests
@@ -22,7 +24,7 @@ public sealed class CyclicStoryOrderAdmissionFilePreflightTests
         try
         {
             Assert.Throws<ArgumentNullException>(() => new CyclicStoryOrderAdmissionFilePreflight(null!));
-            var store = new CyclicStoryAttemptFileStore(path); var preflight = new CyclicStoryOrderAdmissionFilePreflight(store);
+            var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var preflight = new CyclicStoryOrderAdmissionFilePreflight(store);
             var disabled = preflight.Evaluate(new(false, true), Green(), null); Assert.Equal(CyclicStoryOrderAdmissionFileStatus.Rejected, disabled.Status); Assert.Equal("cyclic-story-submit-disabled", disabled.Reason); Assert.Null(disabled.ObservedLedger); Assert.Empty(disabled.Candidates); Assert.False(Directory.Exists(dir));
             Assert.Equal("cyclic-story-policy-missing", preflight.Evaluate(null, Green(), Period).Reason); Assert.Equal("cyclic-story-model-missing", preflight.Evaluate(On, null, Period).Reason); Assert.Equal("cyclic-story-phase-not-active", preflight.Evaluate(On, Green() with { Phase = 3 }, Period).Reason); Assert.Equal("cyclic-story-experience-quota-exhausted", preflight.Evaluate(On, Green() with { ExpOrderNum = 5, ExpOrderMax = 5 }, Period).Reason); Assert.Equal("cyclic-story-no-eligible-order", preflight.Evaluate(On, Model(O(0, ready: CyclicStoryFact.No)), Period).Reason);
             Assert.False(Directory.Exists(dir));
@@ -38,7 +40,7 @@ public sealed class CyclicStoryOrderAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); var preflight = new CyclicStoryOrderAdmissionFilePreflight(store);
+            var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); var preflight = new CyclicStoryOrderAdmissionFilePreflight(store);
             Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.Reserve(1, K(order: 1)).Status); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, coordinator.MarkInFlight(1).Status); var confirmed = coordinator.SettleInFlight(1, CyclicStoryAttemptOutcome.Confirmed); Assert.Equal(CyclicStoryAttemptCoordinatorStatus.Applied, confirmed.Status); var original = File.ReadAllText(path);
             var collision = preflight.Evaluate(On, Green(), Period); Assert.Equal(CyclicStoryOrderAdmissionFileStatus.Rejected, collision.Status); Assert.Equal("cyclic-story-admission-target-already-recorded", collision.Reason); Assert.Equal(confirmed.Ledger, collision.ObservedLedger); Assert.Empty(collision.Candidates); Assert.Equal(original, File.ReadAllText(path));
             var otherPeriod = preflight.Evaluate(On, Green(), "other-day"); Assert.Equal(CyclicStoryOrderAdmissionFileStatus.Candidate, otherPeriod.Status); Assert.Equal(new long[] { 0, 1, 2 }, otherPeriod.Candidates.Select(c => (long)c.OrderIdx)); Assert.Equal(confirmed.Ledger, otherPeriod.ObservedLedger); Assert.Equal(original, File.ReadAllText(path));
@@ -57,7 +59,7 @@ public sealed class CyclicStoryOrderAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new CyclicStoryAttemptFileStore(path); var coordinator = new CyclicStoryAttemptCoordinator(store); var preflight = new CyclicStoryOrderAdmissionFilePreflight(store);
+            var store = new CyclicStoryAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicStoryAttemptCoordinator(store); var preflight = new CyclicStoryOrderAdmissionFilePreflight(store);
             Directory.CreateDirectory(dir); const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(path, corrupt);
             var broken = preflight.Evaluate(On, Green(), Period); Assert.Equal(CyclicStoryOrderAdmissionFileStatus.AttemptStateUnavailable, broken.Status); Assert.Equal("cyclic-story-attempt-schema-invalid", broken.Reason); Assert.Null(broken.ObservedLedger); Assert.Empty(broken.Candidates); Assert.Equal(corrupt, File.ReadAllText(path));
             var disabledBroken = preflight.Evaluate(new(), Green(), Period); Assert.Equal(CyclicStoryOrderAdmissionFileStatus.Rejected, disabledBroken.Status); Assert.Equal("cyclic-story-submit-disabled", disabledBroken.Reason); Assert.Null(disabledBroken.ObservedLedger); Assert.Equal(corrupt, File.ReadAllText(path));

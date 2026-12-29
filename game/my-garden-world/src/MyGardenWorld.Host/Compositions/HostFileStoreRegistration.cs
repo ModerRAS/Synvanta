@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Host;
 
@@ -12,7 +13,7 @@ internal sealed record FileStorePathRegistration(Type StoreType, string FullPath
 /// </summary>
 public static class HostFileStoreRegistration
 {
-    public static void RegisterFileStoreOnce<TStore>(this IServiceCollection services, Func<TStore> factory, string path)
+    public static void RegisterFileStoreOnce<TStore>(this IServiceCollection services, Func<IAtomicLedgerStorage, TStore> factory, string path)
         where TStore : class
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -34,7 +35,9 @@ public static class HostFileStoreRegistration
             throw new InvalidOperationException(
                 $"File store {typeof(TStore).Name} is already registered with path '{registration.FullPath}'; cannot register it again with path '{fullPath}'.");
         }
-        services.AddSingleton(factory());
+        if (!services.Any(descriptor => descriptor.ServiceType == typeof(IAtomicLedgerStorage)))
+            services.AddSingleton<IAtomicLedgerStorage>(_ => new FileSystemLedgerStorage());
+        services.AddSingleton(sp => factory(sp.GetRequiredService<IAtomicLedgerStorage>()));
         services.AddSingleton(new FileStorePathRegistration(typeof(TStore), fullPath));
     }
 }

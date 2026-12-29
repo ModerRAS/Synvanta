@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 using MyGardenWorld.Game.CyclicStory;
 using MyGardenWorld.Rules.CyclicStory;
 
+using MyGardenWorld.Game.Persistence;
+
 namespace MyGardenWorld.Game.Tests;
 
 public sealed class CyclicNoteRewardAdmissionFilePreflightTests
@@ -23,7 +25,7 @@ public sealed class CyclicNoteRewardAdmissionFilePreflightTests
         try
         {
             Assert.Throws<ArgumentNullException>(() => new CyclicNoteRewardAdmissionFilePreflight(null!));
-            var store = new CyclicNoteAttemptFileStore(path); var preflight = new CyclicNoteRewardAdmissionFilePreflight(store);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var preflight = new CyclicNoteRewardAdmissionFilePreflight(store);
             var disabled = preflight.Evaluate(new(false), Green(), null); Assert.Equal(CyclicNoteRewardAdmissionFileStatus.Rejected, disabled.Status); Assert.Equal("cyclic-note-reward-disabled", disabled.Reason); Assert.Null(disabled.ObservedLedger); Assert.Empty(disabled.Candidates); Assert.False(Directory.Exists(dir));
             Assert.Equal("cyclic-note-reward-policy-missing", preflight.Evaluate(null, Green(), Period).Reason); Assert.Equal("cyclic-note-reward-model-missing", preflight.Evaluate(On, null, Period).Reason); Assert.Equal("cyclic-note-phase-not-active", preflight.Evaluate(On, Green() with { Phase = 1 }, Period).Reason); Assert.Equal("cyclic-note-recv-map-unreadable", preflight.Evaluate(On, Green() with { RecvMapReadable = false }, Period).Reason); Assert.Equal("cyclic-note-no-claimable-task", preflight.Evaluate(On, Model(S(11, done: CyclicNoteFact.No), S(22, ready: CyclicNoteFact.No), S(33, claimed: CyclicNoteFact.Yes)), Period).Reason);
             Assert.False(Directory.Exists(dir));
@@ -41,7 +43,7 @@ public sealed class CyclicNoteRewardAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = new CyclicNoteAttemptCoordinator(store); var preflight = new CyclicNoteRewardAdmissionFilePreflight(store);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicNoteAttemptCoordinator(store); var preflight = new CyclicNoteRewardAdmissionFilePreflight(store);
             Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.Reserve(1, K(task: 22)).Status); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, coordinator.MarkInFlight(1).Status); var confirmed = coordinator.SettleInFlight(1, CyclicNoteAttemptOutcome.Confirmed); Assert.Equal(CyclicNoteAttemptCoordinatorStatus.Applied, confirmed.Status); var original = File.ReadAllText(path);
             var collision = preflight.Evaluate(On, Green(), Period); Assert.Equal(CyclicNoteRewardAdmissionFileStatus.Rejected, collision.Status); Assert.Equal("cyclic-note-admission-target-already-recorded", collision.Reason); Assert.Equal(confirmed.Ledger, collision.ObservedLedger); Assert.Empty(collision.Candidates); Assert.Equal(original, File.ReadAllText(path));
             var otherPeriod = preflight.Evaluate(On, Green(), "other-day"); Assert.Equal(CyclicNoteRewardAdmissionFileStatus.Candidate, otherPeriod.Status); Assert.Equal(new long[] { 11, 22, 33 }, otherPeriod.Candidates.Select(c => c.TaskId)); Assert.Equal(confirmed.Ledger, otherPeriod.ObservedLedger); Assert.Equal(original, File.ReadAllText(path));
@@ -60,7 +62,7 @@ public sealed class CyclicNoteRewardAdmissionFilePreflightTests
         var dir = TempDir(); var path = Path.Combine(dir, "attempts.json");
         try
         {
-            var store = new CyclicNoteAttemptFileStore(path); var coordinator = new CyclicNoteAttemptCoordinator(store); var preflight = new CyclicNoteRewardAdmissionFilePreflight(store);
+            var store = new CyclicNoteAttemptFileStore(path, new FileSystemLedgerStorage()); var coordinator = new CyclicNoteAttemptCoordinator(store); var preflight = new CyclicNoteRewardAdmissionFilePreflight(store);
             Directory.CreateDirectory(dir); const string corrupt = "{\"version\":1,\"entries\":[null]}"; File.WriteAllText(path, corrupt);
             var broken = preflight.Evaluate(On, Green(), Period); Assert.Equal(CyclicNoteRewardAdmissionFileStatus.AttemptStateUnavailable, broken.Status); Assert.Equal("cyclic-note-attempt-schema-invalid", broken.Reason); Assert.Null(broken.ObservedLedger); Assert.Empty(broken.Candidates); Assert.Equal(corrupt, File.ReadAllText(path));
             store.Write(CyclicNoteAttemptLedger.Empty); using (var lease = store.TryAcquireExclusiveLease(out var ignored)) { Assert.Null(ignored); Assert.NotNull(lease); var busy = preflight.Evaluate(On, Green(), Period); Assert.Equal(CyclicNoteRewardAdmissionFileStatus.AttemptStateUnavailable, busy.Status); Assert.Equal("cyclic-note-attempt-file-lock-busy", busy.Reason); Assert.Null(busy.ObservedLedger); Assert.Empty(busy.Candidates); }

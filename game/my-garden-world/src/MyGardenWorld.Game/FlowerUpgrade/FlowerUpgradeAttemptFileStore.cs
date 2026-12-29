@@ -1,5 +1,6 @@
 using MyGardenWorld.Rules.FlowerUpgrade;
 using MyGardenWorld.Game.LedgerStorage;
+using MyGardenWorld.Game.Persistence;
 
 namespace MyGardenWorld.Game.FlowerUpgrade;
 
@@ -12,12 +13,14 @@ public sealed record FlowerUpgradeAttemptFileRead(FlowerUpgradeAttemptFileStatus
 public sealed class FlowerUpgradeAttemptFileStore
 {
     private readonly string _path;
+    private readonly IAtomicLedgerStorage _storage;
     private readonly object _gate = new();
 
-    public FlowerUpgradeAttemptFileStore(string path)
+    public FlowerUpgradeAttemptFileStore(string path, IAtomicLedgerStorage storage)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit flower upgrade attempt path is required.");
-        _path = Path.GetFullPath(path);
+        _storage = storage ?? throw new ArgumentNullException(nameof(storage));
+        _path = _storage.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -26,7 +29,7 @@ public sealed class FlowerUpgradeAttemptFileStore
     {
         lock (_gate)
         {
-            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
+            switch (_storage.TryReadText(_path, out var text))
             {
                 case LedgerFileReadKind.Missing: return new(FlowerUpgradeAttemptFileStatus.Missing, null, null);
                 case LedgerFileReadKind.Invalid: return new(FlowerUpgradeAttemptFileStatus.Invalid, null, "flower-upgrade-attempt-file-read-failed");
@@ -44,7 +47,7 @@ public sealed class FlowerUpgradeAttemptFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
+            if (!_storage.TryWriteTextAtomic(_path, json)) throw new IOException("Write failed.");
         }
     }
 
@@ -52,16 +55,16 @@ public sealed class FlowerUpgradeAttemptFileStore
     {
         lock (_gate)
         {
-            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "flower-upgrade-attempt-ledger", out error);
-            return stream is null ? null : new FlowerUpgradeAttemptFileLease(stream);
+            var lease = _storage.TryAcquireExclusiveLock(_path, "flower-upgrade-attempt-ledger", out error);
+            return lease is null ? null : new FlowerUpgradeAttemptFileLease(lease);
         }
     }
 }
 
 /// <summary>One optional OS exclusive sibling lock handle. Dispose releases it; no waiting or stale takeover.</summary>
-public sealed class FlowerUpgradeAttemptFileLease : IDisposable
+public sealed class FlowerUpgradeAttemptFileLease : ILedgerLease
 {
-    private FileStream? _stream;
-    internal FlowerUpgradeAttemptFileLease(FileStream stream) => _stream = stream;
-    public void Dispose() => Interlocked.Exchange(ref _stream, null)?.Dispose();
+    private ILedgerLease? _lease;
+    internal FlowerUpgradeAttemptFileLease(ILedgerLease lease) => _lease = lease;
+    public void Dispose() => Interlocked.Exchange(ref _lease, null)?.Dispose();
 }
