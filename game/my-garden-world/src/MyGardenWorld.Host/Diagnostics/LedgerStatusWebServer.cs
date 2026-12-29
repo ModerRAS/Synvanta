@@ -263,8 +263,21 @@ public sealed class LedgerStatusWebServer : IDisposable
         response.StatusCode = statusCode;
         response.ContentType = contentType;
         response.ContentLength64 = bytes.LongLength;
-        response.OutputStream.Write(bytes, 0, bytes.Length);
-        response.Close();
+        // A client that stops reading must not block the listener loop forever: bound the
+        // response write to five seconds and drop the response on timeout.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            response.OutputStream.WriteAsync(bytes, 0, bytes.Length, timeout.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            // Client stalled past the write timeout; the outer handler drops the request.
+        }
+        finally
+        {
+            try { response.Close(); } catch (Exception) { /* response already gone */ }
+        }
     }
 
     public void Dispose()
