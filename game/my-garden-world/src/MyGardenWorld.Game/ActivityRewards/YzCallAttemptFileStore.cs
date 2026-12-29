@@ -1,4 +1,4 @@
-using System.Text;
+using MyGardenWorld.Game.LedgerStorage;
 using MyGardenWorld.Rules.ActivityRewards;
 
 namespace MyGardenWorld.Game.ActivityRewards;
@@ -8,8 +8,9 @@ public enum YzCallAttemptFileStatus { Missing = 0, Valid = 1, Invalid = 2 }
 public sealed record YzCallAttemptFileRead(YzCallAttemptFileStatus Status, YzCallAttemptLedger? Ledger, string? Error);
 
 /// <summary>
-/// Explicit-path atomic file storage for the pure YzCall attempt ledger. Never sends a request, observes a
-/// receipt or advances a phase on its own; Read and Write never acquire a lease automatically.
+/// Explicit-path atomic file storage for the pure YzCall attempt ledger, backed by the shared
+/// <see cref="LedgerFileStoreEngine"/>. Never sends a request, observes a receipt or advances a
+/// phase on its own; Read and Write never acquire a lease automatically.
 /// </summary>
 public sealed class YzCallAttemptFileStore
 {
@@ -18,8 +19,7 @@ public sealed class YzCallAttemptFileStore
 
     public YzCallAttemptFileStore(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A nonblank explicit YzCall attempt path is required.", nameof(path));
-        _path = Path.GetFullPath(path);
+        _path = LedgerFileStoreEngine.NormalizePath(path);
     }
 
     public string FullPath => _path;
@@ -28,18 +28,15 @@ public sealed class YzCallAttemptFileStore
     {
         lock (_gate)
         {
-            try
+            switch (LedgerFileStoreEngine.TryReadText(_path, out var text))
             {
-                var text = File.ReadAllText(_path, Encoding.UTF8);
-                return YzCallAttemptCodec.TryDeserialize(text, out var ledger, out var error)
-                    ? new(YzCallAttemptFileStatus.Valid, ledger, null)
-                    : new(YzCallAttemptFileStatus.Invalid, null, error ?? "yzcall-attempt-file-invalid");
+                case LedgerFileReadKind.Missing: return new(YzCallAttemptFileStatus.Missing, null, null);
+                case LedgerFileReadKind.Invalid: return new(YzCallAttemptFileStatus.Invalid, null, "yzcall-attempt-file-read-failed");
+                default:
+                    return YzCallAttemptCodec.TryDeserialize(text!, out var ledger, out var error)
+                        ? new(YzCallAttemptFileStatus.Valid, ledger, null)
+                        : new(YzCallAttemptFileStatus.Invalid, null, error ?? "yzcall-attempt-file-invalid");
             }
-
-            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-            { return new(YzCallAttemptFileStatus.Missing, null, null); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { return new(YzCallAttemptFileStatus.Invalid, null, "yzcall-attempt-file-read-failed"); }
         }
     }
 
@@ -50,25 +47,8 @@ public sealed class YzCallAttemptFileStore
         lock (_gate)
         {
             if (Directory.Exists(_path)) throw new IOException("Write target path is a directory.");
-            var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("YzCall attempt path has no parent directory.");
-            Directory.CreateDirectory(directory);
-            var temporary = Path.Combine(directory, "." + Path.GetFileName(_path) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-                {
-                    stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(json));
-                    stream.Flush(flushToDisk: true);
-                }
-                File.Move(temporary, _path, overwrite: true);
-                if (!string.Equals(File.ReadAllText(_path, Encoding.UTF8), json, StringComparison.Ordinal)) throw new InvalidOperationException("Write verification failed.");
-            }
-            finally
-            {
-                try { if (File.Exists(temporary)) File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
+            if (!LedgerFileStoreEngine.TryWriteTextAtomic(_path, json))
+                throw new IOException("YzCall attempt write failed.");
         }
     }
 
@@ -76,16 +56,8 @@ public sealed class YzCallAttemptFileStore
     {
         lock (_gate)
         {
-            FileStream? stream = null;
-            try
-            {
-                var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("YzCall attempt path has no parent directory.");
-                Directory.CreateDirectory(directory);
-                stream = new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-                error = null; return new YzCallAttemptFileLease(stream);
-            }
-            catch (IOException) { stream?.Dispose(); error = "yzcall-attempt-file-lock-busy"; return null; }
-            catch (UnauthorizedAccessException) { stream?.Dispose(); error = "yzcall-attempt-file-lock-unavailable"; return null; }
+            var stream = LedgerFileStoreEngine.TryAcquireExclusiveLock(_path, "yzcall-attempt-file", out error);
+            return stream is null ? null : new YzCallAttemptFileLease(stream);
         }
     }
 }
