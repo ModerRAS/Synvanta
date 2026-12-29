@@ -118,12 +118,16 @@ public static class LedgerStatusJsonRenderer
 /// </summary>
 public sealed class LedgerStatusWebServer : IDisposable
 {
+    private const int MaxProbeBodyBytes = 64 * 1024;
+    private static readonly TimeSpan DefaultWriteTimeout = TimeSpan.FromSeconds(5);
+
     private readonly string _stateDirectory;
     private readonly int _port;
+    private readonly TimeSpan _writeTimeout;
     private HttpListener? _listener;
     private bool _disposed;
 
-    public LedgerStatusWebServer(string stateDirectory, int port)
+    public LedgerStatusWebServer(string stateDirectory, int port, TimeSpan? writeTimeout = null)
     {
         if (string.IsNullOrWhiteSpace(stateDirectory))
         {
@@ -133,8 +137,13 @@ public sealed class LedgerStatusWebServer : IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(port), "Port must be between 1 and 65535.");
         }
+        if (writeTimeout is { } timeout && timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(writeTimeout), "Write timeout must be positive.");
+        }
         _stateDirectory = stateDirectory;
         _port = port;
+        _writeTimeout = writeTimeout ?? DefaultWriteTimeout;
     }
 
     public string Url => $"http://127.0.0.1:{_port.ToString(CultureInfo.InvariantCulture)}/";
@@ -152,10 +161,25 @@ public sealed class LedgerStatusWebServer : IDisposable
         try
         {
             using var client = new HttpClient();
-            using var response = await client.GetAsync($"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}/api/status", timeout.Token).ConfigureAwait(false);
+            using var response = await client.GetAsync(
+                $"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}/api/status",
+                HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return false;
-            var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            using var doc = JsonDocument.Parse(body);
+            // Never buffer an unbounded body: reject up front when Content-Length
+            // already exceeds the cap, and stream-read at most the cap otherwise
+            // (chunked responses have no Content-Length to check).
+            if (response.Content.Headers.ContentLength is > MaxProbeBodyBytes) return false;
+            using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            while (true)
+            {
+                var read = await stream.ReadAsync(chunk, timeout.Token).ConfigureAwait(false);
+                if (read == 0) break;
+                if (buffer.Length + read > MaxProbeBodyBytes) return false;
+                buffer.Write(chunk, 0, read);
+            }
+            using var doc = JsonDocument.Parse(buffer.ToArray());
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return false;
             return root.TryGetProperty("app", out var app) && app.ValueKind == JsonValueKind.String && app.GetString() == "my-garden-world-ledger-status"
@@ -170,6 +194,14 @@ public sealed class LedgerStatusWebServer : IDisposable
     }
 
     public void Run(CancellationToken cancellationToken)
+    {
+        // Synchronous entry point kept for the Console host; the accept loop
+        // itself is async (see RunAsync) so a stalled response write cannot
+        // block GetContextAsync / the next request.
+        RunAsync(cancellationToken).GetAwaiter().GetResult();
+    }
+
+    public async Task RunAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_listener is not null)
@@ -188,14 +220,22 @@ public sealed class LedgerStatusWebServer : IDisposable
                 HttpListenerContext context;
                 try
                 {
-                    context = listener.GetContext();
+                    // GetContextAsync has no CancellationToken overload: cancellation
+                    // stops the listener via the registration above, which surfaces
+                    // here as HttpListenerException.
+                    context = await listener.GetContextAsync().ConfigureAwait(false);
                 }
                 catch (HttpListenerException)
                 {
                     if (cancellationToken.IsCancellationRequested) break;
                     throw;
                 }
-                Handle(context);
+                catch (OperationCanceledException)
+                {
+                    if (cancellationToken.IsCancellationRequested) break;
+                    throw;
+                }
+                await HandleAsync(context).ConfigureAwait(false);
             }
         }
         finally
@@ -205,35 +245,35 @@ public sealed class LedgerStatusWebServer : IDisposable
         }
     }
 
-    private void Handle(HttpListenerContext context)
+    private async Task HandleAsync(HttpListenerContext context)
     {
         try
         {
             var request = context.Request;
             if (!IsLoopbackHost(request.Headers["Host"]))
             {
-                Write(context, 403, "text/plain; charset=utf-8", "Forbidden: non-loopback Host.\n");
+                await WriteAsync(context, 403, "text/plain; charset=utf-8", "Forbidden: non-loopback Host.\n").ConfigureAwait(false);
                 return;
             }
             if (!string.Equals(request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase))
             {
-                Write(context, 405, "text/plain; charset=utf-8", "Method not allowed.\n");
+                await WriteAsync(context, 405, "text/plain; charset=utf-8", "Method not allowed.\n").ConfigureAwait(false);
                 return;
             }
             var path = request.Url?.AbsolutePath;
             if (path is not ("/" or "/api/status"))
             {
-                Write(context, 404, "text/plain; charset=utf-8", "Not found.\n");
+                await WriteAsync(context, 404, "text/plain; charset=utf-8", "Not found.\n").ConfigureAwait(false);
                 return;
             }
             var entries = LedgerStatusScanner.Scan(_stateDirectory);
             switch (path)
             {
                 case "/":
-                    Write(context, 200, "text/html; charset=utf-8", LedgerStatusHtmlRenderer.Render(entries));
+                    await WriteAsync(context, 200, "text/html; charset=utf-8", LedgerStatusHtmlRenderer.Render(entries)).ConfigureAwait(false);
                     break;
                 case "/api/status":
-                    Write(context, 200, "application/json; charset=utf-8", LedgerStatusJsonRenderer.Render(entries));
+                    await WriteAsync(context, 200, "application/json; charset=utf-8", LedgerStatusJsonRenderer.Render(entries)).ConfigureAwait(false);
                     break;
             }
         }
@@ -256,28 +296,57 @@ public sealed class LedgerStatusWebServer : IDisposable
         return withPort || bare;
     }
 
-    private static void Write(HttpListenerContext context, int statusCode, string contentType, string body)
+    private async Task WriteAsync(HttpListenerContext context, int statusCode, string contentType, string body)
     {
         var response = context.Response;
-        var bytes = Encoding.UTF8.GetBytes(body);
-        response.StatusCode = statusCode;
-        response.ContentType = contentType;
-        response.ContentLength64 = bytes.LongLength;
-        // A client that stops reading must not block the listener loop forever: bound the
-        // response write to five seconds and drop the response on timeout.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         try
         {
-            response.OutputStream.WriteAsync(bytes, 0, bytes.Length, timeout.Token).GetAwaiter().GetResult();
+            var bytes = Encoding.UTF8.GetBytes(body);
+            response.StatusCode = statusCode;
+            response.ContentType = contentType;
+            response.ContentLength64 = bytes.LongLength;
+            await WriteBoundedAsync(
+                response.OutputStream,
+                bytes,
+                _writeTimeout,
+                () => AbortResponse(response),
+                () => { try { response.Close(); } catch (Exception) { /* response already gone */ } }).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception)
         {
-            // Client stalled past the write timeout; the outer handler drops the request.
+            AbortResponse(response);
         }
-        finally
+    }
+
+    /// <summary>
+    /// Writes <paramref name="bytes"/> to <paramref name="output"/> bounded by
+    /// <paramref name="timeout"/> via <c>WaitAsync</c> (the underlying stream may ignore
+    /// a cancellation token, as <c>HttpResponseStream</c> does). On timeout or write
+    /// fault <paramref name="onTimeoutOrFault"/> runs (the caller Aborts the response)
+    /// and the original write task is observed so a late fault is not unobserved;
+    /// on success <paramref name="onSuccess"/> runs (the caller Closes the response).
+    /// </summary>
+    public static async Task WriteBoundedAsync(Stream output, byte[] bytes, TimeSpan timeout, Action onTimeoutOrFault, Action onSuccess)
+    {
+        var writeTask = output.WriteAsync(bytes, 0, bytes.Length);
+        try
         {
-            try { response.Close(); } catch (Exception) { /* response already gone */ }
+            await writeTask.WaitAsync(timeout).ConfigureAwait(false);
         }
+        catch (Exception)
+        {
+            _ = writeTask.ContinueWith(
+                static task => { _ = task.Exception; },
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+            onTimeoutOrFault();
+            return;
+        }
+        onSuccess();
+    }
+
+    private static void AbortResponse(HttpListenerResponse response)
+    {
+        try { response.Abort(); } catch (Exception) { /* response already gone */ }
     }
 
     public void Dispose()
