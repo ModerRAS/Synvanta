@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Collections;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using MyGardenWorld.Host;
@@ -264,12 +266,84 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         await serve.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    [Fact]
+    public async Task Server_RemovesCompletedRequestsFromInFlightTracking()
+    {
+        var port = PickFreePort();
+        using var server = new LedgerStatusWebServer(_directory, port, TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = Task.Run(() => server.RunAsync(cts.Token), cts.Token);
+        using var client = new HttpClient();
+        for (var i = 0; i < 25; i++)
+        {
+            using var response = await client.GetAsync(server.Url + "api/status", cts.Token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        // Completed handlers must be removed from the active set, not
+        // retained as completed Tasks: the count must settle at zero.
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (GetInFlightCount(server) != 0 && DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(25, cts.Token);
+        }
+        Assert.Equal(0, GetInFlightCount(server));
+        Assert.Empty(GetInFlightTasks(server));
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Server_InFlightTrackingStaysBoundedWhen503RequestsExceedUnavailableCap()
+    {
+        var port = PickFreePort();
+        // 16 normal slots + 4 independent 503 slots; everything beyond
+        // that must be aborted without spawning a task.
+        using var server = new LedgerStatusWebServer(_directory, port, TimeSpan.FromSeconds(5));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = Task.Run(() => server.RunAsync(cts.Token), cts.Token);
+        var slowClients = new List<TcpClient>();
+        try
+        {
+            for (var i = 0; i < 16 + 40; i++)
+            {
+                var raw = new TcpClient();
+                raw.ReceiveBufferSize = 1024;
+                await raw.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+                var request = $"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n";
+                await raw.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request), cts.Token);
+                slowClients.Add(raw);
+            }
+            // Give the accept loop time to dispatch, shed and abort the excess.
+            await Task.Delay(1500, cts.Token);
+            var inFlight = GetInFlightCount(server);
+            Assert.True(inFlight <= 16 + 4, $"in-flight {inFlight} exceeds the 16+4 bound");
+        }
+        finally
+        {
+            foreach (var raw in slowClients) raw.Dispose();
+        }
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     private static int PickFreePort()
     {
         using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         probe.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         return ((IPEndPoint)probe.LocalEndPoint!).Port;
     }
+
+    private static Task[] GetInFlightTasks(object server)
+    {
+        var field = typeof(LedgerStatusWebServer).GetField("_inFlight", BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.NotNull(field);
+        var value = field.GetValue(server);
+        Assert.NotNull(value);
+        Assert.True(value is IEnumerable, "_inFlight must be enumerable for the active-task count");
+        return ((IEnumerable)value).Cast<Task>().ToArray();
+    }
+
+    private static int GetInFlightCount(object server) => GetInFlightTasks(server).Length;
 
     public void Dispose()
     {

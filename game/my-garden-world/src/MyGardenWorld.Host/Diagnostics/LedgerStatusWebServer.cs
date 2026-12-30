@@ -126,15 +126,25 @@ public sealed class LedgerStatusWebServer : IDisposable
     // at once. A request arriving while all slots are busy is shed immediately
     // with 503 instead of queueing behind a blocked write (see RunAsync).
     private const int MaxConcurrentRequests = 16;
+    // Independent, small cap for shed (503) responses: a 503 write is
+    // bounded by _writeTimeout like any other write, but unlike normal
+    // handlers it must not create an unbounded number of tasks when the
+    // main gate is saturated. When this gate is also full the request is
+    // aborted immediately instead of spawning another task.
+    private const int MaxServiceUnavailableResponses = 4;
 
     private readonly string _stateDirectory;
     private readonly int _port;
     private readonly TimeSpan _writeTimeout;
     private HttpListener? _listener;
     private readonly SemaphoreSlim _requestGate = new(MaxConcurrentRequests, MaxConcurrentRequests);
-    // Handlers dispatched by the accept loop; only the accept loop adds to
-    // this list and it is drained (bounded) when the loop exits.
-    private readonly List<Task> _inFlight = new();
+    private readonly SemaphoreSlim _unavailableGate = new(MaxServiceUnavailableResponses, MaxServiceUnavailableResponses);
+    // Only truly active handler/503 tasks. The accept loop adds a task
+    // before dispatching it; the task's own finally removes it under
+    // _inFlightLock on completion, so completed tasks never linger here.
+    // DrainInFlightAsync only snapshots this set when the loop exits.
+    private readonly object _inFlightLock = new();
+    private readonly HashSet<Task> _inFlight = new();
     private bool _disposed;
 
     public LedgerStatusWebServer(string stateDirectory, int port, TimeSpan? writeTimeout = null)
@@ -253,26 +263,18 @@ public sealed class LedgerStatusWebServer : IDisposable
                 // instead of queueing behind a blocked write.
                 if (!_requestGate.Wait(0, CancellationToken.None))
                 {
-                    _inFlight.Add(Task.Run(() => WriteServiceUnavailableAsync(context), CancellationToken.None));
+                    if (!_unavailableGate.Wait(0, CancellationToken.None))
+                    {
+                        // Both gates are full: do not spawn a task for this
+                        // rejection. Abort immediately; the response is
+                        // already bounded by the fixed 503 body.
+                        AbortResponse(context.Response);
+                        continue;
+                    }
+                    DispatchServiceUnavailable(context);
                     continue;
                 }
-                var handled = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await HandleAsync(context).ConfigureAwait(false);
-                    }
-                    catch (Exception)
-                    {
-                        // HandleAsync already absorbs client faults; never let
-                        // a handler fault escape into the accept loop.
-                    }
-                    finally
-                    {
-                        _requestGate.Release();
-                    }
-                }, CancellationToken.None);
-                _inFlight.Add(handled);
+                DispatchHandler(context);
             }
         }
         finally
@@ -280,16 +282,99 @@ public sealed class LedgerStatusWebServer : IDisposable
             // Drain in-flight handlers (bounded: each handler's write is
             // bounded by _writeTimeout) before closing the listener, so a
             // response is not cut off mid-write by shutdown.
-            await DrainInFlightAsync().ConfigureAwait(false);
-            listener.Close();
-            _listener = null;
+            try
+            {
+                await DrainInFlightAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                // Close even if draining faults: a non-timeout fault is
+                // not swallowed here, it propagates out of RunAsync.
+                listener.Close();
+                _listener = null;
+            }
+        }
+    }
+
+    private void DispatchHandler(HttpListenerContext context)
+    {
+        Task? handled = null;
+        handled = Task.Run(async () =>
+        {
+            try
+            {
+                await HandleAsync(context).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // HandleAsync already absorbs client faults; never let
+                // a handler fault escape into the accept loop.
+            }
+            finally
+            {
+                // Remove before releasing the gate so a freed slot cannot
+                // be reused while this task is still counted as active.
+                // If the handler finished before the assignment above,
+                // TrackInFlight's continuation removes it instead.
+                if (handled is not null) RemoveInFlight(handled);
+                _requestGate.Release();
+            }
+        }, CancellationToken.None);
+        TrackInFlight(handled);
+    }
+
+    private void DispatchServiceUnavailable(HttpListenerContext context)
+    {
+        Task? shed = null;
+        shed = Task.Run(async () =>
+        {
+            try
+            {
+                await WriteServiceUnavailableAsync(context).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // WriteServiceUnavailableAsync already absorbs write
+                // faults; a shed request must never fault the accept loop.
+            }
+            finally
+            {
+                if (shed is not null) RemoveInFlight(shed);
+                _unavailableGate.Release();
+            }
+        }, CancellationToken.None);
+        TrackInFlight(shed);
+    }
+
+    private void TrackInFlight(Task task)
+    {
+        lock (_inFlightLock)
+        {
+            _inFlight.Add(task);
+        }
+        // Safety net for a task that completed before TrackInFlight ran
+        // (its finally saw no identity yet): removal runs synchronously
+        // on completion, and as a no-op when the finally already removed it.
+        _ = task.ContinueWith(completed => RemoveInFlight(completed), TaskContinuationOptions.ExecuteSynchronously);
+    }
+
+    private void RemoveInFlight(Task task)
+    {
+        lock (_inFlightLock)
+        {
+            _inFlight.Remove(task);
         }
     }
 
     private async Task DrainInFlightAsync()
     {
-        if (_inFlight.Count == 0) return;
-        var all = Task.WhenAll(_inFlight);
+        Task[] snapshot;
+        lock (_inFlightLock)
+        {
+            snapshot = _inFlight.ToArray();
+        }
+        if (snapshot.Length == 0) return;
+        var all = Task.WhenAll(snapshot);
         // Observe late faults even if the bounded wait below times out.
         _ = all.ContinueWith(
             static task => { _ = task.Exception; },
@@ -298,17 +383,19 @@ public sealed class LedgerStatusWebServer : IDisposable
         {
             await all.WaitAsync(_writeTimeout + TimeSpan.FromSeconds(2)).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (TimeoutException)
         {
-            // Timeout (or a faulted handler): proceed to close the listener.
+            // Timeout: proceed to close the listener. A non-timeout fault
+            // is not caught here and propagates to RunAsync.
             // Remaining handlers are bounded by _writeTimeout and absorb
             // their own faults; their late exceptions are observed above.
+            // Remaining tasks stay in _inFlight until their own finally
+            // removes them; they are not cleared here.
         }
-        foreach (var task in _inFlight)
+        foreach (var task in snapshot)
         {
             _ = task.Exception;
         }
-        _inFlight.Clear();
     }
 
     private async Task WriteServiceUnavailableAsync(HttpListenerContext context)
@@ -434,5 +521,6 @@ public sealed class LedgerStatusWebServer : IDisposable
         _listener?.Close();
         _listener = null;
         _requestGate.Dispose();
+        _unavailableGate.Dispose();
     }
 }
