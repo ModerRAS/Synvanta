@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.Pearl;
 
@@ -48,17 +49,34 @@ public readonly record struct PearlDailyFreeAttemptTransition(
 public static class PearlDailyFreeAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
 
-    public static bool IsValid(PearlDailyFreeAttemptLedger? state)
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    public static bool IsValid(PearlDailyFreeAttemptLedger? state) => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(PearlDailyFreeAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0; var days = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < state.Entries.Length; i++)
         {
             var entry = state.Entries[i];
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0
-                || string.IsNullOrWhiteSpace(entry.DayKey) || entry.SentUnixMs < 0
+                || !IsValidDayKey(entry.DayKey) || entry.SentUnixMs < 0
                 || entry.Phase is < PearlDailyFreeAttemptPhase.Reserved or > PearlDailyFreeAttemptPhase.Rejected
                 || (entry.Phase == PearlDailyFreeAttemptPhase.Rejected
                     ? entry.Rejection is < 0 or > (int)PearlDailyFreeRejectionCategory.AlreadyReceived
@@ -71,7 +89,7 @@ public static class PearlDailyFreeAttemptRules
 
     public static PearlDailyFreeAttemptTransition Reserve(PearlDailyFreeAttemptLedger? state, long attemptId, string dayKey, long sentUnixMs)
     {
-        if (!IsValid(state) || attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || sentUnixMs < 0)
+        if (!IsValid(state) || attemptId <= 0 || !IsValidDayKey(dayKey) || sentUnixMs < 0)
             return PearlDailyFreeAttemptTransition.Rejected("pearl-daily-free-attempt-invalid-input");
         var valid = state!;
         if (FindById(valid, attemptId) >= 0)
@@ -127,5 +145,68 @@ public static class PearlDailyFreeAttemptRules
         for (var i = 0; i < state.Entries.Length; i++)
             if (state.Entries[i].AttemptId == attemptId) return i;
         return -1;
+    }
+
+    public static bool TryPartition(PearlDailyFreeAttemptLedger? state, string? currentDayKey, out PearlDailyFreeAttemptLedger? kept, out PearlDailyFreeAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<PearlDailyFreeAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<PearlDailyFreeAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (!DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)) return false;
+            if (entryDay < currentDay && entry.Phase is PearlDailyFreeAttemptPhase.Confirmed or PearlDailyFreeAttemptPhase.Rejected)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new PearlDailyFreeAttemptLedger(keptEntries.ToImmutable());
+        archivable = new PearlDailyFreeAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(PearlDailyFreeAttemptLedger? archive, IReadOnlyList<PearlDailyFreeAttemptEntry>? incoming, out PearlDailyFreeAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(PearlDailyFreeAttemptLedger? archive, IReadOnlyList<PearlDailyFreeAttemptEntry>? incoming, int maxEntries, out PearlDailyFreeAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        foreach (var entry in archive!.Entries)
+            if (entry.Phase is not (PearlDailyFreeAttemptPhase.Confirmed or PearlDailyFreeAttemptPhase.Rejected)) return false;
+        var byDayKey = new Dictionary<string, PearlDailyFreeAttemptEntry>(StringComparer.Ordinal);
+        var seenAttemptIds = new HashSet<long>();
+        foreach (var entry in archive.Entries)
+        {
+            byDayKey[entry.DayKey] = entry;
+            seenAttemptIds.Add(entry.AttemptId);
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.AttemptId < 1
+                || entry.SentUnixMs < 0 || entry.Phase is not (PearlDailyFreeAttemptPhase.Confirmed or PearlDailyFreeAttemptPhase.Rejected)) return false;
+            if (entry.Phase == PearlDailyFreeAttemptPhase.Rejected)
+            {
+                if (entry.Rejection is < 0 or > (int)PearlDailyFreeRejectionCategory.AlreadyReceived) return false;
+            }
+            else if (entry.Rejection != -1) return false;
+            if (byDayKey.TryGetValue(entry.DayKey, out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!seenAttemptIds.Add(entry.AttemptId)) return false;
+            byDayKey[entry.DayKey] = entry;
+        }
+        if (byDayKey.Count > maxEntries) return false;
+        var entries = byDayKey.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        if (entries.Length != byDayKey.Count) return false;
+        var candidate = new PearlDailyFreeAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
     }
 }
