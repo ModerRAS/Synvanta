@@ -111,6 +111,80 @@ public sealed class MaterialShopRefreshAttemptRulesTests
         Assert.False(MaterialShopRefreshAttemptRules.IsValid(undefined));
     }
 
+    private static MaterialShopRefreshAttemptEntry E(string dayKey, int refreshNo, MaterialShopRefreshAttemptPhase phase, MaterialShopRefreshRejection? rejection = null, int cost = 0, long mrAfter = 1)
+        => new(dayKey, refreshNo, cost, mrAfter, phase, rejection);
+
+    private static MaterialShopRefreshAttemptLedger LedgerOf(params MaterialShopRefreshAttemptEntry[] entries) => new(entries.ToImmutableArray());
+
+    [Theory]
+    [InlineData("2026-2-3")]
+    [InlineData("2026-02-30")]
+    [InlineData("2026-13-01")]
+    [InlineData(" 2026-02-03")]
+    [InlineData("2026-02-03 ")]
+    [InlineData("2026/02/03")]
+    [InlineData("2026-02-03x")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void IsValidDayKeyRejectsNonCanonical(string dayKey)
+    {
+        Assert.False(MaterialShopRefreshAttemptRules.IsValidDayKey(dayKey));
+        Assert.False(MaterialShopRefreshAttemptRules.IsValid(LedgerOf(E(dayKey, 1, MaterialShopRefreshAttemptPhase.Confirmed))));
+    }
+
+    [Theory]
+    [InlineData("2026-02", true)]
+    [InlineData("2026-13", false)]
+    [InlineData("2026-2", false)]
+    [InlineData(" 2026-02", false)]
+    [InlineData("2026-02 ", false)]
+    public void IsValidMonthKeyIsStrict(string monthKey, bool expected) => Assert.Equal(expected, MaterialShopRefreshAttemptRules.IsValidMonthKey(monthKey));
+
+    [Theory]
+    [InlineData("2026-01-15", MaterialShopRefreshAttemptPhase.Confirmed, true)]
+    [InlineData("2026-01-15", MaterialShopRefreshAttemptPhase.Rejected, true)]
+    [InlineData("2026-01-15", MaterialShopRefreshAttemptPhase.Reserved, false)]
+    [InlineData("2026-01-15", MaterialShopRefreshAttemptPhase.Pending, false)]
+    [InlineData("2026-01-15", MaterialShopRefreshAttemptPhase.LockedUnknown, false)]
+    [InlineData("2026-02-01", MaterialShopRefreshAttemptPhase.Confirmed, false)]
+    [InlineData("2026-02-02", MaterialShopRefreshAttemptPhase.Confirmed, false)]
+    public void TryPartitionOnlyTerminalStrictlyBeforeCurrentDay(string dayKey, MaterialShopRefreshAttemptPhase phase, bool archivable)
+    {
+        var entry = E(dayKey, 1, phase, phase == MaterialShopRefreshAttemptPhase.Rejected ? MaterialShopRefreshRejection.ServerRejected : null);
+        Assert.True(MaterialShopRefreshAttemptRules.TryPartition(LedgerOf(entry), "2026-02-01", out var kept, out var moved));
+        Assert.Equal(archivable ? 1 : 0, moved!.Entries.Length);
+        Assert.Equal(archivable ? 0 : 1, kept!.Entries.Length);
+    }
+
+    [Fact]
+    public void TryPartitionRejectsInvalidCurrentDayAndInvalidState()
+    {
+        Assert.False(MaterialShopRefreshAttemptRules.TryPartition(LedgerOf(E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Confirmed)), "2026-2-1", out _, out _));
+        Assert.False(MaterialShopRefreshAttemptRules.TryPartition(new MaterialShopRefreshAttemptLedger(default), "2026-02-01", out _, out _));
+    }
+
+    [Fact]
+    public void TryMergeArchiveSkipsIdenticalAndRejectsConflictAndDuplicates()
+    {
+        var existing = E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Confirmed, null, 0, 1);
+        Assert.True(MaterialShopRefreshAttemptRules.TryMergeArchive(LedgerOf(existing), new[] { existing }, out var same));
+        Assert.Single(same!.Entries);
+        Assert.False(MaterialShopRefreshAttemptRules.TryMergeArchive(LedgerOf(existing), new[] { E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Rejected, MaterialShopRefreshRejection.ServerRejected) }, out _));
+        Assert.False(MaterialShopRefreshAttemptRules.TryMergeArchive(MaterialShopRefreshAttemptLedger.Empty, new[] { E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Confirmed), E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Confirmed, null, 0, 2) }, out _));
+        Assert.False(MaterialShopRefreshAttemptRules.TryMergeArchive(MaterialShopRefreshAttemptLedger.Empty, new[] { E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Reserved) }, out _));
+    }
+
+    [Fact]
+    public void TryMergeArchiveSortsByDayKeyThenRefreshNoAndEnforcesCap()
+    {
+        Assert.True(MaterialShopRefreshAttemptRules.TryMergeArchive(MaterialShopRefreshAttemptLedger.Empty, new[] { E("2026-01-02", 1, MaterialShopRefreshAttemptPhase.Confirmed), E("2026-01-01", 2, MaterialShopRefreshAttemptPhase.Confirmed), E("2026-01-01", 1, MaterialShopRefreshAttemptPhase.Confirmed) }, out var merged));
+        Assert.Equal(new[] { ("2026-01-01", 1), ("2026-01-01", 2), ("2026-01-02", 1) }, merged!.Entries.Select(e => (e.DayKey, e.RefreshNo)).ToArray());
+        var full = ImmutableArray.CreateBuilder<MaterialShopRefreshAttemptEntry>();
+        for (var i = 1; i <= MaterialShopRefreshAttemptRules.MaxArchivedAttemptsPerMonth; i++) full.Add(E("2026-01-01", i, MaterialShopRefreshAttemptPhase.Confirmed));
+        Assert.True(MaterialShopRefreshAttemptRules.TryMergeArchive(new MaterialShopRefreshAttemptLedger(full.ToImmutable()), Array.Empty<MaterialShopRefreshAttemptEntry>(), out _));
+        Assert.False(MaterialShopRefreshAttemptRules.TryMergeArchive(new MaterialShopRefreshAttemptLedger(full.ToImmutable()), new[] { E("2026-01-02", 1, MaterialShopRefreshAttemptPhase.Confirmed) }, out _));
+    }
+
     [Fact]
     public void ReserveAndTransitionFailClosedOnInvalidState()
     {

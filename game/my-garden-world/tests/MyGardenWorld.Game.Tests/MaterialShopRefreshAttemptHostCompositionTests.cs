@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using MyGardenWorld.Game.MaterialShop;
+using MyGardenWorld.Game.Persistence;
 using MyGardenWorld.Host;
 using Xunit;
 
@@ -30,6 +31,28 @@ public sealed class MaterialShopRefreshAttemptHostCompositionTests
     public void NullServicesRejected()
     {
         Assert.Throws<ArgumentNullException>(() => ((IServiceCollection)null!).AddMaterialShopRefreshAttempt("ledger.json"));
+    }
+
+    [Fact]
+    public void RegistersArchiveResolverAndLocalEntryWithoutSideEffects()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mgw-refresh-host-" + Guid.NewGuid().ToString("N"), "attempts.json");
+        var services = new ServiceCollection();
+        services.AddSingleton<IAtomicLedgerStorage, FileSystemLedgerStorage>();
+        services.AddMaterialShopRefreshAttempt(path);
+        using var provider = services.BuildServiceProvider();
+        var resolver = provider.GetRequiredService<IMaterialShopRefreshAttemptArchiveResolver>();
+        var configuration = provider.GetRequiredService<MaterialShopRefreshAttemptHostConfiguration>();
+        Assert.Equal(configuration.ArchiveStorePathForMonth("2026-01"), resolver.PathForMonth("2026-01"));
+        Assert.NotNull(provider.GetRequiredService<MaterialShopRefreshAttemptLocalEntry>());
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void ArchiveStorePathForMonthRejectsInvalidMonthAndBlankPath()
+    {
+        Assert.Throws<ArgumentException>(() => new MaterialShopRefreshAttemptHostConfiguration("attempts.json").ArchiveStorePathForMonth("2026-13"));
+        Assert.Throws<ArgumentException>(() => new MaterialShopRefreshAttemptHostConfiguration("   ").ArchiveStorePathForMonth("2026-01"));
     }
 
     [Fact]

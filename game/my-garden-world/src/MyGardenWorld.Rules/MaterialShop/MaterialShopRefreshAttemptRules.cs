@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.MaterialShop;
 
@@ -6,11 +7,14 @@ namespace MyGardenWorld.Rules.MaterialShop;
 public static class MaterialShopRefreshAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
 
-    public static bool IsValid(MaterialShopRefreshAttemptLedger? ledger)
+    public static bool IsValid(MaterialShopRefreshAttemptLedger? ledger) => IsValid(ledger, MaxKeptAttempts);
+
+    public static bool IsValid(MaterialShopRefreshAttemptLedger? ledger, int maxEntries)
     {
         if (ledger is null || ledger.Entries.IsDefault) return false;
-        if (ledger.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || ledger.Entries.Length > maxEntries) return false;
         var seenKeys = new HashSet<(string, int)>();
         foreach (var entry in ledger.Entries)
         {
@@ -135,10 +139,76 @@ public static class MaterialShopRefreshAttemptRules
         return true;
     }
 
-    private static bool IsValidDayKey(string? dayKey) =>
-        !string.IsNullOrWhiteSpace(dayKey) && dayKey.Length == 10 && dayKey[4] == '-' && dayKey[7] == '-' &&
-        char.IsAsciiDigit(dayKey[0]) && char.IsAsciiDigit(dayKey[1]) && char.IsAsciiDigit(dayKey[2]) && char.IsAsciiDigit(dayKey[3]) &&
-        char.IsAsciiDigit(dayKey[5]) && char.IsAsciiDigit(dayKey[6]) && char.IsAsciiDigit(dayKey[8]) && char.IsAsciiDigit(dayKey[9]);
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    public static bool TryPartition(MaterialShopRefreshAttemptLedger? state, string? currentDayKey, out MaterialShopRefreshAttemptLedger? kept, out MaterialShopRefreshAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<MaterialShopRefreshAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<MaterialShopRefreshAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (!DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)) return false;
+            if (entryDay < currentDay && entry.Phase is MaterialShopRefreshAttemptPhase.Confirmed or MaterialShopRefreshAttemptPhase.Rejected)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new MaterialShopRefreshAttemptLedger(keptEntries.ToImmutable());
+        archivable = new MaterialShopRefreshAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(MaterialShopRefreshAttemptLedger? archive, IReadOnlyList<MaterialShopRefreshAttemptEntry>? incoming, out MaterialShopRefreshAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(MaterialShopRefreshAttemptLedger? archive, IReadOnlyList<MaterialShopRefreshAttemptEntry>? incoming, int maxEntries, out MaterialShopRefreshAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        foreach (var entry in archive!.Entries)
+            if (entry.Phase is not (MaterialShopRefreshAttemptPhase.Confirmed or MaterialShopRefreshAttemptPhase.Rejected)) return false;
+        var byKey = new Dictionary<(string, int), MaterialShopRefreshAttemptEntry>();
+        foreach (var entry in archive.Entries) byKey[(entry.DayKey, entry.RefreshNo)] = entry;
+        foreach (var entry in incoming)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.RefreshNo < 1 || entry.ExpectedCostYuanbao < 0 || entry.ExpectedMrCountAfter < 0
+                || entry.Phase is not (MaterialShopRefreshAttemptPhase.Confirmed or MaterialShopRefreshAttemptPhase.Rejected)) return false;
+            if (entry.Phase == MaterialShopRefreshAttemptPhase.Rejected)
+            {
+                if (entry.Rejection is null or < MaterialShopRefreshRejection.ServerRejected or > MaterialShopRefreshRejection.CostOverLimit) return false;
+            }
+            else if (entry.Rejection is not null) return false;
+            if (byKey.TryGetValue((entry.DayKey, entry.RefreshNo), out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            byKey[(entry.DayKey, entry.RefreshNo)] = entry;
+        }
+        if (byKey.Count > maxEntries) return false;
+        var entries = byKey.Values.OrderBy(e => e.DayKey, StringComparer.Ordinal).ThenBy(e => e.RefreshNo).ToImmutableArray();
+        if (entries.Length != byKey.Count) return false;
+        var candidate = new MaterialShopRefreshAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
 }
 
 public enum MaterialShopRefreshAttemptPhase
