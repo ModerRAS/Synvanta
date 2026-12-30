@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.ActivityRewards;
 
@@ -55,11 +56,17 @@ public sealed record YzCallAttemptTransition(bool Accepted, string Reason, YzCal
 public static class YzCallAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
 
     public static bool IsValid(YzCallAttemptLedger? state)
+        => IsValid(state, MaxKeptAttempts);
+
+    /// <summary>Validates a ledger against an explicit entry cap: the live ledger uses
+    /// <see cref="MaxKeptAttempts"/>, monthly archive shards use <see cref="MaxArchivedAttemptsPerMonth"/>.</summary>
+    public static bool IsValid(YzCallAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0; var keys = new HashSet<YzCallAttemptKey>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -69,6 +76,80 @@ public static class YzCallAttemptRules
             if (!keys.Add(entry.Key)) return false;
             previousId = entry.AttemptId;
         }
+        return true;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    /// <summary>
+    /// Splits a live ledger into entries kept live and entries archivable as of an explicit
+    /// <paramref name="currentDay"/>: only Attempted entries whose Period is strictly before
+    /// <paramref name="currentDay"/> are archivable. Reserved entries, same-day and future
+    /// entries always stay live. Attempted is terminal but its outcome is unknown, so archived
+    /// entries keep phase Attempted and are never re-labelled as confirmed or successful.
+    /// </summary>
+    public static bool TryPartition(YzCallAttemptLedger? state, DateOnly currentDay, out YzCallAttemptLedger? kept, out YzCallAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<YzCallAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<YzCallAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (entry.Phase == YzCallAttemptPhase.Attempted && entry.Key.Period < currentDay)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new YzCallAttemptLedger(keptEntries.ToImmutable());
+        archivable = new YzCallAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(YzCallAttemptLedger? archive, IReadOnlyList<YzCallAttemptEntry>? incoming, out YzCallAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    /// <summary>
+    /// Merges incoming Attempted entries into one monthly archive shard. The shard and the
+    /// result hold Attempted entries only (Reserved never archives), AttemptIds are globally
+    /// unique and strictly increasing after sorting, (BatchId, Period) keys are unique, and a
+    /// completely identical entry (same AttemptId, key and phase) is an idempotent retry that
+    /// is skipped. Any conflict, duplicate key, non-Attempted entry or overflow of
+    /// <paramref name="maxEntries"/> is rejected without producing a merged ledger.
+    /// </summary>
+    public static bool TryMergeArchive(YzCallAttemptLedger? archive, IReadOnlyList<YzCallAttemptEntry>? incoming, int maxEntries, out YzCallAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        var byAttemptId = new Dictionary<long, YzCallAttemptEntry>();
+        var keys = new HashSet<YzCallAttemptKey>();
+        foreach (var entry in archive!.Entries)
+        {
+            if (entry.Phase != YzCallAttemptPhase.Attempted) return false;
+            if (!byAttemptId.TryAdd(entry.AttemptId, entry) || !keys.Add(entry.Key)) return false;
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || entry.AttemptId < 1 || !IsValidKey(entry.Key) || entry.Phase != YzCallAttemptPhase.Attempted) return false;
+            if (byAttemptId.TryGetValue(entry.AttemptId, out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!keys.Add(entry.Key)) return false;
+            byAttemptId.Add(entry.AttemptId, entry);
+        }
+        if (byAttemptId.Count > maxEntries) return false;
+        var entries = byAttemptId.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        var candidate = new YzCallAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
         return true;
     }
 

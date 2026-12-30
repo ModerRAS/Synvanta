@@ -38,7 +38,7 @@ public sealed class FileStoreContractTests
         "SpecialOrderVideoFailureCooldownFileStore", "TeamOrderPaidRenewAttemptFileStore", "VideoRewardAttemptArchiveFileStore", "VideoRewardAttemptFileStore",
         "WaterwheelBucketAttemptFileStore", "WaterwheelBucketFailureStore", "WaterwheelBucketGenerationFileStore",
         "WeeklyRewardActionCooldownFileStore", "WeeklyRewardClaimAttemptFileStore", "WeeklyRewardRoundBudgetFileStore",
-        "YzCallAttemptFileStore"
+        "YzCallAttemptArchiveFileStore", "YzCallAttemptFileStore"
     };
 
     private static readonly Assembly GameAssembly = typeof(FileSystemLedgerStorage).Assembly;

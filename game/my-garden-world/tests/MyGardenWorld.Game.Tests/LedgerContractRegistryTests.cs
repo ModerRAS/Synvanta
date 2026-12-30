@@ -108,6 +108,7 @@ public sealed class LedgerContractRegistryTests
         "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardActionCooldownFileStore",
         "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardClaimAttemptFileStore",
         "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardRoundBudgetFileStore",
+        "MyGardenWorld.Game.ActivityRewards.YzCallAttemptArchiveFileStore",
     ];
 
     [Fact]
