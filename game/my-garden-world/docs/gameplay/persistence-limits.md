@@ -107,3 +107,26 @@
   `(DayKey, BoxId, OrderId)`）；编号取 live 与全部分片 `max AttemptId + 1`。
 - `DayKey` 全部收紧为 canonical `yyyy-MM-dd`（`DateOnly` 解析后回读相等），旧非规范文件
   变 `Invalid` 且不自动迁移；JSON v1 字段与业务语义不变。
+
+## 7. WeeklyRewardClaim 显式关闭周期集合归档（2026-12-31）
+
+- 适用账本：仅 `WeeklyRewardClaimAttempt`（`WeekKey` 为不透明原始字符串，不做日期解析
+  或规范化，JSON v1 字段不变）。`CyclicNoteAttempt` / `CyclicStoryAttempt` 尚未接入，
+  仍按 live 500 fail-closed。
+- 归档入口：`WeeklyRewardClaimAttemptLocalEntry.Archive(closedWeekKeys)` 无 Trigger、
+  默认关闭，Host 只注册 resolver 与 LocalEntry，不自动调用、不接真实会话/传输。
+  `closedWeekKeys` 由调用方显式声明关闭的周期集合；集合为 `null` 或含 `null` / 空串 /
+  超长（UTF-8 字节不在 1..64）键 → 整次 `Unavailable` 零写；空集合或无可归档条目 →
+  `NoArchivableEntries` 零写；重复键去重。未声明关闭的周期永不归档，不用系统时钟、
+  发送时间戳或条数阈值推断关闭。
+- 归档内容：仅 `Confirmed` / `Rejected` 且 `WeekKey` 在关闭集合中的条目；
+  `Reserved` / `Pending` / `LockedUnknown` 即使 `WeekKey` 已关闭也永留 live。
+- 分片命名：`live stem + "-archive-" + WeekKey 的 UTF-8 小写十六进制 + 原扩展名`，
+  单射且不把原始键拼入路径；解码时非法 hex / 非法 UTF-8 / 超限名称 → `Unavailable`
+  零写，不静默忽略隐藏分片。
+- 容量：每 `WeekKey` 独立分片，`MaxArchivedAttemptsPerPeriod = 500`，不跨周期共享，
+  live 仍 500；分片写入后超 500 → `Unavailable`，不截断、不轮转。
+- 租约：`Archive` 先取 live 租约、再按解码后 `WeekKey` 的 `StringComparer.Ordinal` 升序
+  取目标分片租约，预检通过后写分片并回读，再裁剪 live 并回读，`finally` 逆序释放；
+  `ReserveNext` 持 live 与全部已知分片租约直至写入回读完成，跨分片取 `max AttemptId + 1`，
+  live 或任一分片已有的 `(WeekKey, ClaimKey)` 永久拒绝（attemptId=0、零写）。

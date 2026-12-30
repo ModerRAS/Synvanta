@@ -37,7 +37,7 @@ public sealed class FileStoreContractTests
         "ShareRewardCultivationCooldownFileStore", "SpecialOrderHandinAttemptFileStore", "SpecialOrderStockFreezeFileStore",
         "SpecialOrderVideoFailureCooldownFileStore", "TeamOrderPaidRenewAttemptFileStore", "VideoRewardAttemptArchiveFileStore", "VideoRewardAttemptFileStore",
         "WaterwheelBucketAttemptFileStore", "WaterwheelBucketFailureStore", "WaterwheelBucketGenerationFileStore",
-        "WeeklyRewardActionCooldownFileStore", "WeeklyRewardClaimAttemptFileStore", "WeeklyRewardRoundBudgetFileStore",
+        "WeeklyRewardActionCooldownFileStore", "WeeklyRewardClaimAttemptArchiveFileStore", "WeeklyRewardClaimAttemptFileStore", "WeeklyRewardRoundBudgetFileStore",
         "YzCallAttemptArchiveFileStore", "YzCallAttemptFileStore"
     };
 

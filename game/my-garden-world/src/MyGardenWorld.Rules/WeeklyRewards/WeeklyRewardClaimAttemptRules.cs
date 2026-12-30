@@ -75,12 +75,18 @@ public sealed record WeeklyRewardClaimAttemptTransition(bool Accepted, string Re
 public static class WeeklyRewardClaimAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerPeriod = 500;
     public const int NoRejection = -1;
 
     public static bool IsValid(WeeklyRewardClaimAttemptLedger? state)
+        => IsValid(state, MaxKeptAttempts);
+
+    /// <summary>Validates a ledger against an explicit entry cap: the live ledger uses
+    /// <see cref="MaxKeptAttempts"/>, per-period archive shards use <see cref="MaxArchivedAttemptsPerPeriod"/>.</summary>
+    public static bool IsValid(WeeklyRewardClaimAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var seenKeys = new HashSet<(string, string)>();
         foreach (var entry in state.Entries)
@@ -151,6 +157,111 @@ public static class WeeklyRewardClaimAttemptRules
         var i = Find(state!, attemptId); if (i < 0) return Rejected(state, "weekly-reward-claim-attempt-not-found");
         if (state!.Entries[i].Phase != WeeklyRewardClaimAttemptPhase.Pending) return Rejected(state, "weekly-reward-claim-attempt-not-pending");
         return new(true, "weekly-reward-claim-attempt-marked-rejected", state with { Entries = state.Entries.SetItem(i, state.Entries[i] with { Phase = WeeklyRewardClaimAttemptPhase.Rejected, Rejection = (int)category }) });
+    }
+
+    /// <summary>A period (week) key is usable as an archive shard key only when it is a
+    /// non-empty opaque string of 1..64 UTF-8 bytes. No date or week-number inference is made.</summary>
+    public static bool IsValidPeriodKey(string? periodKey)
+    {
+        if (string.IsNullOrEmpty(periodKey)) return false;
+        var byteCount = System.Text.Encoding.UTF8.GetByteCount(periodKey);
+        return byteCount >= 1 && byteCount <= 64;
+    }
+
+    /// <summary>Validates a caller-declared set of closed period keys. The set must be
+    /// non-null and every entry must be a valid period key; duplicates are tolerated.</summary>
+    public static bool TryValidateClosedPeriodKeys(IReadOnlyCollection<string>? closedPeriodKeys, out HashSet<string> closed)
+    {
+        closed = new HashSet<string>(StringComparer.Ordinal);
+        if (closedPeriodKeys is null) return false;
+        foreach (var key in closedPeriodKeys)
+        {
+            if (!IsValidPeriodKey(key)) return false;
+            closed.Add(key);
+        }
+        return true;
+    }
+
+    /// <summary>Splits a live ledger into entries kept live and entries archivable under an
+    /// explicit caller-declared set of closed week keys. Only Confirmed or Rejected entries
+    /// whose WeekKey is declared closed are archivable; Reserved, Pending and LockedUnknown
+    /// entries, and entries in undeclared weeks, always stay live.</summary>
+    public static bool TryPartition(WeeklyRewardClaimAttemptLedger? state, IReadOnlyCollection<string>? closedWeekKeys,
+        out WeeklyRewardClaimAttemptLedger? kept, out WeeklyRewardClaimAttemptLedger? archivable)
+    {
+        kept = null; archivable = null;
+        if (!IsValid(state) || !TryValidateClosedPeriodKeys(closedWeekKeys, out var closed)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<WeeklyRewardClaimAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<WeeklyRewardClaimAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if ((entry.Phase == WeeklyRewardClaimAttemptPhase.Confirmed
+                    || entry.Phase == WeeklyRewardClaimAttemptPhase.Rejected) && closed.Contains(entry.WeekKey))
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new WeeklyRewardClaimAttemptLedger(keptEntries.ToImmutable());
+        archivable = new WeeklyRewardClaimAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(WeeklyRewardClaimAttemptLedger? archive, IReadOnlyList<WeeklyRewardClaimAttemptEntry>? incoming, out WeeklyRewardClaimAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerPeriod, out merged);
+
+    /// <summary>Merges incoming entries into one per-week archive shard. The shard and the
+    /// result hold Confirmed or Rejected entries of a single WeekKey only, with rejection
+    /// categories valid, AttemptIds globally unique and strictly increasing after sorting,
+    /// and (WeekKey, ClaimKey) keys unique. A completely identical entry is an idempotent
+    /// retry and is skipped; any conflict, duplicate key, non-terminal entry, mixed
+    /// WeekKey or overflow of <paramref name="maxEntries"/> is rejected.</summary>
+    public static bool TryMergeArchive(WeeklyRewardClaimAttemptLedger? archive, IReadOnlyList<WeeklyRewardClaimAttemptEntry>? incoming, int maxEntries, out WeeklyRewardClaimAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        string? shardWeekKey = null;
+        var byAttemptId = new Dictionary<long, WeeklyRewardClaimAttemptEntry>();
+        var keys = new HashSet<(string, string)>();
+        foreach (var entry in archive!.Entries)
+        {
+            if (!IsTerminal(entry)) return false;
+            shardWeekKey ??= entry.WeekKey;
+            if (shardWeekKey != entry.WeekKey) return false;
+            if (!byAttemptId.TryAdd(entry.AttemptId, entry) || !keys.Add((entry.WeekKey, entry.ClaimKey))) return false;
+        }
+        foreach (var entry in incoming)
+        {
+            if (!IsTerminal(entry)) return false;
+            shardWeekKey ??= entry.WeekKey;
+            if (shardWeekKey != entry.WeekKey) return false;
+            if (byAttemptId.TryGetValue(entry.AttemptId, out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!keys.Add((entry.WeekKey, entry.ClaimKey))) return false;
+            byAttemptId.Add(entry.AttemptId, entry);
+        }
+        if (byAttemptId.Count > maxEntries) return false;
+        var entries = byAttemptId.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        var candidate = new WeeklyRewardClaimAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
+
+    private static bool IsTerminal(WeeklyRewardClaimAttemptEntry? entry)
+    {
+        if (entry is null || entry.AttemptId <= 0 || entry.SentUnixMs < 0
+            || string.IsNullOrWhiteSpace(entry.WeekKey) || string.IsNullOrWhiteSpace(entry.ClaimKey)
+            || entry.Family is < WeeklyRewardClaimFamily.WeeklyActivity or > WeeklyRewardClaimFamily.RoadNode) return false;
+        return entry.Phase switch
+        {
+            WeeklyRewardClaimAttemptPhase.Confirmed => entry.Rejection == NoRejection,
+            WeeklyRewardClaimAttemptPhase.Rejected => entry.Rejection >= (int)WeeklyRewardClaimRejectionCategory.ServerRejected
+                && entry.Rejection <= (int)WeeklyRewardClaimRejectionCategory.GuardBlocked,
+            _ => false,
+        };
     }
 
     /// <summary>Claim keys attempted in a week, feeding the one-attempt-per-(week, claim) gate.</summary>

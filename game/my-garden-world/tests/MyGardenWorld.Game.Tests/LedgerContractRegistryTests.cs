@@ -106,6 +106,7 @@ public sealed class LedgerContractRegistryTests
         "MyGardenWorld.Game.VipTiming.MonthFlowerAttemptFileStore",
         "MyGardenWorld.Game.Waterwheel.WaterwheelBucketGenerationFileStore",
         "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardActionCooldownFileStore",
+        "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardClaimAttemptArchiveFileStore",
         "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardClaimAttemptFileStore",
         "MyGardenWorld.Game.WeeklyRewards.WeeklyRewardRoundBudgetFileStore",
         "MyGardenWorld.Game.ActivityRewards.YzCallAttemptArchiveFileStore",
