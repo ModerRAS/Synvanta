@@ -55,10 +55,20 @@ public static class CyclicStoryAttemptRules
 {
     public const int MaxKeptAttempts = 500;
 
+    /// <summary>Per-period archive shard capacity. A shard holds terminal entries of one
+    /// period key only; the live ledger keeps using <see cref="MaxKeptAttempts"/>.</summary>
+    public const int MaxArchivedAttemptsPerPeriod = 500;
+
     public static bool IsValid(CyclicStoryAttemptLedger? state)
+        => IsValid(state, MaxKeptAttempts);
+
+    /// <summary>Validates a ledger against an explicit entry cap: the live ledger uses
+    /// <see cref="MaxKeptAttempts"/>, per-period archive shards use
+    /// <see cref="MaxArchivedAttemptsPerPeriod"/>.</summary>
+    public static bool IsValid(CyclicStoryAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0; var unresolved = 0; var keys = new HashSet<CyclicStoryAttemptKey>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
@@ -169,6 +179,103 @@ public static class CyclicStoryAttemptRules
         return true;
     }
 
+    /// <summary>A period key is usable as an archive shard key only when it is a
+    /// non-empty opaque string of 1..64 UTF-8 bytes. No date or period inference is made.</summary>
+    public static bool IsValidPeriodKey(string? periodKey)
+    {
+        if (string.IsNullOrEmpty(periodKey)) return false;
+        var byteCount = System.Text.Encoding.UTF8.GetByteCount(periodKey);
+        return byteCount >= 1 && byteCount <= 64;
+    }
+
+    /// <summary>Validates a caller-declared set of closed period keys. The set must be
+    /// non-null and every entry must be a valid period key; duplicates are tolerated.</summary>
+    public static bool TryValidateClosedPeriodKeys(IReadOnlyCollection<string>? closedPeriodKeys, out HashSet<string> closed)
+    {
+        closed = new HashSet<string>(StringComparer.Ordinal);
+        if (closedPeriodKeys is null) return false;
+        foreach (var key in closedPeriodKeys)
+        {
+            if (!IsValidPeriodKey(key)) return false;
+            closed.Add(key);
+        }
+        return true;
+    }
+
+    /// <summary>Splits a live ledger into entries kept live and entries archivable under an
+    /// explicit caller-declared set of closed period keys. Only Confirmed or BusinessRejected
+    /// entries whose PeriodKey is declared closed are archivable; Pending, InFlight and
+    /// Unknown entries, and entries in undeclared periods, always stay live.</summary>
+    public static bool TryPartition(CyclicStoryAttemptLedger? state, IReadOnlyCollection<string>? closedPeriodKeys,
+        out CyclicStoryAttemptLedger? kept, out CyclicStoryAttemptLedger? archivable)
+    {
+        kept = null; archivable = null;
+        if (!IsValid(state) || !TryValidateClosedPeriodKeys(closedPeriodKeys, out var closed)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<CyclicStoryAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<CyclicStoryAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if ((entry.Phase == CyclicStoryAttemptPhase.Confirmed
+                    || entry.Phase == CyclicStoryAttemptPhase.BusinessRejected) && closed.Contains(entry.Key.PeriodKey))
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new CyclicStoryAttemptLedger(keptEntries.ToImmutable());
+        archivable = new CyclicStoryAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(CyclicStoryAttemptLedger? archive, IReadOnlyList<CyclicStoryAttemptEntry>? incoming, out CyclicStoryAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerPeriod, out merged);
+
+    /// <summary>Merges incoming entries into one per-period archive shard. The shard and the
+    /// result hold Confirmed or BusinessRejected entries of a single PeriodKey only, with
+    /// AttemptIds globally unique and strictly increasing after sorting and
+    /// (BatchId, PeriodKey, OrderIdx) keys unique. A completely identical entry is an
+    /// idempotent retry and is skipped; any conflict, duplicate key, non-terminal entry,
+    /// mixed PeriodKey or overflow of <paramref name="maxEntries"/> is rejected.</summary>
+    public static bool TryMergeArchive(CyclicStoryAttemptLedger? archive, IReadOnlyList<CyclicStoryAttemptEntry>? incoming, int maxEntries, out CyclicStoryAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        string? shardPeriodKey = null;
+        var byAttemptId = new Dictionary<long, CyclicStoryAttemptEntry>();
+        var keys = new HashSet<CyclicStoryAttemptKey>();
+        foreach (var entry in archive!.Entries)
+        {
+            if (!IsTerminal(entry)) return false;
+            shardPeriodKey ??= entry.Key.PeriodKey;
+            if (shardPeriodKey != entry.Key.PeriodKey) return false;
+            if (!byAttemptId.TryAdd(entry.AttemptId, entry) || !keys.Add(entry.Key)) return false;
+        }
+        foreach (var entry in incoming)
+        {
+            if (!IsTerminal(entry)) return false;
+            shardPeriodKey ??= entry.Key.PeriodKey;
+            if (shardPeriodKey != entry.Key.PeriodKey) return false;
+            if (byAttemptId.TryGetValue(entry.AttemptId, out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!keys.Add(entry.Key)) return false;
+            byAttemptId.Add(entry.AttemptId, entry);
+        }
+        if (byAttemptId.Count > maxEntries) return false;
+        var entries = byAttemptId.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        var candidate = new CyclicStoryAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
+
+    private static bool IsTerminal(CyclicStoryAttemptEntry? entry)
+    {
+        if (entry is null || entry.AttemptId <= 0 || entry.Key is null || !IsValidKey(entry.Key)) return false;
+        return entry.Phase is CyclicStoryAttemptPhase.Confirmed
+            or CyclicStoryAttemptPhase.BusinessRejected;
+    }
     private static CyclicStoryAttemptPhase PhaseFor(CyclicStoryAttemptOutcome outcome) => outcome switch
     {
         CyclicStoryAttemptOutcome.Confirmed => CyclicStoryAttemptPhase.Confirmed,

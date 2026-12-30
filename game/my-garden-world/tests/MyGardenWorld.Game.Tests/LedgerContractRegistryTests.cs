@@ -62,6 +62,7 @@ public sealed class LedgerContractRegistryTests
         "MyGardenWorld.Game.CyclicStory.CyclicNoteAttemptArchiveFileStore",
         "MyGardenWorld.Game.CyclicStory.CyclicNoteAttemptFileStore",
         "MyGardenWorld.Game.CyclicStory.CyclicNoteRewardEvidenceFileStore",
+        "MyGardenWorld.Game.CyclicStory.CyclicStoryAttemptArchiveFileStore",
         "MyGardenWorld.Game.CyclicStory.CyclicStoryAttemptFileStore",
         "MyGardenWorld.Game.FlowerRack.FlowerArtFirstShareArchiveFileStore",
         "MyGardenWorld.Game.FlowerRack.FlowerArtFirstShareFileStore",

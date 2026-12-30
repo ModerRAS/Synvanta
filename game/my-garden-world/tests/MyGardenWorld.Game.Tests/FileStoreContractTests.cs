@@ -25,7 +25,7 @@ public sealed class FileStoreContractTests
     {
         "BenefitBoxDrawAttemptArchiveFileStore", "BenefitBoxDrawAttemptFileStore", "BenefitBoxFailureCooldownStore", "CultivationAttemptFileStore",
         "CultivationCooldownFileStore", "CustomerOrderRejectCooldownFileStore", "CustomerOrderSubmitAttemptFileStore",
-        "CyclicNoteAttemptArchiveFileStore", "CyclicNoteAttemptFileStore", "CyclicNoteRewardEvidenceFileStore", "CyclicStoryAttemptFileStore",
+        "CyclicNoteAttemptArchiveFileStore", "CyclicNoteAttemptFileStore", "CyclicNoteRewardEvidenceFileStore", "CyclicStoryAttemptArchiveFileStore", "CyclicStoryAttemptFileStore",
         "ExperienceGuardFollowStateStore", "FlowerArtFirstShareArchiveFileStore", "FlowerArtFirstShareFileStore", "FlowerRackGoldCollectAttemptFileStore",
         "FlowerRackMakeAttemptArchiveFileStore", "FlowerRackMakeAttemptFileStore", "FlowerRackSellAttemptArchiveFileStore", "FlowerRackSellAttemptFileStore", "FlowerUpgradeAttemptFileStore",
         "FlowerUpgradeGuardCooldownFileStore", "FlowerUpgradeGuardLedgerFileStore", "FreeWaterAttemptArchiveFileStore", "FreeWaterAttemptFileStore",

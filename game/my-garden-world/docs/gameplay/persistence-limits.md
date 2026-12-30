@@ -108,19 +108,25 @@
 - `DayKey` 全部收紧为 canonical `yyyy-MM-dd`（`DateOnly` 解析后回读相等），旧非规范文件
   变 `Invalid` 且不自动迁移；JSON v1 字段与业务语义不变。
 
-## 7. WeeklyRewardClaim 显式关闭周期集合归档（2026-12-31）
+## 7. 显式关闭周期集合归档：WeeklyRewardClaim / CyclicNote / CyclicStory（2026-12-31）
 
 - 适用账本：`WeeklyRewardClaimAttempt`（`WeekKey` 为不透明原始字符串，不做日期解析
-  或规范化，JSON v1 字段不变）与 `CyclicNoteAttempt`（`PeriodKey` 同样不透明，
-  归档复用现有 Codec，JSON 字段不变）。`CyclicStoryAttempt` 尚未接入，仍按 live 500
-  fail-closed。`CyclicNoteAttempt` 的归档入口为
+  或规范化，JSON v1 字段不变）、`CyclicNoteAttempt` 与 `CyclicStoryAttempt`
+  （`PeriodKey` 同样不透明，归档复用现有 Codec，JSON 字段不变）。三本均已按显式
+  关闭周期集合模型接入：`CyclicNoteAttempt` 归档终态仅 `Confirmed` /
+  `BusinessRejected` / `Abandoned`，业务键 `(BatchId, PeriodKey, TaskId)`；
+  `CyclicStoryAttempt` 归档终态仅 `Confirmed` / `BusinessRejected`，业务键
+  `(BatchId, PeriodKey, OrderIdx)`；两本的 `Pending` / `InFlight` / `Unknown` 永留
+  live，`Abandoned` 归档后保持原相位终态，不计为确认。`CyclicNoteAttempt` 的归档入口为
   `CyclicNoteAttemptLocalEntry.Archive(closedPeriodKeys)`；关闭集合校验、终态
   （仅 `Confirmed` / `BusinessRejected` / `Abandoned`，`Pending` / `InFlight` / `Unknown`
   永留 live）、分片命名与每周期 `MaxArchivedAttemptsPerPeriod = 500`、租约与
   `ReserveNext` 语义与 WeeklyRewardClaim 一致，业务键为
   `(BatchId, PeriodKey, TaskId)`；`Abandoned` 归档后保持原相位终态，不计为确认。
-  新增最小 Host 组合仅注册 live store、resolver 与默认关闭 LocalEntry，不接策略、
-  执行器或后台任务。
+  `CyclicStoryAttempt` 归档入口为 `CyclicStoryAttemptLocalEntry.Archive(closedPeriodKeys)`，
+  关闭集合校验、分片命名、每周期 `MaxArchivedAttemptsPerPeriod = 500`、租约与
+  `ReserveNext` 语义同样与 WeeklyRewardClaim 一致。两本均新增最小 Host 组合仅注册
+  live store、resolver 与默认关闭 LocalEntry，不接策略、执行器或后台任务。
 - 归档入口：`WeeklyRewardClaimAttemptLocalEntry.Archive(closedWeekKeys)` 无 Trigger、
   默认关闭，Host 只注册 resolver 与 LocalEntry，不自动调用、不接真实会话/传输。
   `closedWeekKeys` 由调用方显式声明关闭的周期集合；集合为 `null` 或含 `null` / 空串 /
