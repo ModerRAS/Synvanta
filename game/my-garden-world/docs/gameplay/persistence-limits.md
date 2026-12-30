@@ -84,3 +84,26 @@
   （返回 `Unavailable`），不以实时账本单独 `max` 绕过检查。
 - 自定义路径：归档路径由 `IBenefitBoxDrawAttemptArchiveResolver.ForMonth` 生成，
   保留实时账本的父目录；自定义路径不在 Host 默认组合内，须显式注册解析器。
+
+## 6. A 组 8 个账本月分片归档（2026-12-31）
+
+- 适用账本：`FlowerArtFirstShareAttempt`、`GardenLandActionAttempt`、
+  `GardenLandHarvestAttempt`、`FreeWaterAttempt`、`MaterialShopPurchaseAttempt`、
+  `MaterialShopRefreshAttempt`、`PearlDailyFreeAttempt`、`ResidentOrderSubmitAttempt`。
+  结构与 `FlowerRack` 三店一致：每店独立 `*ArchiveFileStore` / `*ArchiveResolver` /
+  `*ArchiveCoordinator` / `*LocalEntry`；Host 保留 live 注册，增
+  `ArchiveStorePathForMonth`、resolver 与 LocalEntry 注册（默认关闭、无自动调用），
+  动态月分片不进 `LedgerCatalog` / Console / Web。
+- 归档内容：仅 `Confirmed` / `Rejected` 且 `DayKey` 严格早于显式 `currentDayKey`；
+  `Reserved` / `Pending` / `LockedUnknown`、当日与未来日永不归档。
+- 租约与重试：`Archive(currentDayKey)` 先取 live 租约、再按月份升序取目标分片租约，
+  全部预检（缺失分片视为空；坏/非法/超 500/超 1 MiB/锁忙 → `Unavailable` 零写）后才写
+  分片并回读，再写裁剪后的 live 并回读；失败时 live 保持原状，重试完全相同条目幂等跳过。
+- 预留：`ReserveNext`（`MaterialShopRefreshAttempt` 无 AttemptId，改用
+  `TryReserveChecked`）先取 live 租约、再按月份升序取全部已知分片租约，每分片只读一次并
+  校验 `IsValid` 与终态；拒绝 live 或任一分片已存在的相同业务键（见各店唯一键：
+  `(DayKey, FlowerArtId)`、`(DayKey, Action, LandId)`、`(DayKey, LandId)`、
+  `(DayKey, SlotIndex)`、`(DayKey, ShopId)`、`(DayKey, RefreshNo)`、`DayKey`、
+  `(DayKey, BoxId, OrderId)`）；编号取 live 与全部分片 `max AttemptId + 1`。
+- `DayKey` 全部收紧为 canonical `yyyy-MM-dd`（`DateOnly` 解析后回读相等），旧非规范文件
+  变 `Invalid` 且不自动迁移；JSON v1 字段与业务语义不变。
