@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.FlowerRack;
 
@@ -67,22 +68,42 @@ public static class FlowerArtFirstShareRules
 {
     public const long DailyMaxAttempts = 5;
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
+    public const int NoRejection = -1;
     public const long ShareId = 6;
 
-    public static bool IsValid(FlowerArtFirstShareLedger? state)
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateTime.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    public static bool IsValid(FlowerArtFirstShareLedger? state) => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(FlowerArtFirstShareLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0; var keys = new HashSet<(string, long)>();
         for (var i = 0; i < state.Entries.Length; i++)
         {
             var entry = state.Entries[i];
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.FlowerArtId <= 0
-                || string.IsNullOrWhiteSpace(entry.DayKey)
+                || !IsValidDayKey(entry.DayKey)
                 || entry.Phase is < FlowerArtFirstSharePhase.Reserved or > FlowerArtFirstSharePhase.Rejected
                 || (entry.Phase == FlowerArtFirstSharePhase.Rejected
                     ? entry.Rejection is < 0 or > (int)FlowerArtFirstShareRejectionCategory.AlreadyReceived
-                    : entry.Rejection != -1)
+                    : entry.Rejection != NoRejection)
                 || !keys.Add((entry.DayKey, entry.FlowerArtId))) return false;
             previousId = entry.AttemptId;
         }
@@ -92,7 +113,7 @@ public static class FlowerArtFirstShareRules
     public static FlowerArtFirstShareTransition Reserve(FlowerArtFirstShareLedger? state, long attemptId, string dayKey, long flowerArtId, int cycleAttempts)
     {
         if (!IsValid(state)) return Rejected(state, "flower-art-first-share-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || flowerArtId <= 0 || cycleAttempts < 0)
+        if (attemptId <= 0 || !IsValidDayKey(dayKey) || flowerArtId <= 0 || cycleAttempts < 0)
             return Rejected(state, "flower-art-first-share-input-invalid");
         if (cycleAttempts >= 1) return Rejected(state, "flower-art-first-share-cycle-limit");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "flower-art-first-share-attempt-id-already-recorded");
@@ -109,6 +130,72 @@ public static class FlowerArtFirstShareRules
         return new(true, "flower-art-first-share-reserved", next);
     }
 
+    public static bool TryReserve(FlowerArtFirstShareLedger? state, long attemptId, string dayKey, long flowerArtId, int cycleAttempts, out FlowerArtFirstShareTransition transition)
+    {
+        transition = Reserve(state, attemptId, dayKey, flowerArtId, cycleAttempts);
+        return transition.Accepted;
+    }
+
+    public static bool TryPartition(FlowerArtFirstShareLedger? state, string? currentDayKey, out FlowerArtFirstShareLedger? kept, out FlowerArtFirstShareLedger? archivable)
+    {
+        kept = null; archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<FlowerArtFirstShareEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<FlowerArtFirstShareEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (!DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)) return false;
+            if (entryDay < currentDay && entry.Phase is FlowerArtFirstSharePhase.Confirmed or FlowerArtFirstSharePhase.Rejected)
+                archivableEntries.Add(entry);
+            else keptEntries.Add(entry);
+        }
+        kept = new FlowerArtFirstShareLedger(keptEntries.ToImmutable());
+        archivable = new FlowerArtFirstShareLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(FlowerArtFirstShareLedger? archive, IReadOnlyList<FlowerArtFirstShareEntry>? incoming, out FlowerArtFirstShareLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(FlowerArtFirstShareLedger? archive, IReadOnlyList<FlowerArtFirstShareEntry>? incoming, int maxEntries, out FlowerArtFirstShareLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        foreach (var entry in archive!.Entries)
+            if (entry.Phase is not (FlowerArtFirstSharePhase.Confirmed or FlowerArtFirstSharePhase.Rejected)) return false;
+        var byKey = new Dictionary<(string, long), FlowerArtFirstShareEntry>();
+        var seenAttemptIds = new HashSet<long>();
+        foreach (var entry in archive.Entries)
+        {
+            byKey[(entry.DayKey, entry.FlowerArtId)] = entry;
+            seenAttemptIds.Add(entry.AttemptId);
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.AttemptId < 1 || entry.FlowerArtId < 1
+                || entry.Phase is not (FlowerArtFirstSharePhase.Confirmed or FlowerArtFirstSharePhase.Rejected)) return false;
+            if (entry.Phase == FlowerArtFirstSharePhase.Rejected)
+            {
+                if (entry.Rejection is < 0 or > (int)FlowerArtFirstShareRejectionCategory.AlreadyReceived) return false;
+            }
+            else if (entry.Rejection != NoRejection) return false;
+            if (byKey.TryGetValue((entry.DayKey, entry.FlowerArtId), out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!seenAttemptIds.Add(entry.AttemptId)) return false;
+            byKey[(entry.DayKey, entry.FlowerArtId)] = entry;
+        }
+        if (byKey.Count > maxEntries) return false;
+        var entries = byKey.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        if (entries.Length != byKey.Count) return false;
+        var candidate = new FlowerArtFirstShareLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
     public static FlowerArtFirstShareTransition MarkPending(FlowerArtFirstShareLedger? state, long attemptId)
     {
         if (!IsValid(state)) return Rejected(state, "flower-art-first-share-state-invalid");
