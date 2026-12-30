@@ -366,6 +366,15 @@ public sealed class LedgerStatusWebServer : IDisposable
         }
     }
 
+    /// <summary>Lock-protected snapshot of the currently tracked in-flight tasks, for tests.</summary>
+    internal Task[] SnapshotInFlight()
+    {
+        lock (_inFlightLock)
+        {
+            return _inFlight.ToArray();
+        }
+    }
+
     private async Task DrainInFlightAsync()
     {
         Task[] snapshot;

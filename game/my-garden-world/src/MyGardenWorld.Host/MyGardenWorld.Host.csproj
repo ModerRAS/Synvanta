@@ -4,6 +4,9 @@
     <AssemblyName>MyGardenWorld.Host</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="MyGardenWorld.Game.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MyGardenWorld.Game\MyGardenWorld.Game.csproj" />
     <ProjectReference Include="..\..\..\..\src\Synvanta.Automation.Host\Synvanta.Automation.Host.csproj" />
   </ItemGroup>

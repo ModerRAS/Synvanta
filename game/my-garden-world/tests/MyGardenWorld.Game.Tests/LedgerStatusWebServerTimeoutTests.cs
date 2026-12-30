@@ -333,17 +333,9 @@ public sealed class LedgerStatusWebServerTimeoutTests : IDisposable
         return ((IPEndPoint)probe.LocalEndPoint!).Port;
     }
 
-    private static Task[] GetInFlightTasks(object server)
-    {
-        var field = typeof(LedgerStatusWebServer).GetField("_inFlight", BindingFlags.NonPublic | BindingFlags.Instance);
-        Assert.NotNull(field);
-        var value = field.GetValue(server);
-        Assert.NotNull(value);
-        Assert.True(value is IEnumerable, "_inFlight must be enumerable for the active-task count");
-        return ((IEnumerable)value).Cast<Task>().ToArray();
-    }
+    private static Task[] GetInFlightTasks(LedgerStatusWebServer server) => server.SnapshotInFlight();
 
-    private static int GetInFlightCount(object server) => GetInFlightTasks(server).Length;
+    private static int GetInFlightCount(LedgerStatusWebServer server) => GetInFlightTasks(server).Length;
 
     public void Dispose()
     {
