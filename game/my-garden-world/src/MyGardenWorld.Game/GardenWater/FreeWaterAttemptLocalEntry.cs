@@ -87,7 +87,7 @@ public sealed class FreeWaterAttemptLocalEntry
             attemptId = nextId;
             return FreeWaterAttemptCoordinator.CoordinatorOutcome.Reserved;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             return FreeWaterAttemptCoordinator.CoordinatorOutcome.Unavailable;
         }

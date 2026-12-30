@@ -109,6 +109,23 @@ public sealed class FreeWaterAttemptLocalEntryTests
     }
 
     [Fact]
+    public void reserve_next_maps_expected_read_exception_to_unavailable()
+    {
+        var live = new InMemoryStore { ReadException = new System.IO.IOException("disk") };
+        var entry = EntryPoint(live, new Dictionary<string, InMemoryStore>());
+        Assert.Equal(FreeWaterAttemptCoordinator.CoordinatorOutcome.Unavailable, entry.ReserveNext("2026-12-28", 0, 2000, out var attemptId));
+        Assert.Equal(0, attemptId);
+    }
+
+    [Fact]
+    public void reserve_next_does_not_swallow_unexpected_read_exception()
+    {
+        var live = new InMemoryStore { ReadException = new KeyNotFoundException("unexpected") };
+        var entry = EntryPoint(live, new Dictionary<string, InMemoryStore>());
+        Assert.Throws<KeyNotFoundException>(() => entry.ReserveNext("2026-12-28", 0, 2000, out _));
+    }
+
+    [Fact]
     public void archive_delegates_to_coordinator()
     {
         var live = new InMemoryStore(Ledger(Entry(1, "2026-12-27", 1, FreeWaterAttemptPhase.Confirmed)));
@@ -158,10 +175,12 @@ public sealed class FreeWaterAttemptLocalEntryTests
         private bool _leaseHeld;
         public InMemoryStore(FreeWaterAttemptLedger? ledger = null) => _ledger = ledger;
         public bool ReturnInvalid { get; set; }
+        public Exception? ReadException { get; set; }
         public bool Wrote { get; private set; }
         public FreeWaterAttemptLedger? Ledger { get { lock (_gate) return _ledger; } }
         public FreeWaterAttemptFileRead Read()
         {
+            if (ReadException is not null) throw ReadException;
             lock (_gate)
             {
                 if (ReturnInvalid) return new(FreeWaterAttemptFileStatus.Invalid, null, "invalid");

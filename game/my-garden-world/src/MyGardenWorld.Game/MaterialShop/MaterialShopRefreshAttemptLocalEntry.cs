@@ -32,57 +32,65 @@ public sealed class MaterialShopRefreshAttemptLocalEntry
             reason = "material-shop-refresh-attempt-input-invalid";
             return false;
         }
-        if (!_live.TryAcquireExclusiveLease(out var liveLease) || liveLease is null) return false;
-        using (liveLease)
+        ILedgerLease? liveLease = null;
+        try
         {
-            var acquired = new List<(IMaterialShopRefreshAttemptStore Store, ILedgerLease Lease)>();
-            try
+            if (!_live.TryAcquireExclusiveLease(out liveLease) || liveLease is null) return false;
+            using (liveLease)
             {
-                foreach (var monthKey in _resolver.KnownMonthKeys().OrderBy(k => k, StringComparer.Ordinal))
+                var acquired = new List<(IMaterialShopRefreshAttemptStore Store, ILedgerLease Lease)>();
+                try
                 {
-                    var shard = _resolver.ForMonth(monthKey);
-                    if (shard is null || !shard.TryAcquireExclusiveLease(out var lease) || lease is null) return false;
-                    acquired.Add((shard, lease));
-                }
+                    foreach (var monthKey in _resolver.KnownMonthKeys().OrderBy(k => k, StringComparer.Ordinal))
+                    {
+                        var shard = _resolver.ForMonth(monthKey);
+                        if (shard is null || !shard.TryAcquireExclusiveLease(out var lease) || lease is null) return false;
+                        acquired.Add((shard, lease));
+                    }
 
-                var liveStatus = _live.TryRead(out var liveLedger);
-                if (liveStatus == MaterialShopRefreshAttemptFileStoreReadStatus.Invalid) return false;
-                if (liveStatus == MaterialShopRefreshAttemptFileStoreReadStatus.Missing) liveLedger = MaterialShopRefreshAttemptLedger.Empty;
-                if ((liveStatus != MaterialShopRefreshAttemptFileStoreReadStatus.Ok && liveStatus != MaterialShopRefreshAttemptFileStoreReadStatus.Missing) || !MaterialShopRefreshAttemptRules.IsValid(liveLedger)) return false;
-                if (liveLedger.Entries.Any(e => e.DayKey == dayKey && e.RefreshNo == refreshNo))
-                {
-                    reason = "material-shop-refresh-attempt-duplicate-refresh-day";
-                    return false;
-                }
-                foreach (var (shard, _) in acquired)
-                {
-                    var status = shard.TryRead(out var shardLedger);
-                    if (status == MaterialShopRefreshAttemptFileStoreReadStatus.Invalid) return false;
-                    if (status == MaterialShopRefreshAttemptFileStoreReadStatus.Missing) shardLedger = MaterialShopRefreshAttemptLedger.Empty;
-                    if ((status != MaterialShopRefreshAttemptFileStoreReadStatus.Ok && status != MaterialShopRefreshAttemptFileStoreReadStatus.Missing) || !MaterialShopRefreshAttemptRules.IsValid(shardLedger, MaterialShopRefreshAttemptRules.MaxArchivedAttemptsPerMonth)) return false;
-                    if (shardLedger.Entries.Any(e => e.Phase is not (MaterialShopRefreshAttemptPhase.Confirmed or MaterialShopRefreshAttemptPhase.Rejected))) return false;
-                    if (shardLedger.Entries.Any(e => e.DayKey == dayKey && e.RefreshNo == refreshNo))
+                    var liveStatus = _live.TryRead(out var liveLedger);
+                    if (liveStatus == MaterialShopRefreshAttemptFileStoreReadStatus.Invalid) return false;
+                    if (liveStatus == MaterialShopRefreshAttemptFileStoreReadStatus.Missing) liveLedger = MaterialShopRefreshAttemptLedger.Empty;
+                    if ((liveStatus != MaterialShopRefreshAttemptFileStoreReadStatus.Ok && liveStatus != MaterialShopRefreshAttemptFileStoreReadStatus.Missing) || !MaterialShopRefreshAttemptRules.IsValid(liveLedger)) return false;
+                    if (liveLedger.Entries.Any(e => e.DayKey == dayKey && e.RefreshNo == refreshNo))
                     {
                         reason = "material-shop-refresh-attempt-duplicate-refresh-day";
                         return false;
                     }
-                }
+                    foreach (var (shard, _) in acquired)
+                    {
+                        var status = shard.TryRead(out var shardLedger);
+                        if (status == MaterialShopRefreshAttemptFileStoreReadStatus.Invalid) return false;
+                        if (status == MaterialShopRefreshAttemptFileStoreReadStatus.Missing) shardLedger = MaterialShopRefreshAttemptLedger.Empty;
+                        if ((status != MaterialShopRefreshAttemptFileStoreReadStatus.Ok && status != MaterialShopRefreshAttemptFileStoreReadStatus.Missing) || !MaterialShopRefreshAttemptRules.IsValid(shardLedger, MaterialShopRefreshAttemptRules.MaxArchivedAttemptsPerMonth)) return false;
+                        if (shardLedger.Entries.Any(e => e.Phase is not (MaterialShopRefreshAttemptPhase.Confirmed or MaterialShopRefreshAttemptPhase.Rejected))) return false;
+                        if (shardLedger.Entries.Any(e => e.DayKey == dayKey && e.RefreshNo == refreshNo))
+                        {
+                            reason = "material-shop-refresh-attempt-duplicate-refresh-day";
+                            return false;
+                        }
+                    }
 
-                if (!MaterialShopRefreshAttemptRules.TryReserve(liveLedger, dayKey!, refreshNo, expectedCostYuanbao, expectedMrCountAfter, out var updated, out var reserveReason) || updated is null)
-                {
-                    reason = reserveReason;
-                    return false;
+                    if (!MaterialShopRefreshAttemptRules.TryReserve(liveLedger, dayKey!, refreshNo, expectedCostYuanbao, expectedMrCountAfter, out var updated, out var reserveReason) || updated is null)
+                    {
+                        reason = reserveReason;
+                        return false;
+                    }
+                    if (!_live.TryWrite(updated)) return false;
+                    if (_live.TryRead(out var verify) != MaterialShopRefreshAttemptFileStoreReadStatus.Ok
+                        || MaterialShopRefreshAttemptCodec.Serialize(verify) != MaterialShopRefreshAttemptCodec.Serialize(updated)) return false;
+                    reason = null;
+                    return true;
                 }
-                if (!_live.TryWrite(updated)) return false;
-                if (_live.TryRead(out var verify) != MaterialShopRefreshAttemptFileStoreReadStatus.Ok
-                    || MaterialShopRefreshAttemptCodec.Serialize(verify) != MaterialShopRefreshAttemptCodec.Serialize(updated)) return false;
-                reason = null;
-                return true;
+                finally
+                {
+                    foreach (var (_, lease) in acquired) lease.Dispose();
+                }
             }
-            finally
-            {
-                foreach (var (_, lease) in acquired) lease.Dispose();
-            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            return false;
         }
     }
 }
