@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.GardenLand;
 
@@ -77,17 +78,35 @@ public static class GardenLandActionAttemptRules
 {
     public const int MaxKeptAttempts = 500;
     public const int NoRejection = -1;
+    public const int MaxArchivedAttemptsPerMonth = 500;
+
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateOnly.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
 
     public static bool IsValid(GardenLandActionAttemptLedger? state)
+        => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(GardenLandActionAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var seenKeys = new HashSet<(string, GardenLandActionKind, long)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
-                || string.IsNullOrWhiteSpace(entry.DayKey) || entry.LandId <= 0 || entry.FlowerId < 0
+                || !IsValidDayKey(entry.DayKey) || entry.LandId <= 0 || entry.FlowerId < 0
                 || entry.Action is < GardenLandActionKind.Water or > GardenLandActionKind.SpeedUpFree
                 || (entry.Action == GardenLandActionKind.Plant ? entry.FlowerId <= 0 : entry.FlowerId != 0)
                 || entry.Phase is < GardenLandActionAttemptPhase.Reserved or > GardenLandActionAttemptPhase.Rejected
@@ -103,7 +122,7 @@ public static class GardenLandActionAttemptRules
     public static GardenLandActionAttemptTransition Reserve(GardenLandActionAttemptLedger? state, long attemptId, string dayKey, GardenLandActionKind action, long landId, long flowerId, long sentUnixMs)
     {
         if (!IsValid(state)) return Rejected(state, "garden-land-action-attempt-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || landId <= 0 || sentUnixMs < 0
+        if (attemptId <= 0 || !IsValidDayKey(dayKey) || landId <= 0 || sentUnixMs < 0
             || action is < GardenLandActionKind.Water or > GardenLandActionKind.SpeedUpFree
             || (action == GardenLandActionKind.Plant ? flowerId <= 0 : flowerId != 0))
             return Rejected(state, "garden-land-action-attempt-input-invalid");
@@ -159,10 +178,74 @@ public static class GardenLandActionAttemptRules
     /// <summary>Land ids attempted for an action on a day, feeding the one-attempt-per-(day, action, land) gate.</summary>
     public static IReadOnlyList<long> AttemptedLandIdsForDay(GardenLandActionAttemptLedger? state, string dayKey, GardenLandActionKind action)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey) || action is < GardenLandActionKind.Water or > GardenLandActionKind.SpeedUpFree) return Array.Empty<long>();
+        if (!IsValid(state) || !IsValidDayKey(dayKey) || action is < GardenLandActionKind.Water or > GardenLandActionKind.SpeedUpFree) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Action == action).Select(e => e.LandId).Distinct().OrderBy(id => id).ToArray();
     }
 
+    public static bool TryPartition(GardenLandActionAttemptLedger? state, string? currentDayKey, out GardenLandActionAttemptLedger? kept, out GardenLandActionAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<GardenLandActionAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<GardenLandActionAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (!DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)) return false;
+            if (entryDay < currentDay && entry.Phase is GardenLandActionAttemptPhase.Confirmed or GardenLandActionAttemptPhase.Rejected)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new GardenLandActionAttemptLedger(keptEntries.ToImmutable());
+        archivable = new GardenLandActionAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(GardenLandActionAttemptLedger? archive, IReadOnlyList<GardenLandActionAttemptEntry>? incoming, out GardenLandActionAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(GardenLandActionAttemptLedger? archive, IReadOnlyList<GardenLandActionAttemptEntry>? incoming, int maxEntries, out GardenLandActionAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        foreach (var entry in archive!.Entries)
+            if (entry.Phase is not (GardenLandActionAttemptPhase.Confirmed or GardenLandActionAttemptPhase.Rejected)) return false;
+        var byKey = new Dictionary<(string, GardenLandActionKind, long), GardenLandActionAttemptEntry>();
+        var seenAttemptIds = new HashSet<long>();
+        foreach (var entry in archive.Entries)
+        {
+            byKey[(entry.DayKey, entry.Action, entry.LandId)] = entry;
+            seenAttemptIds.Add(entry.AttemptId);
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.AttemptId < 1 || entry.LandId < 1
+                || entry.SentUnixMs < 0 || entry.Action is < GardenLandActionKind.Water or > GardenLandActionKind.SpeedUpFree
+                || (entry.Action == GardenLandActionKind.Plant ? entry.FlowerId <= 0 : entry.FlowerId != 0)
+                || entry.Phase is not (GardenLandActionAttemptPhase.Confirmed or GardenLandActionAttemptPhase.Rejected)) return false;
+            if (entry.Phase == GardenLandActionAttemptPhase.Rejected)
+            {
+                if (entry.Rejection is < (int)GardenLandActionRejectionCategory.ServerRejected or > (int)GardenLandActionRejectionCategory.ThresholdNotMet) return false;
+            }
+            else if (entry.Rejection != NoRejection) return false;
+            if (byKey.TryGetValue((entry.DayKey, entry.Action, entry.LandId), out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!seenAttemptIds.Add(entry.AttemptId)) return false;
+            byKey[(entry.DayKey, entry.Action, entry.LandId)] = entry;
+        }
+        if (byKey.Count > maxEntries) return false;
+        var entries = byKey.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        if (entries.Length != byKey.Count) return false;
+        var candidate = new GardenLandActionAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
     private static int Find(GardenLandActionAttemptLedger state, long attemptId)
     {
         for (var i = 0; i < state.Entries.Length; i++) if (state.Entries[i].AttemptId == attemptId) return i;
