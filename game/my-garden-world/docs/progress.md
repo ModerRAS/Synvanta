@@ -4,6 +4,8 @@
 
 ## 已落地
 
+> 2026-12-30（每日审计整改）修复：`0b8455d` Make 归档解析器以 live 路径为基（`KnownMonthKeys` 不再双重 `-archive` 前缀），真实文件集成测试 5/5；`BenefitBox` `ReserveNext` 拒绝 live/归档分片已存在 `(DayKey, DrawNo)`；`GoldCollect` `TryMergeArchive` 对 existing 同样要求终态，三店 `ReserveNext` 统一 live/分片 `IsValid`+分片终态单遍校验；`LedgerStatusWebServer` 活跃任务完成即移除、503 处理器独立有界槽。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 3070 通过/0 失败。仍不发送。
+>
 > 2026-12-29（花架三店月分片归档）按 lead 决定落地 `FlowerRack{Make,GoldCollect,Sell}Attempt` 月分片归档：仅 `Confirmed`/`Rejected` 且 `DayKey` 严格早于当日可归档，`Reserved`/`Pending`/`LockedUnknown` 永不归档；每店独立月分片 `MaxArchivedAttemptsPerMonth=500`；默认关闭 `*LocalEntry`（`Archive`/`ReserveNext` 租约内高水位）；三店 `DayKey` 统一强制 canonical `yyyy-MM-dd`；动态分片不入 `LedgerCatalog`。完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 3025 通过/0 失败。仍不发送。
 
 > 2026-12-28（单实例归属探测）`LedgerStatusWebServer.IsOurServerRunningAsync`：启动前以 1 秒超时探测 `GET /api/status`，须 HTTP 200 且响应含 `summary` 才认定端口上的既有实例归属本服务；`Console serve` 探测到已有实例时报 `already running` 并退出 1，而非并行开第二套监听（对应 C-02）。1 新测试，完整 MyGardenWorld.slnx Release 构建 0 警告 0 错误、全测试 1838 通过/0 失败。仍只读、不写文件、不发游戏请求。
