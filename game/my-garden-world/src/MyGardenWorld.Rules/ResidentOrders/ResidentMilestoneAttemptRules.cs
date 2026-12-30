@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.ResidentOrders;
 
@@ -65,18 +66,35 @@ public sealed record ResidentMilestoneAttemptTransition(bool Accepted, string Re
 public static class ResidentMilestoneAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
     public const int NoRejection = -1;
 
-    public static bool IsValid(ResidentMilestoneAttemptLedger? state)
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    public static bool IsValid(ResidentMilestoneAttemptLedger? state) => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(ResidentMilestoneAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var seenKeys = new HashSet<(string, int)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
-                || string.IsNullOrWhiteSpace(entry.DayKey)
+                || !IsValidDayKey(entry.DayKey)
                 || entry.Target is < 1 or > 4
                 || entry.Phase is < ResidentMilestoneAttemptPhase.Reserved or > ResidentMilestoneAttemptPhase.Rejected
                 || (entry.Phase == ResidentMilestoneAttemptPhase.Rejected
@@ -91,7 +109,7 @@ public static class ResidentMilestoneAttemptRules
     public static ResidentMilestoneAttemptTransition Reserve(ResidentMilestoneAttemptLedger? state, long attemptId, string dayKey, int target, long sentUnixMs)
     {
         if (!IsValid(state)) return Rejected(state, "resident-milestone-attempt-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || sentUnixMs < 0 || target is < 1 or > 4)
+        if (attemptId <= 0 || !IsValidDayKey(dayKey) || sentUnixMs < 0 || target is < 1 or > 4)
             return Rejected(state, "resident-milestone-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "resident-milestone-attempt-id-already-recorded");
         if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "resident-milestone-attempt-id-not-increasing");
@@ -139,13 +157,13 @@ public static class ResidentMilestoneAttemptRules
     /// <summary>Non-rejected attempts for a day, feeding the per-cycle cap (R-12).</summary>
     public static int CycleAttemptCount(ResidentMilestoneAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return 0;
+        if (!IsValid(state) || !IsValidDayKey(dayKey)) return 0;
         return state!.Entries.Count(e => e.DayKey == dayKey && e.Phase != ResidentMilestoneAttemptPhase.Rejected);
     }
 
     public static IReadOnlyList<int> ConfirmedTargets(ResidentMilestoneAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<int>();
+        if (!IsValid(state) || !IsValidDayKey(dayKey)) return Array.Empty<int>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == ResidentMilestoneAttemptPhase.Confirmed)
             .Select(e => e.Target).Distinct().OrderBy(t => t).ToArray();
     }
@@ -158,4 +176,65 @@ public static class ResidentMilestoneAttemptRules
 
     private static ResidentMilestoneAttemptTransition Rejected(ResidentMilestoneAttemptLedger? state, string reason) =>
         new(false, reason, IsValid(state) ? state! : ResidentMilestoneAttemptLedger.Empty);
+
+    public static bool TryPartition(ResidentMilestoneAttemptLedger? state, string? currentDayKey, out ResidentMilestoneAttemptLedger? kept, out ResidentMilestoneAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<ResidentMilestoneAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<ResidentMilestoneAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (!DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)) return false;
+            if (entryDay < currentDay && entry.Phase is ResidentMilestoneAttemptPhase.Confirmed or ResidentMilestoneAttemptPhase.Rejected)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new ResidentMilestoneAttemptLedger(keptEntries.ToImmutable());
+        archivable = new ResidentMilestoneAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(ResidentMilestoneAttemptLedger? archive, IReadOnlyList<ResidentMilestoneAttemptEntry>? incoming, out ResidentMilestoneAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(ResidentMilestoneAttemptLedger? archive, IReadOnlyList<ResidentMilestoneAttemptEntry>? incoming, int maxEntries, out ResidentMilestoneAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        var byAttemptId = new Dictionary<long, ResidentMilestoneAttemptEntry>();
+        var confirmedKeys = new HashSet<(string, int)>();
+        foreach (var entry in archive!.Entries)
+        {
+            if (entry.Phase is not (ResidentMilestoneAttemptPhase.Confirmed or ResidentMilestoneAttemptPhase.Rejected)) return false;
+            if (!byAttemptId.TryAdd(entry.AttemptId, entry)) return false;
+            if (entry.Phase == ResidentMilestoneAttemptPhase.Confirmed && !confirmedKeys.Add((entry.DayKey, entry.Target))) return false;
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.Target is < 1 or > 4 || entry.AttemptId < 1
+                || entry.SentUnixMs < 0 || entry.Phase is not (ResidentMilestoneAttemptPhase.Confirmed or ResidentMilestoneAttemptPhase.Rejected)) return false;
+            if (entry.Phase == ResidentMilestoneAttemptPhase.Rejected)
+            {
+                if (entry.Rejection is < (int)ResidentMilestoneRejectionCategory.AlreadyReceived or > (int)ResidentMilestoneRejectionCategory.Unknown) return false;
+            }
+            else if (entry.Rejection != NoRejection) return false;
+            if (byAttemptId.TryGetValue(entry.AttemptId, out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (entry.Phase == ResidentMilestoneAttemptPhase.Confirmed && !confirmedKeys.Add((entry.DayKey, entry.Target))) return false;
+            byAttemptId.Add(entry.AttemptId, entry);
+        }
+        if (byAttemptId.Count > maxEntries) return false;
+        var entries = byAttemptId.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        var candidate = new ResidentMilestoneAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
+    }
 }

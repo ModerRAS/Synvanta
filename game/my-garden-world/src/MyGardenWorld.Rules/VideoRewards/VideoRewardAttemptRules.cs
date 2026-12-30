@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace MyGardenWorld.Rules.VideoRewards;
 
@@ -58,18 +59,35 @@ public sealed record VideoRewardAttemptTransition(bool Accepted, string Reason, 
 public static class VideoRewardAttemptRules
 {
     public const int MaxKeptAttempts = 500;
+    public const int MaxArchivedAttemptsPerMonth = 500;
     public const int NoRejection = -1;
 
-    public static bool IsValid(VideoRewardAttemptLedger? state)
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateOnly.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    public static bool IsValid(VideoRewardAttemptLedger? state) => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(VideoRewardAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var dailyCounts = new Dictionary<(string, int), int>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
-                || string.IsNullOrWhiteSpace(entry.DayKey)
+                || !IsValidDayKey(entry.DayKey)
                 || !VideoRewardCatalogRules.Entries.Any(e => e.ShareId == entry.ShareId)
                 || entry.Phase is < VideoRewardAttemptPhase.Reserved or > VideoRewardAttemptPhase.Rejected
                 || (entry.Phase == VideoRewardAttemptPhase.Rejected
@@ -90,7 +108,7 @@ public static class VideoRewardAttemptRules
     public static VideoRewardAttemptTransition Reserve(VideoRewardAttemptLedger? state, long attemptId, string dayKey, int shareId, long sentUnixMs)
     {
         if (!IsValid(state)) return Rejected(state, "video-reward-attempt-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || sentUnixMs < 0) return Rejected(state, "video-reward-attempt-input-invalid");
+        if (attemptId <= 0 || !IsValidDayKey(dayKey) || sentUnixMs < 0) return Rejected(state, "video-reward-attempt-input-invalid");
         var entry = VideoRewardCatalogRules.Entries.FirstOrDefault(e => e.ShareId == shareId);
         if (entry is null) return Rejected(state, "video-reward-attempt-unknown-entry");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "video-reward-attempt-id-already-recorded");
@@ -154,6 +172,64 @@ public static class VideoRewardAttemptRules
         for (var i = 0; i < state.Entries.Length; i++) if (state.Entries[i].AttemptId == attemptId) return i;
         return -1;
     }
+
+    public static bool TryPartition(VideoRewardAttemptLedger? state, string? currentDayKey, out VideoRewardAttemptLedger archivable, out VideoRewardAttemptLedger kept)
+    {
+        archivable = VideoRewardAttemptLedger.Empty;
+        kept = VideoRewardAttemptLedger.Empty;
+        if (state is null || !IsValid(state) || !IsValidDayKey(currentDayKey)
+            || !DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var archivableEntries = ImmutableArray.CreateBuilder<VideoRewardAttemptEntry>();
+        var keptEntries = ImmutableArray.CreateBuilder<VideoRewardAttemptEntry>();
+        foreach (var entry in state.Entries)
+        {
+            var terminal = entry.Phase is VideoRewardAttemptPhase.Confirmed or VideoRewardAttemptPhase.Rejected;
+            if (terminal && DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay) && entryDay < currentDay)
+                archivableEntries.Add(entry);
+            else keptEntries.Add(entry);
+        }
+        archivable = new VideoRewardAttemptLedger(archivableEntries.ToImmutable());
+        kept = new VideoRewardAttemptLedger(keptEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(VideoRewardAttemptLedger? existing, IReadOnlyCollection<VideoRewardAttemptEntry>? incoming, out VideoRewardAttemptLedger merged) =>
+        TryMergeArchive(existing, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(VideoRewardAttemptLedger? existing, IReadOnlyCollection<VideoRewardAttemptEntry>? incoming, int maxEntries, out VideoRewardAttemptLedger merged)
+    {
+        merged = VideoRewardAttemptLedger.Empty;
+        if (existing is null || incoming is null || maxEntries < 0 || !IsValid(existing, maxEntries)) return false;
+        if (existing.Entries.Any(e => e.Phase is not (VideoRewardAttemptPhase.Confirmed or VideoRewardAttemptPhase.Rejected))) return false;
+        var byId = new Dictionary<long, VideoRewardAttemptEntry>();
+        foreach (var entry in existing.Entries) byId[entry.AttemptId] = entry;
+        foreach (var entry in incoming)
+        {
+            if (entry is null || entry.AttemptId <= 0 || !IsValidDayKey(entry.DayKey) || entry.SentUnixMs < 0
+                || entry.Phase is not (VideoRewardAttemptPhase.Confirmed or VideoRewardAttemptPhase.Rejected)
+                || !IsValidRejection(entry.Phase, entry.Rejection)
+                || VideoRewardCatalogRules.Entries.All(e => e.ShareId != entry.ShareId)) return false;
+            if (byId.TryGetValue(entry.AttemptId, out var previous))
+            {
+                if (!previous.Equals(entry)) return false;
+                continue;
+            }
+            byId[entry.AttemptId] = entry;
+        }
+        var candidate = new VideoRewardAttemptLedger(byId.Values.OrderBy(e => e.AttemptId).ToImmutableArray());
+        if (!IsValid(candidate, maxEntries)) return false;
+        foreach (var (dayKey, shareId) in byId.Values.Select(e => (e.DayKey, e.ShareId)).Distinct())
+        {
+            var limit = VideoRewardCatalogRules.Entries.First(e => e.ShareId == shareId).DailyLimit;
+            if (byId.Values.Count(e => e.DayKey == dayKey && e.ShareId == shareId && e.Phase == VideoRewardAttemptPhase.Confirmed) > limit) return false;
+        }
+        merged = candidate;
+        return true;
+    }
+
+    private static bool IsValidRejection(VideoRewardAttemptPhase phase, int rejection) =>
+        phase == VideoRewardAttemptPhase.Confirmed ? rejection == NoRejection
+        : rejection is >= (int)VideoRejectionCategory.AlreadyClaimed and <= (int)VideoRejectionCategory.Unknown;
 
     private static VideoRewardAttemptTransition Rejected(VideoRewardAttemptLedger? state, string reason) =>
         new(false, reason, IsValid(state) ? state! : VideoRewardAttemptLedger.Empty);

@@ -33,9 +33,9 @@ public sealed class FileStoreContractTests
         "MainTaskRewardAttemptFileStore", "MainTaskRewardRoundFileStore", "MaterialShopPurchaseAttemptArchiveFileStore", "MaterialShopPurchaseAttemptFileStore",
         "MaterialShopRefreshAttemptArchiveFileStore", "MaterialShopRefreshAttemptFileStore", "MonthFlowerAttemptFileStore", "PalaceOrderReservationFileStore",
         "PalaceOrderShortageFileStore", "PearlDailyFreeAttemptArchiveFileStore", "PearlDailyFreeAttemptFileStore", "PearlHireAttemptFileStore",
-        "ResidentMilestoneAttemptFileStore", "ResidentOrderSubmitAttemptArchiveFileStore", "ResidentOrderSubmitAttemptFileStore", "ShareRewardAttemptFileStore",
+        "ResidentMilestoneAttemptArchiveFileStore", "ResidentMilestoneAttemptFileStore", "ResidentOrderSubmitAttemptArchiveFileStore", "ResidentOrderSubmitAttemptFileStore", "ShareRewardAttemptFileStore",
         "ShareRewardCultivationCooldownFileStore", "SpecialOrderHandinAttemptFileStore", "SpecialOrderStockFreezeFileStore",
-        "SpecialOrderVideoFailureCooldownFileStore", "TeamOrderPaidRenewAttemptFileStore", "VideoRewardAttemptFileStore",
+        "SpecialOrderVideoFailureCooldownFileStore", "TeamOrderPaidRenewAttemptFileStore", "VideoRewardAttemptArchiveFileStore", "VideoRewardAttemptFileStore",
         "WaterwheelBucketAttemptFileStore", "WaterwheelBucketFailureStore", "WaterwheelBucketGenerationFileStore",
         "WeeklyRewardActionCooldownFileStore", "WeeklyRewardClaimAttemptFileStore", "WeeklyRewardRoundBudgetFileStore",
         "YzCallAttemptFileStore"
