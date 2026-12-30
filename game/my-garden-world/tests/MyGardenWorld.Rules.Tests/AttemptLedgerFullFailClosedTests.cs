@@ -1,3 +1,4 @@
+using System.Globalization;
 using MyGardenWorld.Rules.CustomerOrders;
 using MyGardenWorld.Rules.FlowerRack;
 using MyGardenWorld.Rules.GardenLand;
@@ -17,6 +18,10 @@ namespace MyGardenWorld.Rules.Tests;
 public sealed class AttemptLedgerFullFailClosedTests
 {
     private const string Day = "2026-12-28";
+
+    // Distinct canonical day keys for fill entries; base 2025-01-01 keeps every
+    // offset (2..501) clear of the Day constant used for the first entry.
+    private static string FillDay(int i) => new DateOnly(2025, 1, 1).AddDays(i).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     [Fact]
     public void TeamOrderPaidRenew_full_ledger_fails_closed_and_pending_settles()
@@ -124,9 +129,9 @@ public sealed class AttemptLedgerFullFailClosedTests
         var state = ResidentMilestoneAttemptRules.Reserve(ResidentMilestoneAttemptLedger.Empty, 1, Day, 1, 1000).State;
         for (var i = 2; i <= 500; i++)
         {
-            var fill = ResidentMilestoneAttemptRules.Reserve(state, i, $"day-{i}", 1, 1000); Assert.True(fill.Accepted); state = fill.State;
+            var fill = ResidentMilestoneAttemptRules.Reserve(state, i, FillDay(i), 1, 1000); Assert.True(fill.Accepted); state = fill.State;
         }
-        var overflow = ResidentMilestoneAttemptRules.Reserve(state, 501, "day-501", 1, 1000);
+        var overflow = ResidentMilestoneAttemptRules.Reserve(state, 501, FillDay(501), 1, 1000);
         Assert.False(overflow.Accepted);
         Assert.Contains("ledger-full", overflow.Reason);
         var pending = ResidentMilestoneAttemptRules.MarkPending(state, 1);
@@ -164,9 +169,9 @@ public sealed class AttemptLedgerFullFailClosedTests
         var state = VideoRewardAttemptRules.Reserve(VideoRewardAttemptLedger.Empty, 1, Day, 11, 1000).State;
         for (var i = 2; i <= 500; i++)
         {
-            var fill = VideoRewardAttemptRules.Reserve(state, i, $"day-{i}", 11, 1000); Assert.True(fill.Accepted); state = fill.State;
+            var fill = VideoRewardAttemptRules.Reserve(state, i, FillDay(i), 11, 1000); Assert.True(fill.Accepted); state = fill.State;
         }
-        var overflow = VideoRewardAttemptRules.Reserve(state, 501, "day-501", 11, 1000);
+        var overflow = VideoRewardAttemptRules.Reserve(state, 501, FillDay(501), 11, 1000);
         Assert.False(overflow.Accepted);
         Assert.Contains("ledger-full", overflow.Reason);
         var pending = VideoRewardAttemptRules.MarkPending(state, 1);
@@ -244,9 +249,9 @@ public sealed class AttemptLedgerFullFailClosedTests
         var state = FlowerArtFirstShareRules.Reserve(FlowerArtFirstShareLedger.Empty, 1, Day, 1, 0).State;
         for (var i = 2; i <= 500; i++)
         {
-            var fill = FlowerArtFirstShareRules.Reserve(state, i, $"day-{i}", 300000 + i, 0); Assert.True(fill.Accepted); state = fill.State;
+            var fill = FlowerArtFirstShareRules.Reserve(state, i, FillDay(i), 300000 + i, 0); Assert.True(fill.Accepted); state = fill.State;
         }
-        var overflow = FlowerArtFirstShareRules.Reserve(state, 501, "day-501", 300501, 0);
+        var overflow = FlowerArtFirstShareRules.Reserve(state, 501, FillDay(501), 300501, 0);
         Assert.False(overflow.Accepted);
         Assert.Contains("ledger-full", overflow.Reason);
         var pending = FlowerArtFirstShareRules.MarkPending(state, 1);
