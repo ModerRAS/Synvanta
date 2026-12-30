@@ -49,4 +49,11 @@ public sealed class MaterialShopPurchaseAttemptCodecTests
 
     [Fact]
     public void serialize_invalid_throws() => Assert.Throws<ArgumentException>(() => MaterialShopPurchaseAttemptCodec.Serialize(null));
+
+    [Fact]
+    public void deserialize_rejects_non_canonical_day_key()
+    {
+        var json = MaterialShopPurchaseAttemptCodec.Serialize(Sample());
+        Assert.False(MaterialShopPurchaseAttemptCodec.TryDeserialize(json.Replace("2026-12-28", "2026-2-3"), out _, out _));
+    }
 }
