@@ -1,3 +1,4 @@
+using MyGardenWorld.Game.Persistence;
 using MyGardenWorld.Rules.Pearl;
 
 namespace MyGardenWorld.Game.Pearl;
@@ -30,9 +31,11 @@ public sealed class PearlDailyFreeAttemptLocalEntry
     public PearlDailyFreeAttemptCoordinator.CoordinatorOutcome ReserveNext(string dayKey, long sentUnixMs, out long attemptId)
     {
         attemptId = 0;
+        ILedgerLease? liveLease = null;
+        var shardLeases = new List<IDisposable>();
         try
         {
-            using var liveLease = _liveStore.TryAcquireExclusiveLease(out _);
+            liveLease = _liveStore.TryAcquireExclusiveLease(out _);
             if (liveLease is null) return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
             var read = _liveStore.Read();
             if (read.Status == PearlDailyFreeAttemptFileStatus.Invalid
@@ -51,38 +54,30 @@ public sealed class PearlDailyFreeAttemptLocalEntry
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
             { return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable; }
 
-            var leases = new List<IDisposable>();
-            try
+            foreach (var monthKey in monthKeys.OrderBy(m => m, StringComparer.Ordinal))
             {
-                foreach (var monthKey in monthKeys.OrderBy(m => m, StringComparer.Ordinal))
+                IPearlDailyFreeAttemptStore shard;
+                try { shard = _archiveResolver.ForMonth(monthKey); }
+                catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                { return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable; }
+                if (shard is null) return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                var lease = shard.TryAcquireExclusiveLease(out _);
+                if (lease is null) return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                shardLeases.Add(lease);
+                var shardRead = shard.Read();
+                if (shardRead.Status == PearlDailyFreeAttemptFileStatus.Invalid
+                    || (shardRead.Status == PearlDailyFreeAttemptFileStatus.Valid && shardRead.Ledger is null))
+                    return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                if (shardRead.Ledger is not null)
                 {
-                    IPearlDailyFreeAttemptStore shard;
-                    try { shard = _archiveResolver.ForMonth(monthKey); }
-                    catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException)
-                    { return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable; }
-                    if (shard is null) return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                    var lease = shard.TryAcquireExclusiveLease(out _);
-                    if (lease is null) return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                    leases.Add(lease);
-                    var shardRead = shard.Read();
-                    if (shardRead.Status == PearlDailyFreeAttemptFileStatus.Invalid
-                        || (shardRead.Status == PearlDailyFreeAttemptFileStatus.Valid && shardRead.Ledger is null))
+                    if (!PearlDailyFreeAttemptRules.IsValid(shardRead.Ledger, PearlDailyFreeAttemptRules.MaxArchivedAttemptsPerMonth))
                         return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                    if (shardRead.Ledger is not null)
-                    {
-                        if (!PearlDailyFreeAttemptRules.IsValid(shardRead.Ledger, PearlDailyFreeAttemptRules.MaxArchivedAttemptsPerMonth))
-                            return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                        if (shardRead.Ledger.Entries.Any(e => e.Phase is not (PearlDailyFreeAttemptPhase.Confirmed or PearlDailyFreeAttemptPhase.Rejected)))
-                            return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                        if (shardRead.Ledger.Entries.Any(e => string.Equals(e.DayKey, dayKey, StringComparison.Ordinal)))
-                            return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.DayAlreadyAttempted;
-                        foreach (var entry in shardRead.Ledger.Entries) maxAttemptId = Math.Max(maxAttemptId, entry.AttemptId);
-                    }
+                    if (shardRead.Ledger.Entries.Any(e => e.Phase is not (PearlDailyFreeAttemptPhase.Confirmed or PearlDailyFreeAttemptPhase.Rejected)))
+                        return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                    if (shardRead.Ledger.Entries.Any(e => string.Equals(e.DayKey, dayKey, StringComparison.Ordinal)))
+                        return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.DayAlreadyAttempted;
+                    foreach (var entry in shardRead.Ledger.Entries) maxAttemptId = Math.Max(maxAttemptId, entry.AttemptId);
                 }
-            }
-            finally
-            {
-                foreach (var lease in leases) lease.Dispose();
             }
 
             if (maxAttemptId == long.MaxValue) return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable;
@@ -105,6 +100,11 @@ public sealed class PearlDailyFreeAttemptLocalEntry
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         { return PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable; }
+        finally
+        {
+            for (var i = shardLeases.Count - 1; i >= 0; i--) shardLeases[i].Dispose();
+            liveLease?.Dispose();
+        }
     }
 
     private static bool TryWriteVerified(IPearlDailyFreeAttemptStore store, PearlDailyFreeAttemptLedger state)

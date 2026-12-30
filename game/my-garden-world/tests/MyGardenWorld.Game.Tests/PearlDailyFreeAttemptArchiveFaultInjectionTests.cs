@@ -16,7 +16,7 @@ public sealed class PearlDailyFreeAttemptArchiveFaultInjectionTests
 
     private static PearlDailyFreeAttemptLedger Ledger(params PearlDailyFreeAttemptEntry[] entries) => new(entries.ToImmutableArray());
 
-    private sealed class FaultStore : IPearlDailyFreeAttemptStore
+    private class FaultStore : IPearlDailyFreeAttemptStore
     {
         public PearlDailyFreeAttemptLedger? Current;
         public Exception? ThrowOnAcquire;
@@ -33,7 +33,7 @@ public sealed class PearlDailyFreeAttemptArchiveFaultInjectionTests
                 : new(PearlDailyFreeAttemptFileStatus.Valid, Current, null);
         }
 
-        public bool Write(PearlDailyFreeAttemptLedger ledger)
+        public virtual bool Write(PearlDailyFreeAttemptLedger ledger)
         {
             WriteCount++;
             if (ThrowOnWrite is not null) throw ThrowOnWrite;
@@ -54,6 +54,19 @@ public sealed class PearlDailyFreeAttemptArchiveFaultInjectionTests
         {
             private Action? _release = release;
             public void Dispose() => Interlocked.Exchange(ref _release, null)?.Invoke();
+        }
+    }
+
+    /// <summary>Live store whose Write probes whether the given shard stores are still
+    /// lease-held at write time (the ReserveNext single-try invariant).</summary>
+    private sealed class WriteProbeStore : FaultStore
+    {
+        public Func<IReadOnlyList<bool>>? ProbeOnWrite;
+        public IReadOnlyList<bool>? ShardLeaseBusyDuringWrite;
+        public override bool Write(PearlDailyFreeAttemptLedger ledger)
+        {
+            if (ProbeOnWrite is not null) ShardLeaseBusyDuringWrite = ProbeOnWrite();
+            return base.Write(ledger);
         }
     }
 
@@ -262,5 +275,37 @@ public sealed class PearlDailyFreeAttemptArchiveFaultInjectionTests
         Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Unavailable, entry.ReserveNext("2026-02-01", 2000, out var attemptId));
         Assert.Equal(0, attemptId);
         Assert.False(live.LeaseHeld);
+    }
+
+    [Fact]
+    public void ReserveNextHoldsShardLeasesDuringLiveWriteAndReadBack()
+    {
+        var live = new WriteProbeStore { Current = Ledger() };
+        var resolver = new FaultResolver();
+        var jan = new FaultStore { Current = Ledger(Entry(1, "2026-01-15")) };
+        var dec = new FaultStore { Current = Ledger(Entry(2, "2025-12-20")) };
+        resolver.Stores["2026-01"] = jan;
+        resolver.Stores["2025-12"] = dec;
+        live.ProbeOnWrite = () => new[] { jan, dec }.Select(s => s.TryAcquireExclusiveLease(out _) is null).ToArray();
+        var entry = new PearlDailyFreeAttemptLocalEntry(live, resolver);
+        Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.Reserved, entry.ReserveNext("2026-02-01", 2000, out var attemptId));
+        Assert.Equal(3, attemptId);
+        Assert.NotNull(live.ShardLeaseBusyDuringWrite);
+        Assert.All(live.ShardLeaseBusyDuringWrite!, busy => Assert.True(busy));
+        AssertLeasesReleased(live, jan, dec);
+    }
+
+    [Fact]
+    public void ReserveNextDuplicateDayReleasesAllShardLeases()
+    {
+        var live = new FaultStore { Current = Ledger() };
+        var resolver = new FaultResolver();
+        var jan = new FaultStore { Current = Ledger(Entry(1, "2026-02-01")) };
+        resolver.Stores["2026-01"] = jan;
+        var entry = new PearlDailyFreeAttemptLocalEntry(live, resolver);
+        Assert.Equal(PearlDailyFreeAttemptCoordinator.CoordinatorOutcome.DayAlreadyAttempted, entry.ReserveNext("2026-02-01", 2000, out var attemptId));
+        Assert.Equal(0, attemptId);
+        Assert.Equal(0, live.WriteCount);
+        AssertLeasesReleased(live, jan);
     }
 }
