@@ -19,14 +19,14 @@
 | [account-session-and-sync.md](account-session-and-sync.md) | 账号登录、区服、会话、同步合并、版本与停止边界。区服只取登录返回；每次启动/重连重新登录并取权威同步；`lazySync` 是会计入预算的读请求；旧无限流默认值不继承。 |
 | [console-and-runtime.md](console-and-runtime.md) | 本机网页控制台、单轮/启停、账号与凭据。默认仅本机单实例；凭据只写不读、加密保存；删除或重置前先确认已停；旧源码并行上限不限的默认值不继承。 |
 | [persistence-limits.md](persistence-limits.md) | 持久化边界保证：账本单文件 1 MiB（UTF-8 字节）与严格 JSON 深度 8 的适用入口；非账本 JSON 入口不在此保证范围内。 |
-| [experience-guard.md](experience-guard.md) | 等级布防（protect/follow）、经验估算与单次领取的容量检查。估算未知、收益上界触线即阻断；follow 在异常跳级时熔断；不能因本地估算像 0 就放行。仅 decimal 阈值/无状态判定、follow 安全阀与不可变状态转移/锁存/重布防纯规则已落地；持久存储/受信观察/完整联合状态机/接入/实机未做。 |
+| [experience-guard.md](experience-guard.md) | 等级布防（protect/follow）、经验估算与单次领取的容量检查。估算未知、收益上界触线即阻断；follow 在异常跳级时熔断；不能因本地估算像 0 就放行。仅 decimal 阈值/无状态判定、follow 安全阀与不可变状态转移/锁存/重布防纯规则已落地；follow 状态持久化链（Codec/Store/Coordinator/Host 注册）已落地；受信观察/protect 持久化/完整联合状态机/接入/实机未做。 |
 
 ### 2.2 领取与到达型奖励
 
 | 文档 | 覆盖内容与最重要的限制 |
 | --- | --- |
 | [sign-in.md](sign-in.md) | 每日签到与累计签到档。只允许 `gs.sign.sign {patchDay:null}` 与 `gs.sign.recvGradeRwd {gradeIdx}`；永不付费补签；账本/配置/今日状态不明零动作；单轮默认 5、失败冷却 10 分钟。建议作为第一条纵向写动作试点。 |
-| [mail.md](mail.md) | 邮件附件领取。普通只准 `gs.mail.pick`，不自动删/标记已读；临期优先、每轮默认 8 封、普通失败冷却 10 分钟；经验保护命中或剩余容量未知延后；旧 24 小时临期绕过保护不得继承。已落地本地结构/退件筛查、c_mail/c_rwd 只读投影、过期/经验估算线索与默认禁用纯预检（升序、逐封 ExperienceGuard、临期不放行、8封剪枝）；尚无持久意图/尝试/冷却、发送回执确认、Game/Host 或实机。 |
+| [mail.md](mail.md) | 邮件附件领取。普通只准 `gs.mail.pick`，不自动删/标记已读；临期优先、每轮默认 8 封、普通失败冷却 10 分钟；经验保护命中或剩余容量未知延后；旧 24 小时临期绕过保护不得继承。已落地本地结构/退件筛查、c_mail/c_rwd 只读投影、过期/经验估算线索与默认禁用纯预检（升序、逐封 ExperienceGuard、临期不放行、8封剪枝）；持久尝试链（MailAttemptRules/Codec/FileStore/Coordinator、回执评估器）与 Host 注册已落地；发送回执确认（真实传输）/实机未做。 |
 | [daily-task.md](daily-task.md) | 每日任务领取与宝箱。只准 `gs.taskDly.recv`、`recvBox`；不自动 `enter`；须 complete、canReceive、未领且账本已知；旧普通轮默认每轮 12 个及失败后继续不继承为默认。纯规则配置/扫描/默认禁用的单任务规划与回证已落地；Game 适配器/宿主 SQLite 临时库闭环已落地；真实传输/实机未做。 |
 | [weekly-and-growth-rewards.md](weekly-and-growth-rewards.md) | 周活跃、成长积分宝箱、等级奖励、成长节点四族到达型奖励。四类写开关全部默认关；先周活跃刷新再算宝箱，合计后受单轮上限约束；等级/进度未知不发；不按理论值遍历历史。 |
 | [achievements.md](achievements.md) | 成就只读扫描与受控领取门。写动作默认关、一次只允许一个白名单内达标未领的成就；旧 12 个批准 ID 固定白名单，排除购买/视频/元宝组；只认同组计数恰好加 1 的确认。 |
@@ -38,8 +38,8 @@
 | --- | --- |
 | [video-rewards.md](video-rewards.md) | 七个视频/分享激励入口。旧代码是绕过广告的 `gs.usr.share opType:1` 路径，新实现**禁止复用绕过广告的方式**，7 项默认全关；需平台允许的真实凭证流程且经实机验证。同份额度 60 秒最小间隔、未知不重发。 |
 | [share-rewards.md](share-rewards.md) | 升级分享、首次制作花艺品分享、培育成功分享（shareId 7）。三者旧默认 true 都不得继承；新默认关。等级仅可信升级当次且每日最多 3；首次花艺按 artId 终身一次、单轮 1、每日 5；培育只认 status=2 且未领分享，单轮 1、每日 3、失败冷却 30 分钟。 |
-| [activity-rewards.md](activity-rewards.md) | 活动奖励的旧自动化范围只覆盖「为紫打call」`gs.actYzCall.dailyRecv {batchId}`；不做通用活动框架或宫殿活动。同 batchId 同上海自然日至多一次，成功/失败都停，新实现先关并需先落盘意图。仅只读定位/默认禁用纯预检已落地；耐久尝试/发送/Game/实机未做。 |
-| [cyclic-story-and-note.md](cyclic-story-and-note.md) | 轮回故事订单与轮回便签。【当前实现】两模块均有纯规则与本地尝试账本/协调器；故事已有默认关闭候选/准入预检、受保护 Pending→InFlight、只读资格复核、惰性 recvOrderRwd 两字段视图/规范 JSON 严格解析与匹配；便签已有默认关闭候选/准入/预检、显式在途/确认/Unknown解决、绑定证据确认/解决、正确性归档与修补、显式同意覆盖策略、证据旁车协作租约及损坏旁车人工隔离。仍仅本地协作文件，无真实传输/Host接线/权威服务端验证/奖励到账，也未完成故事奖励回执证据或真实引擎接入。 |
+| [activity-rewards.md](activity-rewards.md) | 活动奖励的旧自动化范围只覆盖「为紫打call」`gs.actYzCall.dailyRecv {batchId}`；不做通用活动框架或宫殿活动。同 batchId 同上海自然日至多一次，成功/失败都停，新实现先关并需先落盘意图。只读定位/默认禁用纯预检、耐久尝试链（YzCallAttemptRules/Codec/FileStore/Coordinator、回执评估器）、月分片归档与 Host 注册已落地；发送/实机未做。 |
+| [cyclic-story-and-note.md](cyclic-story-and-note.md) | 轮回故事订单与轮回便签。【当前实现】两模块均有纯规则与本地尝试账本/协调器；故事已有默认关闭候选/准入预检、受保护 Pending→InFlight、只读资格复核、惰性 recvOrderRwd 两字段视图/规范 JSON 严格解析与匹配；便签已有默认关闭候选/准入/预检、显式在途/确认/Unknown解决、绑定证据确认/解决、正确性归档与修补、显式同意覆盖策略、证据旁车协作租约及损坏旁车人工隔离。两模块的尝试账本与 Host 注册已落地（CyclicAttempt/CyclicNote/CyclicStory 组合，含显式关闭周期集合归档）；仍仅本地协作文件，无真实传输/权威服务端验证/奖励到账，也未完成故事奖励回执证据或真实引擎接入。 |
 
 ### 2.4 花园经营
 
@@ -86,11 +86,11 @@
 
 实现状态不在文档中冒充完成；每项通过后由对应提交、测试报告和 [重写进度](../progress.md) 记录给出证据。
 
-## 5. Phase 5 审核状态（2026-12-28）
+## 5. Phase 5 审核状态（2026-12-31）
 
 > 本节是给审核人的现状快照，数字以实际构建/测试输出为准；逐轮证据见 [重写进度](../progress.md)。
 
-- **已落地（纯 C#/.NET 10，无真实连接）**：27 篇玩法文档齐备；各玩法持久化链（`*AttemptRules` / `*Codec` / `*FileStore` / `*Coordinator` / Host 组合，43 个账本存储全部已组合）已落地，统一失败关闭（满 500 账本拒绝、租约忙不可用、写后回读）；只读控制台 `MyGardenWorld.Console`（`status` 扫描 43 账本 + `serve` 本机回环只读状态页 `127.0.0.1:43722`，单实例归属探测）。
-- **验证证据**：`game/my-garden-world/MyGardenWorld.slnx` Release 构建 0 警告 0 错误；全量测试 1856 通过 / 0 失败 / 0 跳过（Rules.Tests 1127 + Game.Tests 729）。审核整改已硬化持久化与状态页：全部 `*FileStore` 写路径 `WriteThrough` + `Flush(flushToDisk: true)`、Read 直接打开文件（仅 `FileNotFoundException`/`DirectoryNotFoundException` 判 Missing）、MaterialShopRefresh 严格 `IsValid`/Codec 去重与枚举校验、状态页 JSON 指纹校验与 404 不扫描、Host 组合走 `RegisterFileStoreOnce`。
+- **已落地（纯 C#/.NET 10，无真实连接）**：27 篇玩法文档齐备；27 个玩法领域均有 `Rules`+`Game` 代码与 Host 组合（50 个组合），各玩法持久化链（`*AttemptRules` / `*Codec` / `*FileStore` / `*Coordinator`）已落地，统一失败关闭（满 500 账本拒绝、租约忙不可用、写后回读）；账本归档已按批落地：A 组（DailyTask/ResidentMilestone）、B 组（ResidentMilestone/VideoReward 月分片）、C 组（YzCallAttempt 月分片）与模型 A 三本（WeeklyRewardClaim/CyclicNote/CyclicStory 显式关闭周期集合、hex 编码分片名）；只读控制台 `MyGardenWorld.Console`（`status` 扫描账本 + `serve` 本机回环只读状态页 `127.0.0.1:43722`，单实例归属探测）。
+- **验证证据**：`game/my-garden-world/MyGardenWorld.slnx` Release 构建 0 警告 0 错误；全量测试 4096 通过 / 0 失败 / 0 跳过；`Synvanta.Automation.slnx` Release 构建 0 警告 0 错误，全量 175 通过 / 0 失败。审核整改已硬化持久化与状态页：全部 `*FileStore` 写路径 `WriteThrough` + `Flush(flushToDisk: true)`、Read 直接打开文件（仅 `FileNotFoundException`/`DirectoryNotFoundException` 判 Missing）、MaterialShopRefresh 严格 `IsValid`/Codec 去重与枚举校验、状态页 JSON 指纹校验与 404 不扫描、Host 组合走 `RegisterFileStoreOnce`。
 - **共同未完成（需批准后才做）**：真实会话/传输/登录、同步状态接入、任何写动作发送与实机验收——31 个切片的剩余缺口都是这一项；全部写动作默认关闭。
 - **审核前待确认**：① 是否批准 Phase 5 进入真实游戏接入（传输/登录实现与实机预算）；② 账号/凭据写入面（C-04/C-05 加密与只写不读）的产品形态；③ 并行上限与运行模式（C-10/C-11/C-17）的默认取值。未批准前不接入真实游戏、不发送任何请求。
