@@ -80,6 +80,10 @@ public sealed class FlowerRackSellAttemptLocalEntry
             var liveRead = Read(_live);
             if (liveRead is null || liveRead.Status == FlowerRackSellAttemptFileStatus.Invalid)
                 return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
+            if (liveRead.Status == FlowerRackSellAttemptFileStatus.Valid && liveRead.Ledger is null)
+                return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
+            if (liveRead.Ledger is not null && !FlowerRackSellAttemptRules.IsValid(liveRead.Ledger))
+                return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
             var allLedgers = new List<FlowerRackSellAttemptLedger>();
             if (liveRead.Ledger is not null) allLedgers.Add(liveRead.Ledger);
             long max = liveRead.Ledger is { Entries.Length: > 0 } ? liveRead.Ledger.Entries.Max(e => e.AttemptId) : 0;
@@ -88,8 +92,14 @@ public sealed class FlowerRackSellAttemptLocalEntry
                 var shardRead = Read(shard);
                 if (shardRead is null || shardRead.Status == FlowerRackSellAttemptFileStatus.Invalid)
                     return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                if (shardRead.Status == FlowerRackSellAttemptFileStatus.Valid && shardRead.Ledger is null)
+                    return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
                 if (shardRead.Ledger is not null)
                 {
+                    if (!FlowerRackSellAttemptRules.IsValid(shardRead.Ledger, FlowerRackSellAttemptRules.MaxArchivedAttemptsPerMonth))
+                        return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                    if (shardRead.Ledger.Entries.Any(e => e.Phase is not (FlowerRackSellAttemptPhase.Confirmed or FlowerRackSellAttemptPhase.Rejected)))
+                        return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
                     allLedgers.Add(shardRead.Ledger);
                     if (shardRead.Ledger.Entries.Length > 0)
                         max = Math.Max(max, shardRead.Ledger.Entries.Max(e => e.AttemptId));
@@ -119,7 +129,7 @@ public sealed class FlowerRackSellAttemptLocalEntry
             attemptId = nextId;
             return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Reserved;
         }
-        catch (Exception ex) when (IsExpectedStoreException(ex))
+        catch (Exception)
         {
             return FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable;
         }

@@ -11,6 +11,13 @@ public sealed class FlowerRackSellAttemptLocalEntryTests
     private static FlowerRackSellAttemptEntry Confirmed(long attemptId, string dayKey, string sellKey) =>
         new(attemptId, dayKey, sellKey, 1, 1000 + attemptId, FlowerRackSellAttemptPhase.Confirmed, -1);
 
+    private static FlowerRackSellAttemptEntry Entry(long attemptId, string dayKey, string sellKey,
+        FlowerRackSellAttemptPhase phase, int rejection = FlowerRackSellAttemptRules.NoRejection) =>
+        new(attemptId, dayKey, sellKey, 1, 1000 + attemptId, phase, rejection);
+
+    private static FlowerRackSellAttemptLedger Ledger(params FlowerRackSellAttemptEntry[] entries) =>
+        new(ImmutableArray.Create(entries));
+
     [Fact]
     public void archive_then_reserve_next_uses_archived_high_water_mark()
     {
@@ -138,6 +145,104 @@ public sealed class FlowerRackSellAttemptLocalEntryTests
 
         Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
             entry.ReserveNext("2026-12-28", "sell-1", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_live_with_non_increasing_ids_without_writing()
+    {
+        var live = new InMemorySellStore(Ledger(
+            Entry(2, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Confirmed),
+            Entry(1, "2026-12-27", "sell-2", FlowerRackSellAttemptPhase.Confirmed)));
+        var entry = new FlowerRackSellAttemptLocalEntry(live, new InMemoryArchiveResolver());
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(new long[] { 2, 1 }, live.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_live_with_duplicate_business_key_without_writing()
+    {
+        var live = new InMemorySellStore(Ledger(
+            Entry(1, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Confirmed),
+            Entry(2, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Confirmed)));
+        var entry = new FlowerRackSellAttemptLocalEntry(live, new InMemoryArchiveResolver());
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(2, live.Ledger!.Entries.Length);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_live_over_500_without_writing()
+    {
+        var entries = Enumerable.Range(1, FlowerRackSellAttemptRules.MaxKeptAttempts + 1)
+            .Select(i => Entry(i, "2026-12-27", "sell-" + i, FlowerRackSellAttemptPhase.Confirmed)).ToArray();
+        var live = new InMemorySellStore(Ledger(entries));
+        var entry = new FlowerRackSellAttemptLocalEntry(live, new InMemoryArchiveResolver());
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(FlowerRackSellAttemptRules.MaxKeptAttempts + 1, live.Ledger!.Entries.Length);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_shard_with_non_increasing_ids_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        resolver.ForMonth("2026-12").Write(Ledger(
+            Entry(2, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Confirmed),
+            Entry(1, "2026-12-27", "sell-2", FlowerRackSellAttemptPhase.Confirmed)));
+        var live = new InMemorySellStore();
+        var entry = new FlowerRackSellAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_shard_with_duplicate_business_key_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        resolver.ForMonth("2026-12").Write(Ledger(
+            Entry(1, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Confirmed),
+            Entry(2, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Rejected, (int)FlowerRackSellRejectionCategory.NoMatureItem)));
+        var live = new InMemorySellStore();
+        var entry = new FlowerRackSellAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_shard_over_500_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        var entries = Enumerable.Range(1, FlowerRackSellAttemptRules.MaxArchivedAttemptsPerMonth + 1)
+            .Select(i => Entry(i, "2026-12-27", "sell-" + i, FlowerRackSellAttemptPhase.Confirmed)).ToArray();
+        resolver.ForMonth("2026-12").Write(Ledger(entries));
+        var live = new InMemorySellStore();
+        var entry = new FlowerRackSellAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_shard_containing_non_terminal_phase_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        resolver.ForMonth("2026-12").Write(Ledger(
+            Entry(1, "2026-12-27", "sell-1", FlowerRackSellAttemptPhase.Pending)));
+        var live = new InMemorySellStore();
+        var entry = new FlowerRackSellAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackSellAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "sell-new", 1, 2000, out var attemptId));
         Assert.Equal(0L, attemptId);
         Assert.Null(live.Ledger);
     }

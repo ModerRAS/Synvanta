@@ -99,6 +99,104 @@ public sealed class FlowerRackMakeAttemptLocalEntryTests
     }
 
     [Fact]
+    public void reserve_next_reports_unavailable_for_valid_live_with_non_increasing_ids_without_writing()
+    {
+        var live = new InMemoryMakeAttemptStore(Ledger(
+            Entry(2, "2026-12-27", 1, FlowerRackMakeAttemptPhase.Confirmed),
+            Entry(1, "2026-12-27", 2, FlowerRackMakeAttemptPhase.Confirmed)));
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, new InMemoryArchiveResolver());
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 42, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(new long[] { 2, 1 }, live.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_live_with_duplicate_business_key_without_writing()
+    {
+        var live = new InMemoryMakeAttemptStore(Ledger(
+            Entry(1, "2026-12-27", 42, FlowerRackMakeAttemptPhase.Confirmed),
+            Entry(2, "2026-12-27", 42, FlowerRackMakeAttemptPhase.Confirmed)));
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, new InMemoryArchiveResolver());
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 99, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(2, live.Ledger!.Entries.Length);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_live_over_500_without_writing()
+    {
+        var entries = Enumerable.Range(1, FlowerRackMakeAttemptRules.MaxKeptAttempts + 1)
+            .Select(i => Entry(i, "2026-12-27", i, FlowerRackMakeAttemptPhase.Confirmed)).ToArray();
+        var live = new InMemoryMakeAttemptStore(Ledger(entries));
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, new InMemoryArchiveResolver());
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 999999, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(FlowerRackMakeAttemptRules.MaxKeptAttempts + 1, live.Ledger!.Entries.Length);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_shard_with_non_increasing_ids_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        ((InMemoryMakeAttemptStore)resolver.ForMonth("2026-12")).Write(Ledger(
+            Entry(2, "2026-12-27", 1, FlowerRackMakeAttemptPhase.Confirmed),
+            Entry(1, "2026-12-27", 2, FlowerRackMakeAttemptPhase.Confirmed)));
+        var live = new InMemoryMakeAttemptStore();
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 42, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_shard_with_duplicate_business_key_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        ((InMemoryMakeAttemptStore)resolver.ForMonth("2026-12")).Write(Ledger(
+            Entry(1, "2026-12-27", 42, FlowerRackMakeAttemptPhase.Confirmed),
+            Entry(2, "2026-12-27", 42, FlowerRackMakeAttemptPhase.Rejected, (int)FlowerRackMakeRejectionCategory.NoMaterial)));
+        var live = new InMemoryMakeAttemptStore();
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 99, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_valid_shard_over_500_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        var entries = Enumerable.Range(1, FlowerRackMakeAttemptRules.MaxArchivedAttemptsPerMonth + 1)
+            .Select(i => Entry(i, "2026-12-27", i, FlowerRackMakeAttemptPhase.Confirmed)).ToArray();
+        ((InMemoryMakeAttemptStore)resolver.ForMonth("2026-12")).Write(Ledger(entries));
+        var live = new InMemoryMakeAttemptStore();
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 999999, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
+    public void reserve_next_reports_unavailable_for_shard_containing_non_terminal_phase_without_writing()
+    {
+        var resolver = new InMemoryArchiveResolver();
+        ((InMemoryMakeAttemptStore)resolver.ForMonth("2026-12")).Write(Ledger(
+            Entry(1, "2026-12-27", 1, FlowerRackMakeAttemptPhase.Pending)));
+        var live = new InMemoryMakeAttemptStore();
+        var entry = new FlowerRackMakeAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 42, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
+    [Fact]
     public void reserve_next_reports_unavailable_at_long_max_value()
     {
         var resolver = new InMemoryArchiveResolver();

@@ -38,28 +38,34 @@ public sealed class FlowerRackMakeAttemptLocalEntry
             }
 
             var liveRead = Read(_live);
-            if (liveRead is null || liveRead.Status == FlowerRackMakeAttemptFileStatus.Invalid) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+            if (liveRead is null || liveRead.Status == FlowerRackMakeAttemptFileStatus.Invalid
+                || (liveRead.Status == FlowerRackMakeAttemptFileStatus.Valid && liveRead.Ledger is null))
+                return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
             if (liveRead.Ledger is not null && !FlowerRackMakeAttemptRules.IsValid(liveRead.Ledger)) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
             long max = liveRead.Ledger is { Entries.Length: > 0 } ? liveRead.Ledger.Entries.Max(e => e.AttemptId) : 0;
+            var shardLedgers = new List<FlowerRackMakeAttemptLedger?>();
             foreach (var (_, shard) in shards)
             {
                 var shardRead = Read(shard);
-                if (shardRead is null || shardRead.Status == FlowerRackMakeAttemptFileStatus.Invalid) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                if (shardRead is null || shardRead.Status == FlowerRackMakeAttemptFileStatus.Invalid
+                    || (shardRead.Status == FlowerRackMakeAttemptFileStatus.Valid && shardRead.Ledger is null))
+                    return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
                 if (shardRead.Ledger is not null)
                 {
                     if (!FlowerRackMakeAttemptRules.IsValid(shardRead.Ledger, FlowerRackMakeAttemptRules.MaxArchivedAttemptsPerMonth)) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                    if (shardRead.Ledger.Entries.Any(e => e.Phase is not (FlowerRackMakeAttemptPhase.Confirmed or FlowerRackMakeAttemptPhase.Rejected))) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                    shardLedgers.Add(shardRead.Ledger);
                     if (shardRead.Ledger.Entries.Length > 0) max = Math.Max(max, shardRead.Ledger.Entries.Max(e => e.AttemptId));
                 }
+                else shardLedgers.Add(null);
             }
 
             var liveLedger = liveRead.Ledger ?? FlowerRackMakeAttemptLedger.Empty;
             if (liveLedger.Entries.Any(e => e.DayKey == dayKey && e.ArtId == artId))
                 return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.ArtDayAlreadyAttempted;
-            foreach (var (_, shard) in shards)
+            foreach (var shardLedger in shardLedgers)
             {
-                var shardRead = Read(shard);
-                if (shardRead is null || shardRead.Status == FlowerRackMakeAttemptFileStatus.Invalid) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                if (shardRead.Ledger is not null && shardRead.Ledger.Entries.Any(e => e.DayKey == dayKey && e.ArtId == artId))
+                if (shardLedger is not null && shardLedger.Entries.Any(e => e.DayKey == dayKey && e.ArtId == artId))
                     return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.ArtDayAlreadyAttempted;
             }
             if (max == long.MaxValue) return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
@@ -80,7 +86,7 @@ public sealed class FlowerRackMakeAttemptLocalEntry
             attemptId = nextId;
             return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Reserved;
         }
-        catch (Exception ex) when (IsExpectedStoreException(ex))
+        catch (Exception)
         {
             return FlowerRackMakeAttemptCoordinator.CoordinatorOutcome.Unavailable;
         }
