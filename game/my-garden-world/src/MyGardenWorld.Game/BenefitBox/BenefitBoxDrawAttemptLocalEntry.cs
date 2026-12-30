@@ -44,6 +44,17 @@ public enum BenefitBoxDrawAttemptArchiveTrigger
 /// <see cref="BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable"/> and
 /// writes nothing; retrying after the lease is released is safe and never creates a
 /// duplicate AttemptId, because the retry re-reads the whole-history maximum.
+/// <para>
+/// The same whole-history view also enforces the per-(DayKey, DrawNo) uniqueness rule:
+/// while every lease is held, the shard ledgers are retained and checked together with
+/// the live ledger. If the live ledger or any shard already holds an entry for the
+/// requested (dayKey, drawNo), <see cref="ReserveNext"/> reports
+/// <see cref="BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted"/>
+/// with attemptId 0 and writes nothing. A shard read that is invalid, over its monthly
+/// cap, or holds a non-Confirmed (non-terminal) entry is likewise rejected as
+/// <see cref="BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable"/> before
+/// any write, since archive shards only ever hold Confirmed entries.
+/// </para>
 /// </summary>
 public sealed class BenefitBoxDrawAttemptLocalEntry
 {
@@ -93,15 +104,38 @@ public sealed class BenefitBoxDrawAttemptLocalEntry
             var liveRead = Read(_live);
             if (liveRead is null || liveRead.Status == BenefitBoxDrawAttemptFileStatus.Invalid)
                 return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable;
+            if (liveRead.Status == BenefitBoxDrawAttemptFileStatus.Valid && liveRead.Ledger is null)
+                return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable;
             long max = liveRead.Ledger is { Entries.Length: > 0 } ? liveRead.Ledger.Entries.Max(e => e.AttemptId) : 0;
+            var shardLedgers = new List<BenefitBoxDrawAttemptLedger>();
             foreach (var (_, shard) in shards)
             {
                 var shardRead = Read(shard);
                 if (shardRead is null || shardRead.Status == BenefitBoxDrawAttemptFileStatus.Invalid)
                     return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable;
-                if (shardRead.Ledger is not null && shardRead.Ledger.Entries.Length > 0)
+                if (shardRead.Status == BenefitBoxDrawAttemptFileStatus.Valid && shardRead.Ledger is null)
+                    return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                if (shardRead.Ledger is not null)
+                {
+                    // Archive shards hold Confirmed (terminal) entries only, under the
+                    // monthly cap. Anything else means the shard cannot be trusted for
+                    // the whole-history check, so fail closed before writing.
+                    if (!BenefitBoxDrawAttemptRules.IsValid(shardRead.Ledger,
+                            BenefitBoxDrawAttemptRules.MaxArchivedAttemptsPerMonth)
+                        || shardRead.Ledger.Entries.Any(e => e.Phase != BenefitBoxDrawAttemptPhase.Confirmed))
+                        return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable;
+                    shardLedgers.Add(shardRead.Ledger);
+                }
+                if (shardRead.Ledger is { Entries.Length: > 0 })
                     max = Math.Max(max, shardRead.Ledger.Entries.Max(e => e.AttemptId));
             }
+            // Uniqueness is per (DayKey, DrawNo) across the whole history, not just the
+            // live ledger: an archived Confirmed entry must still block a re-reserve of
+            // the same day and draw number. Check live and every retained shard ledger
+            // before any write, so a rejected call leaves live untouched.
+            if (liveRead.Ledger?.Entries.Any(e => e.DayKey == dayKey && e.DrawNo == drawNo) == true
+                || shardLedgers.Any(ledger => ledger.Entries.Any(e => e.DayKey == dayKey && e.DrawNo == drawNo)))
+                return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted;
             if (max == long.MaxValue) return BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable;
 
             var nextId = max + 1;

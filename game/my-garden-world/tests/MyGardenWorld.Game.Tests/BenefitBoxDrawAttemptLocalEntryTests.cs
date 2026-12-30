@@ -196,6 +196,178 @@ public sealed class BenefitBoxDrawAttemptLocalEntryTests
         Assert.Equal(Enumerable.Range(1, count).Select(i => (long)i).ToArray(), ids.OrderBy(id => id).ToArray());
     }
 
+    private static BenefitBoxDrawAttemptEntry Pending(long attemptId, string dayKey, long drawNo) =>
+        new(attemptId, dayKey, drawNo, 1000 + attemptId, BenefitBoxDrawAttemptPhase.Pending, -1);
+
+    [Fact]
+    public void reserve_next_after_archiving_old_day_confirmed_rejects_same_day_and_draw_no_without_writing_live()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bb-entry-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var storage = new FileSystemLedgerStorage();
+            var live = new BenefitBoxDrawAttemptFileStore(Path.Combine(dir, "live.json"), storage);
+            var resolver = new BenefitBoxDrawAttemptArchiveFileResolver(Path.Combine(dir, "archive.json"), storage, path => new BenefitBoxDrawAttemptArchiveFileStore(path, storage));
+            var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+            Assert.True(live.Write(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Confirmed(1, "2026-12-27", 1)))));
+
+            Assert.Equal(BenefitBoxDrawAttemptArchiveCoordinator.ArchiveOutcome.Archived,
+                entry.Archive("2026-12-28", BenefitBoxDrawAttemptArchiveTrigger.CrossDay));
+            Assert.Empty(live.Read().Ledger!.Entries);
+            var liveBefore = File.ReadAllText(live.FullPath);
+
+            // The only copy of (2026-12-27, 1) now lives in the 2026-12 shard. Re-reserving
+            // it must be rejected, not re-reserved at max + 1, and the live file must not be written.
+            Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted,
+                entry.ReserveNext("2026-12-27", 1, 3000, out var attemptId));
+            Assert.Equal(0L, attemptId);
+            Assert.Equal(liveBefore, File.ReadAllText(live.FullPath));
+            Assert.Empty(live.Read().Ledger!.Entries);
+
+            // A rejection consumes no id: the next fresh reservation still uses the archived high-water mark.
+            Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Reserved,
+                entry.ReserveNext("2026-12-28", 1, 3000, out var nextId));
+            Assert.Equal(2L, nextId);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void reserve_next_rejects_duplicate_key_across_multiple_month_shards_and_keeps_high_water_mark()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bb-entry-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var storage = new FileSystemLedgerStorage();
+            var live = new BenefitBoxDrawAttemptFileStore(Path.Combine(dir, "live.json"), storage);
+            var resolver = new BenefitBoxDrawAttemptArchiveFileResolver(Path.Combine(dir, "archive.json"), storage, path => new BenefitBoxDrawAttemptArchiveFileStore(path, storage));
+            var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+            Assert.True(live.Write(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(
+                Confirmed(1, "2026-11-30", 1),
+                Confirmed(2, "2026-12-27", 1),
+                Confirmed(3, "2026-12-27", 2)))));
+
+            Assert.Equal(BenefitBoxDrawAttemptArchiveCoordinator.ArchiveOutcome.Archived,
+                entry.Archive("2026-12-28", BenefitBoxDrawAttemptArchiveTrigger.Manual));
+            Assert.Equal("2026-11,2026-12", string.Join(",", resolver.KnownMonthKeys()));
+            Assert.Empty(live.Read().Ledger!.Entries);
+
+            // Each duplicate lives in a different monthly shard; both must block.
+            Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted,
+                entry.ReserveNext("2026-11-30", 1, 3000, out var novemberId));
+            Assert.Equal(0L, novemberId);
+            Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted,
+                entry.ReserveNext("2026-12-27", 2, 3000, out var decemberId));
+            Assert.Equal(0L, decemberId);
+            Assert.Empty(live.Read().Ledger!.Entries);
+
+            // High-water mark is still 3 across both shards.
+            Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Reserved,
+                entry.ReserveNext("2026-12-28", 1, 3000, out var nextId));
+            Assert.Equal(4L, nextId);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void reserve_next_rejects_invalid_shard_file_without_writing_live()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bb-entry-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var storage = new FileSystemLedgerStorage();
+            var live = new BenefitBoxDrawAttemptFileStore(Path.Combine(dir, "live.json"), storage);
+            var resolver = new BenefitBoxDrawAttemptArchiveFileResolver(Path.Combine(dir, "archive.json"), storage, path => new BenefitBoxDrawAttemptArchiveFileStore(path, storage));
+            var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+            // A malformed 2026-12 shard is Invalid; ReserveNext must fail closed instead of
+            // trusting a live-only maximum.
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "archive-2026-12.json"), "{not-json");
+            Assert.Contains("2026-12", resolver.KnownMonthKeys());
+
+            Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable,
+                entry.ReserveNext("2026-12-28", 1, 2000, out var attemptId));
+            Assert.Equal(0L, attemptId);
+            Assert.Equal(BenefitBoxDrawAttemptFileStatus.Missing, live.Read().Status);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void reserve_next_rejects_duplicate_key_in_shard_only_without_writing_live()
+    {
+        var live = new InMemoryDrawAttemptStore();
+        var resolver = new InMemoryArchiveResolver();
+        var shard = resolver.ForMonth("2026-12");
+        Assert.True(shard.Write(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Confirmed(5, "2026-12-27", 1)))));
+        var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted,
+            entry.ReserveNext("2026-12-27", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+
+        // The shard high-water mark is untouched by the rejection.
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Reserved,
+            entry.ReserveNext("2026-12-28", 1, 2000, out var nextId));
+        Assert.Equal(6L, nextId);
+    }
+
+    [Fact]
+    public void reserve_next_rejects_when_key_exists_in_both_live_and_shard_without_writing()
+    {
+        var live = new InMemoryDrawAttemptStore(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Confirmed(1, "2026-12-27", 1))));
+        var resolver = new InMemoryArchiveResolver();
+        var shard = resolver.ForMonth("2026-12");
+        Assert.True(shard.Write(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Confirmed(2, "2026-12-27", 1)))));
+        var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.DrawDayAlreadyAttempted,
+            entry.ReserveNext("2026-12-27", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Equal(new long[] { 1 }, live.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+        Assert.Equal(new long[] { 2 }, ((InMemoryDrawAttemptStore)shard).Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
+    public void reserve_next_allows_same_draw_no_on_a_different_day()
+    {
+        var live = new InMemoryDrawAttemptStore(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Confirmed(1, "2026-12-27", 1))));
+        var resolver = new InMemoryArchiveResolver();
+        var shard = resolver.ForMonth("2026-12");
+        Assert.True(shard.Write(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Confirmed(2, "2026-12-26", 1)))));
+        var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Reserved,
+            entry.ReserveNext("2026-12-28", 1, 2000, out var attemptId));
+        Assert.Equal(3L, attemptId);
+    }
+
+    [Fact]
+    public void reserve_next_rejects_shard_with_non_confirmed_entry_without_writing_live()
+    {
+        var live = new InMemoryDrawAttemptStore();
+        var resolver = new InMemoryArchiveResolver();
+        var shard = resolver.ForMonth("2026-12");
+        // Archive shards only hold Confirmed entries; a non-terminal shard cannot be trusted.
+        Assert.True(shard.Write(new BenefitBoxDrawAttemptLedger(ImmutableArray.Create(Pending(5, "2026-12-27", 1)))));
+        var entry = new BenefitBoxDrawAttemptLocalEntry(live, resolver);
+
+        Assert.Equal(BenefitBoxDrawAttemptCoordinator.CoordinatorOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", 1, 2000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.Null(live.Ledger);
+    }
+
     private sealed class InMemoryArchiveResolver : IBenefitBoxDrawAttemptArchiveResolver
     {
         private readonly object _gate = new();

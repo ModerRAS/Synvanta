@@ -72,5 +72,15 @@
   live 租约持有后枚举）；拿不到 live 或任一分片租约时返回 `Unavailable` 且不写盘，
   释放后重试会重新读 max，安全且不产生重复 AttemptId（不依赖读与预留分离时
   两个并发调用同取 `max + 1` 的失败）。JSON v1 与业务语义不变。
+- `(DayKey, DrawNo)` 全历史唯一：`ReserveNext` 在持有 live 与全部已知分片租约期间保留
+  分片账本并与实时账本一起检查 `(DayKey, DrawNo)`；若实时账本或任一分片已存在该
+  `(DayKey, DrawNo)` 条目，返回 `DrawDayAlreadyAttempted`、attemptId 为 0 且实时账本
+  零写（检查先于任何写盘），不得以 `max + 1` 重新预留。不同日同 `DrawNo` 正常通过；
+  拒绝不消耗编号，下一次合法预留仍取全历史 `max + 1`。
+- 归档账本非终态/无效拒绝：归档分片只接受 `Confirmed` 终态条目。`TryMergeArchive` 在
+  写入前拒绝非 `Confirmed` 的待归档条目或已存分片条目、结构无效输入与重复 AttemptId，
+  归档返回 `Unavailable` 且不写分片；`ReserveNext` 同样在写盘前拒绝无效分片读取、
+  超 `MaxArchivedAttemptsPerMonth` 的分片账本或含非 `Confirmed` 条目的分片账本
+  （返回 `Unavailable`），不以实时账本单独 `max` 绕过检查。
 - 自定义路径：归档路径由 `IBenefitBoxDrawAttemptArchiveResolver.ForMonth` 生成，
   保留实时账本的父目录；自定义路径不在 Host 默认组合内，须显式注册解析器。
