@@ -59,6 +59,7 @@ public sealed class LedgerContractRegistryTests
         "MyGardenWorld.Game.Cultivation.CultivationCooldownFileStore",
         "MyGardenWorld.Game.CustomerOrders.CustomerOrderRejectCooldownFileStore",
         "MyGardenWorld.Game.CustomerOrders.CustomerOrderSubmitAttemptFileStore",
+        "MyGardenWorld.Game.CyclicStory.CyclicNoteAttemptArchiveFileStore",
         "MyGardenWorld.Game.CyclicStory.CyclicNoteAttemptFileStore",
         "MyGardenWorld.Game.CyclicStory.CyclicNoteRewardEvidenceFileStore",
         "MyGardenWorld.Game.CyclicStory.CyclicStoryAttemptFileStore",
