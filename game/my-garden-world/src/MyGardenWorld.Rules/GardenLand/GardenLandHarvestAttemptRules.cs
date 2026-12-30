@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Immutable;
 
 namespace MyGardenWorld.Rules.GardenLand;
@@ -67,17 +68,36 @@ public static class GardenLandHarvestAttemptRules
 {
     public const int MaxKeptAttempts = 500;
     public const int NoRejection = -1;
+    public const int MaxArchivedAttemptsPerMonth = 500;
 
-    public static bool IsValid(GardenLandHarvestAttemptLedger? state)
+    public static bool IsValidDayKey(string? dayKey)
+    {
+        if (string.IsNullOrWhiteSpace(dayKey) || dayKey.Length != 10) return false;
+        return DateTime.TryParseExact(dayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) == dayKey;
+    }
+
+    public static bool IsValidMonthKey(string? monthKey)
+    {
+        if (string.IsNullOrWhiteSpace(monthKey) || monthKey.Length != 7) return false;
+        return DateTime.TryParseExact(monthKey, "yyyy-MM", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed)
+            && parsed.ToString("yyyy-MM", CultureInfo.InvariantCulture) == monthKey;
+    }
+
+    public static bool IsValid(GardenLandHarvestAttemptLedger? state) => IsValid(state, MaxKeptAttempts);
+
+    public static bool IsValid(GardenLandHarvestAttemptLedger? state, int maxEntries)
     {
         if (state is null || state.Entries.IsDefault) return false;
-        if (state.Entries.Length > MaxKeptAttempts) return false;
+        if (maxEntries < 0 || state.Entries.Length > maxEntries) return false;
         long previousId = 0;
         var seenKeys = new HashSet<(string, long)>();
         foreach (var entry in state.Entries)
         {
             if (entry is null || entry.AttemptId <= previousId || entry.AttemptId <= 0 || entry.SentUnixMs < 0
-                || string.IsNullOrWhiteSpace(entry.DayKey) || entry.LandId <= 0
+                || !IsValidDayKey(entry.DayKey) || entry.LandId <= 0
                 || entry.Phase is < GardenLandHarvestAttemptPhase.Reserved or > GardenLandHarvestAttemptPhase.Rejected
                 || (entry.Phase == GardenLandHarvestAttemptPhase.Rejected
                     ? entry.Rejection is < (int)GardenLandHarvestRejectionCategory.ServerRejected or > (int)GardenLandHarvestRejectionCategory.GuardBlocked
@@ -91,7 +111,7 @@ public static class GardenLandHarvestAttemptRules
     public static GardenLandHarvestAttemptTransition Reserve(GardenLandHarvestAttemptLedger? state, long attemptId, string dayKey, long landId, long sentUnixMs)
     {
         if (!IsValid(state)) return Rejected(state, "garden-land-harvest-attempt-state-invalid");
-        if (attemptId <= 0 || string.IsNullOrWhiteSpace(dayKey) || landId <= 0 || sentUnixMs < 0)
+        if (attemptId <= 0 || !IsValidDayKey(dayKey) || landId <= 0 || sentUnixMs < 0)
             return Rejected(state, "garden-land-harvest-attempt-input-invalid");
         if (state!.Entries.Any(e => e.AttemptId == attemptId)) return Rejected(state, "garden-land-harvest-attempt-id-already-recorded");
         if (state.Entries.Length > 0 && attemptId <= state.Entries[^1].AttemptId) return Rejected(state, "garden-land-harvest-attempt-id-not-increasing");
@@ -145,15 +165,78 @@ public static class GardenLandHarvestAttemptRules
     /// <summary>Land ids attempted on a day, feeding the one-attempt-per-(day, land) gate.</summary>
     public static IReadOnlyList<long> AttemptedLandIdsForDay(GardenLandHarvestAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<long>();
+        if (!IsValid(state) || !IsValidDayKey(dayKey)) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey).Select(e => e.LandId).Distinct().OrderBy(id => id).ToArray();
     }
 
     /// <summary>Land ids locked by an unknown result on a day; never re-harvested that day.</summary>
     public static IReadOnlyList<long> LockedLandIdsForDay(GardenLandHarvestAttemptLedger? state, string dayKey)
     {
-        if (!IsValid(state) || string.IsNullOrWhiteSpace(dayKey)) return Array.Empty<long>();
+        if (!IsValid(state) || !IsValidDayKey(dayKey)) return Array.Empty<long>();
         return state!.Entries.Where(e => e.DayKey == dayKey && e.Phase == GardenLandHarvestAttemptPhase.LockedUnknown).Select(e => e.LandId).Distinct().OrderBy(id => id).ToArray();
+    }
+
+    public static bool TryPartition(GardenLandHarvestAttemptLedger? state, string? currentDayKey, out GardenLandHarvestAttemptLedger? kept, out GardenLandHarvestAttemptLedger? archivable)
+    {
+        kept = null;
+        archivable = null;
+        if (!IsValid(state) || !IsValidDayKey(currentDayKey)) return false;
+        if (!DateOnly.TryParseExact(currentDayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var currentDay)) return false;
+        var keptEntries = ImmutableArray.CreateBuilder<GardenLandHarvestAttemptEntry>();
+        var archivableEntries = ImmutableArray.CreateBuilder<GardenLandHarvestAttemptEntry>();
+        foreach (var entry in state!.Entries)
+        {
+            if (!DateOnly.TryParseExact(entry.DayKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var entryDay)) return false;
+            if (entryDay < currentDay && entry.Phase is GardenLandHarvestAttemptPhase.Confirmed or GardenLandHarvestAttemptPhase.Rejected)
+                archivableEntries.Add(entry);
+            else
+                keptEntries.Add(entry);
+        }
+        kept = new GardenLandHarvestAttemptLedger(keptEntries.ToImmutable());
+        archivable = new GardenLandHarvestAttemptLedger(archivableEntries.ToImmutable());
+        return true;
+    }
+
+    public static bool TryMergeArchive(GardenLandHarvestAttemptLedger? archive, IReadOnlyList<GardenLandHarvestAttemptEntry>? incoming, out GardenLandHarvestAttemptLedger? merged)
+        => TryMergeArchive(archive, incoming, MaxArchivedAttemptsPerMonth, out merged);
+
+    public static bool TryMergeArchive(GardenLandHarvestAttemptLedger? archive, IReadOnlyList<GardenLandHarvestAttemptEntry>? incoming, int maxEntries, out GardenLandHarvestAttemptLedger? merged)
+    {
+        merged = null;
+        if (!IsValid(archive, maxEntries) || incoming is null || maxEntries < 0) return false;
+        foreach (var entry in archive!.Entries)
+            if (entry.Phase is not (GardenLandHarvestAttemptPhase.Confirmed or GardenLandHarvestAttemptPhase.Rejected)) return false;
+        var byKey = new Dictionary<(string, long), GardenLandHarvestAttemptEntry>();
+        var seenAttemptIds = new HashSet<long>();
+        foreach (var entry in archive.Entries)
+        {
+            byKey[(entry.DayKey, entry.LandId)] = entry;
+            seenAttemptIds.Add(entry.AttemptId);
+        }
+        foreach (var entry in incoming)
+        {
+            if (entry is null || !IsValidDayKey(entry.DayKey) || entry.AttemptId < 1 || entry.LandId < 1
+                || entry.SentUnixMs < 0 || entry.Phase is not (GardenLandHarvestAttemptPhase.Confirmed or GardenLandHarvestAttemptPhase.Rejected)) return false;
+            if (entry.Phase == GardenLandHarvestAttemptPhase.Rejected)
+            {
+                if (entry.Rejection is < (int)GardenLandHarvestRejectionCategory.ServerRejected or > (int)GardenLandHarvestRejectionCategory.GuardBlocked) return false;
+            }
+            else if (entry.Rejection != NoRejection) return false;
+            if (byKey.TryGetValue((entry.DayKey, entry.LandId), out var existing))
+            {
+                if (!existing.Equals(entry)) return false;
+                continue;
+            }
+            if (!seenAttemptIds.Add(entry.AttemptId)) return false;
+            byKey[(entry.DayKey, entry.LandId)] = entry;
+        }
+        if (byKey.Count > maxEntries) return false;
+        var entries = byKey.Values.OrderBy(e => e.AttemptId).ToImmutableArray();
+        if (entries.Length != byKey.Count) return false;
+        var candidate = new GardenLandHarvestAttemptLedger(entries);
+        if (!IsValid(candidate, maxEntries)) return false;
+        merged = candidate;
+        return true;
     }
 
     private static int Find(GardenLandHarvestAttemptLedger state, long attemptId)

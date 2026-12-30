@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using MyGardenWorld.Rules.GardenLand;
 using Xunit;
 
@@ -72,5 +73,121 @@ public sealed class GardenLandHarvestAttemptRulesTests
         var smaller = GardenLandHarvestAttemptRules.Reserve(first.State, 2, "2026-12-28", 1002, 1001);
         Assert.False(smaller.Accepted); Assert.Equal("garden-land-harvest-attempt-id-not-increasing", smaller.Reason); Assert.True(first.State.Equals(smaller.State));
         Assert.True(GardenLandHarvestAttemptRules.Reserve(first.State, 6, "2026-12-28", 1002, 1001).Accepted);
+    }
+
+    private static GardenLandHarvestAttemptEntry Entry(long id, string dayKey, long landId, GardenLandHarvestAttemptPhase phase, int rejection = -1)
+        => new(id, dayKey, landId, 1000 + id, phase, rejection);
+
+    private static string Day(int offset) => DateOnly.FromDateTime(DateTime.Today.AddDays(-offset)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    [Theory]
+    [InlineData("2026-2-3")]
+    [InlineData("2026-02-30")]
+    [InlineData(" ")]
+    [InlineData(" 2026-12-28")]
+    [InlineData("2026-12-28 ")]
+    [InlineData("2026/12/28")]
+    [InlineData("2026-02-29")]
+    [InlineData("2026-13-01")]
+    [InlineData("2026-12-28T00:00:00")]
+    [InlineData("")]
+    public void is_valid_day_key_rejects_non_canonical(string dayKey)
+    {
+        Assert.False(GardenLandHarvestAttemptRules.IsValidDayKey(dayKey));
+        Assert.False(GardenLandHarvestAttemptRules.IsValid(Ledger(Entry(1, dayKey, 1001, GardenLandHarvestAttemptPhase.Confirmed))));
+        Assert.False(GardenLandHarvestAttemptRules.TryPartition(Ledger(Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed)), dayKey, out _, out _));
+        Assert.False(GardenLandHarvestAttemptRules.Reserve(GardenLandHarvestAttemptLedger.Empty, 1, dayKey, 1001, 1000).Accepted);
+    }
+
+    [Fact] public void is_valid_day_key_accepts_leap_day() => Assert.True(GardenLandHarvestAttemptRules.IsValidDayKey("2024-02-29"));
+    [Theory] [InlineData("2026-12")] [InlineData("2024-02")] public void is_valid_month_key_accepts_canonical(string monthKey) => Assert.True(GardenLandHarvestAttemptRules.IsValidMonthKey(monthKey));
+    [Theory] [InlineData("2026-13")] [InlineData("2026-1")] [InlineData("2026/12")] [InlineData(" 2026-12")] [InlineData("2026-12 ")] [InlineData(" ")] [InlineData("")]
+    public void is_valid_month_key_rejects_non_canonical(string monthKey) => Assert.False(GardenLandHarvestAttemptRules.IsValidMonthKey(monthKey));
+
+    [Fact]
+    public void try_partition_archives_only_prior_day_terminal_entries()
+    {
+        var ledger = Ledger(
+            Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed),
+            Entry(2, "2026-12-27", 1002, GardenLandHarvestAttemptPhase.Rejected, (int)GardenLandHarvestRejectionCategory.GuardBlocked),
+            Entry(3, "2026-12-27", 1003, GardenLandHarvestAttemptPhase.Reserved),
+            Entry(4, "2026-12-27", 1004, GardenLandHarvestAttemptPhase.Pending),
+            Entry(5, "2026-12-27", 1005, GardenLandHarvestAttemptPhase.LockedUnknown),
+            Entry(6, "2026-12-28", 1006, GardenLandHarvestAttemptPhase.Confirmed),
+            Entry(7, "2026-12-29", 1007, GardenLandHarvestAttemptPhase.Rejected, (int)GardenLandHarvestRejectionCategory.ServerRejected));
+        Assert.True(GardenLandHarvestAttemptRules.TryPartition(ledger, "2026-12-28", out var kept, out var archivable));
+        Assert.Equal(new long[] { 1, 2 }, archivable!.Entries.Select(e => e.AttemptId).ToArray());
+        Assert.Equal(new long[] { 3, 4, 5, 6, 7 }, kept!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
+    public void try_partition_requires_at_least_one_calendar_day_before_current_day()
+    {
+        var ledger = Ledger(Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed));
+        Assert.True(GardenLandHarvestAttemptRules.TryPartition(ledger, "2026-12-28", out _, out var archivable));
+        Assert.Single(archivable!.Entries);
+        Assert.True(GardenLandHarvestAttemptRules.TryPartition(ledger, "2026-12-27", out _, out var sameDay));
+        Assert.Empty(sameDay!.Entries);
+        Assert.False(GardenLandHarvestAttemptRules.TryPartition(Ledger(Entry(1, "2026-2-3", 1001, GardenLandHarvestAttemptPhase.Confirmed)), "2026-12-28", out _, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryPartition(null, "2026-12-28", out _, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryPartition(ledger, null, out _, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_accepts_terminal_entries_and_sorts_by_attempt_id()
+    {
+        var existing = Ledger(Entry(2, "2026-12-26", 1002, GardenLandHarvestAttemptPhase.Rejected, (int)GardenLandHarvestRejectionCategory.ServerRejected));
+        var incoming = new[] { Entry(3, "2026-12-27", 1003, GardenLandHarvestAttemptPhase.Confirmed), Entry(1, "2026-12-25", 1001, GardenLandHarvestAttemptPhase.Confirmed) };
+        Assert.True(GardenLandHarvestAttemptRules.TryMergeArchive(existing, incoming, out var merged));
+        Assert.Equal(new long[] { 1, 2, 3 }, merged!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
+    public void try_merge_archive_skips_identical_entry_already_in_archive()
+    {
+        var entry = Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed);
+        Assert.True(GardenLandHarvestAttemptRules.TryMergeArchive(Ledger(entry), new[] { entry }, out var merged));
+        Assert.Equal(new long[] { 1 }, merged!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Theory]
+    [InlineData(GardenLandHarvestAttemptPhase.Reserved)]
+    [InlineData(GardenLandHarvestAttemptPhase.Pending)]
+    [InlineData(GardenLandHarvestAttemptPhase.LockedUnknown)]
+    public void try_merge_archive_rejects_non_terminal_incoming(GardenLandHarvestAttemptPhase phase)
+        => Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(GardenLandHarvestAttemptLedger.Empty, new[] { Entry(1, "2026-12-27", 1001, phase) }, out _));
+
+    [Fact]
+    public void try_merge_archive_rejects_dirty_rejection_and_non_terminal_existing()
+    {
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(GardenLandHarvestAttemptLedger.Empty, new[] { Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Rejected, 99) }, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(GardenLandHarvestAttemptLedger.Empty, new[] { Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed, 0) }, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(Ledger(Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Reserved)), new[] { Entry(2, "2026-12-28", 1002, GardenLandHarvestAttemptPhase.Confirmed) }, out _));
+        Assert.True(GardenLandHarvestAttemptRules.TryMergeArchive(GardenLandHarvestAttemptLedger.Empty, new[] { Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed) }, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_rejects_conflicting_attempt_id_and_business_key()
+    {
+        var existing = Ledger(Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(existing, new[] { Entry(1, "2026-12-28", 1002, GardenLandHarvestAttemptPhase.Confirmed) }, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(existing, new[] { Entry(2, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed) }, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(existing, new[] { Entry(2, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Rejected, (int)GardenLandHarvestRejectionCategory.GuardBlocked) }, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(existing, null, out _));
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(null, new[] { Entry(1, "2026-12-27", 1001, GardenLandHarvestAttemptPhase.Confirmed) }, out _));
+    }
+
+    [Fact]
+    public void try_merge_archive_enforces_monthly_capacity_499_500_501()
+    {
+        var fill = Enumerable.Range(1, GardenLandHarvestAttemptRules.MaxArchivedAttemptsPerMonth - 1)
+            .Select(i => Entry(i, Day(i - 1), 1000 + i, GardenLandHarvestAttemptPhase.Confirmed)).ToArray();
+        var archive = Ledger(fill);
+        Assert.True(GardenLandHarvestAttemptRules.TryMergeArchive(archive, new[] { Entry(500, Day(499), 1500, GardenLandHarvestAttemptPhase.Confirmed) }, out var merged));
+        Assert.Equal(GardenLandHarvestAttemptRules.MaxArchivedAttemptsPerMonth, merged!.Entries.Length);
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(merged, new[] { Entry(501, Day(500), 1501, GardenLandHarvestAttemptPhase.Confirmed) }, out _));
+        var full = Ledger(Enumerable.Range(1, GardenLandHarvestAttemptRules.MaxArchivedAttemptsPerMonth).Select(i => Entry(i, Day(i - 1), 1000 + i, GardenLandHarvestAttemptPhase.Confirmed)).ToArray());
+        Assert.False(GardenLandHarvestAttemptRules.TryMergeArchive(full, new[] { Entry(501, Day(500), 1501, GardenLandHarvestAttemptPhase.Confirmed) }, GardenLandHarvestAttemptRules.MaxArchivedAttemptsPerMonth, out _));
+        Assert.True(GardenLandHarvestAttemptRules.TryMergeArchive(full, new[] { Entry(501, Day(500), 1501, GardenLandHarvestAttemptPhase.Confirmed) }, GardenLandHarvestAttemptRules.MaxArchivedAttemptsPerMonth + 1, out _));
     }
 }

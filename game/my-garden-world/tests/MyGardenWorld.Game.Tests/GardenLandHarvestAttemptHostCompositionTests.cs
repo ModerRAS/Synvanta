@@ -15,6 +15,8 @@ public sealed class GardenLandHarvestAttemptHostCompositionTests
         using var provider = services.BuildServiceProvider();
         Assert.NotNull(provider.GetService<GardenLandHarvestAttemptHostConfiguration>());
         Assert.NotNull(provider.GetService<GardenLandHarvestAttemptFileStore>());
+        Assert.NotNull(provider.GetService<IGardenLandHarvestAttemptArchiveResolver>());
+        Assert.NotNull(provider.GetService<GardenLandHarvestAttemptLocalEntry>());
     }
 
     [Fact]
