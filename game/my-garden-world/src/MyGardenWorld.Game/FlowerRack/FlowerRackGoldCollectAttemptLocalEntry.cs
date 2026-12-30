@@ -73,23 +73,20 @@ public sealed class FlowerRackGoldCollectAttemptLocalEntry
                 shards.Add(shard);
             }
 
+            // Single pass: read each store exactly once while all leases are held, validate
+            // every non-null ledger, and collect the high-water mark and duplicate business
+            // keys from that one read. A shard is an archive, so it must additionally contain
+            // only terminal (Confirmed/Rejected) entries. Any invalid or non-terminal read
+            // fails closed: Unavailable, attemptId stays 0, nothing is written.
             var liveRead = Read(_live);
             if (liveRead is null || liveRead.Status == FlowerRackGoldCollectAttemptFileStatus.Invalid)
                 return EntryOutcome.Unavailable;
-            var liveLedger = liveRead.Status == FlowerRackGoldCollectAttemptFileStatus.Valid
-                ? liveRead.Ledger! : FlowerRackGoldCollectAttemptLedger.Empty;
+            if (liveRead.Ledger is not null && !FlowerRackGoldCollectAttemptRules.IsValid(liveRead.Ledger))
+                return EntryOutcome.Unavailable;
+            var liveLedger = liveRead.Ledger ?? FlowerRackGoldCollectAttemptLedger.Empty;
 
             long max = 0;
             if (liveLedger.Entries.Length > 0) max = liveLedger.Entries.Max(e => e.AttemptId);
-            foreach (var shard in shards)
-            {
-                var shardRead = Read(shard);
-                if (shardRead is null || shardRead.Status == FlowerRackGoldCollectAttemptFileStatus.Invalid)
-                    return EntryOutcome.Unavailable;
-                if (shardRead.Ledger is { Entries.Length: > 0 })
-                    max = Math.Max(max, shardRead.Ledger.Entries.Max(e => e.AttemptId));
-            }
-
             if (liveLedger.Entries.Any(e => e.DayKey == dayKey && e.CollectKey == collectKey))
                 return EntryOutcome.CollectDayAlreadyAttempted;
             foreach (var shard in shards)
@@ -97,9 +94,15 @@ public sealed class FlowerRackGoldCollectAttemptLocalEntry
                 var shardRead = Read(shard);
                 if (shardRead is null || shardRead.Status == FlowerRackGoldCollectAttemptFileStatus.Invalid)
                     return EntryOutcome.Unavailable;
-                if (shardRead.Ledger is not null
-                    && shardRead.Ledger.Entries.Any(e => e.DayKey == dayKey && e.CollectKey == collectKey))
-                    return EntryOutcome.CollectDayAlreadyAttempted;
+                if (shardRead.Ledger is not null)
+                {
+                    if (!IsTerminalArchiveLedger(shardRead.Ledger))
+                        return EntryOutcome.Unavailable;
+                    if (shardRead.Ledger.Entries.Length > 0)
+                        max = Math.Max(max, shardRead.Ledger.Entries.Max(e => e.AttemptId));
+                    if (shardRead.Ledger.Entries.Any(e => e.DayKey == dayKey && e.CollectKey == collectKey))
+                        return EntryOutcome.CollectDayAlreadyAttempted;
+                }
             }
 
             if (max == long.MaxValue) return EntryOutcome.Unavailable;
@@ -130,6 +133,10 @@ public sealed class FlowerRackGoldCollectAttemptLocalEntry
             liveLease.Dispose();
         }
     }
+
+    private static bool IsTerminalArchiveLedger(FlowerRackGoldCollectAttemptLedger ledger)
+        => FlowerRackGoldCollectAttemptRules.IsValid(ledger)
+            && ledger.Entries.All(e => e.Phase is FlowerRackGoldCollectAttemptPhase.Confirmed or FlowerRackGoldCollectAttemptPhase.Rejected);
 
     private static bool IsExpectedStoreException(Exception ex)
         => ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException;

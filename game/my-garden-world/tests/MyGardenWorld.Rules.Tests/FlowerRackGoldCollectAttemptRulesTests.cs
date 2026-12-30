@@ -132,6 +132,20 @@ public sealed class FlowerRackGoldCollectAttemptRulesTests
         Assert.Equal(new long[] { 1, 3 }, merged.Entries.Select(e => e.AttemptId).ToArray());
     }
 
+    [Theory]
+    [InlineData(FlowerRackGoldCollectAttemptPhase.Reserved, -1)]
+    [InlineData(FlowerRackGoldCollectAttemptPhase.Pending, -1)]
+    [InlineData(FlowerRackGoldCollectAttemptPhase.LockedUnknown, -1)]
+    [InlineData(FlowerRackGoldCollectAttemptPhase.Rejected, -1)]
+    [InlineData(FlowerRackGoldCollectAttemptPhase.Rejected, 99)]
+    [InlineData(FlowerRackGoldCollectAttemptPhase.Confirmed, 1)]
+    public void merge_archive_rejects_non_terminal_or_bad_rejection_in_existing(FlowerRackGoldCollectAttemptPhase phase, int rejection)
+    {
+        var existing = Ledger(new FlowerRackGoldCollectAttemptEntry(1, "2026-12-27", "a", 1, 1000, phase, rejection));
+        var incoming = new[] { new FlowerRackGoldCollectAttemptEntry(2, "2026-12-27", "b", 1, 1000, FlowerRackGoldCollectAttemptPhase.Confirmed, -1) };
+        Assert.False(FlowerRackGoldCollectAttemptRules.TryMergeArchive(existing, incoming, out _));
+    }
+
     [Fact]
     public void merge_archive_month_capacity_499_500_501()
     {

@@ -88,6 +88,74 @@ public sealed class FlowerRackGoldCollectAttemptLocalEntryTests
         Assert.False(live.Wrote);
     }
 
+    [Theory]
+    [InlineData("shard-non-increasing")]
+    [InlineData("shard-duplicate-business-key")]
+    [InlineData("shard-over-500")]
+    [InlineData("shard-pending")]
+    [InlineData("shard-reserved")]
+    [InlineData("shard-rejected-bad-rejection")]
+    [InlineData("live-non-increasing")]
+    [InlineData("live-duplicate-business-key")]
+    [InlineData("live-over-500")]
+    public void reserve_next_unavailable_zero_write_on_invalid_or_non_terminal_read(string scenario)
+    {
+        var live = new FakeStore();
+        var resolver = new MapResolver();
+        FlowerRackGoldCollectAttemptLedger Over500() => Ledger(Enumerable.Range(1, 501).Select(i => Entry(i, "2026-11-15", "k-" + i)).ToArray());
+        switch (scenario)
+        {
+            case "shard-non-increasing":
+                resolver.Seed("2026-11", Ledger(Entry(2, "2026-11-15", "a"), Entry(1, "2026-11-15", "b")));
+                break;
+            case "shard-duplicate-business-key":
+                resolver.Seed("2026-11", Ledger(Entry(1, "2026-11-15", "a"), Entry(2, "2026-11-15", "a")));
+                break;
+            case "shard-over-500":
+                resolver.Seed("2026-11", Over500());
+                break;
+            case "shard-pending":
+                resolver.Seed("2026-11", Ledger(Entry(1, "2026-11-15", "a", FlowerRackGoldCollectAttemptPhase.Pending)));
+                break;
+            case "shard-reserved":
+                resolver.Seed("2026-11", Ledger(Entry(1, "2026-11-15", "a", FlowerRackGoldCollectAttemptPhase.Reserved)));
+                break;
+            case "shard-rejected-bad-rejection":
+                resolver.Seed("2026-11", Ledger(Entry(1, "2026-11-15", "a", FlowerRackGoldCollectAttemptPhase.Rejected, 99)));
+                break;
+            case "live-non-increasing":
+                live = new FakeStore(Ledger(Entry(2, "2026-12-27", "a"), Entry(1, "2026-12-27", "b")));
+                break;
+            case "live-duplicate-business-key":
+                live = new FakeStore(Ledger(Entry(1, "2026-12-27", "a"), Entry(2, "2026-12-27", "a")));
+                break;
+            case "live-over-500":
+                live = new FakeStore(Over500());
+                break;
+        }
+        var entry = new FlowerRackGoldCollectAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackGoldCollectAttemptLocalEntry.EntryOutcome.Unavailable,
+            entry.ReserveNext("2026-12-28", "fresh", 1, 1000, out var attemptId));
+        Assert.Equal(0L, attemptId);
+        Assert.False(live.Wrote);
+        foreach (var month in resolver.KnownMonthKeys()) Assert.False(resolver.Shard(month).Wrote);
+    }
+
+    [Fact]
+    public void reserve_next_reads_each_shard_exactly_once()
+    {
+        var live = new FakeStore();
+        var resolver = new MapResolver();
+        resolver.Seed("2026-11", Ledger(Entry(10, "2026-11-15", "a")));
+        resolver.Seed("2026-12", Ledger(Entry(20, "2026-12-27", "b")));
+        var entry = new FlowerRackGoldCollectAttemptLocalEntry(live, resolver);
+        Assert.Equal(FlowerRackGoldCollectAttemptLocalEntry.EntryOutcome.Reserved,
+            entry.ReserveNext("2026-12-28", "fresh", 1, 1000, out var attemptId));
+        Assert.Equal(21L, attemptId);
+        Assert.Equal(1, resolver.Shard("2026-11").ReadCount);
+        Assert.Equal(1, resolver.Shard("2026-12").ReadCount);
+    }
+
     [Fact]
     public void reserve_next_overflow_at_long_max_value_is_unavailable()
     {
@@ -138,12 +206,17 @@ public sealed class FlowerRackGoldCollectAttemptLocalEntryTests
         public FakeStore(FlowerRackGoldCollectAttemptLedger? ledger = null) => Ledger = ledger;
         public FlowerRackGoldCollectAttemptLedger? Ledger { get; private set; }
         public bool Wrote { get; private set; }
+        public int ReadCount { get; private set; }
         public FlowerRackGoldCollectAttemptFileStatus? StatusOverride { get; set; }
         private bool _held;
-        public FlowerRackGoldCollectAttemptFileRead Read() => StatusOverride is not null
+        public FlowerRackGoldCollectAttemptFileRead Read()
+        {
+            ReadCount++;
+            return StatusOverride is not null
             ? new(StatusOverride.Value, null, "fake-invalid")
             : Ledger is null ? new(FlowerRackGoldCollectAttemptFileStatus.Missing, null, null)
             : new(FlowerRackGoldCollectAttemptFileStatus.Valid, Ledger, null);
+        }
         public void Write(FlowerRackGoldCollectAttemptLedger ledger) { Ledger = ledger; Wrote = true; }
         public ILedgerLease? TryAcquireExclusiveLease(out string? errorMessage)
         {

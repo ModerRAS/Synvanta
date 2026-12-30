@@ -120,7 +120,7 @@
 
 - **可归档**：仅 `Confirmed`/`Rejected` 且 `DayKey` 严格早于 `currentDayKey`（`DateOnly` 严格比较，最小 1 日历日）；`Reserved`/`Pending`/`LockedUnknown` 永不归档；当日/未来终态留在 live。`Rejected` 仅保证当日不重试，次日失去当日锁意义故可归档；`LockedUnknown` 为需后续处置的未决锁，永不自动遗忘。归档前先 `IsValid`，无效账本一律 `Unavailable` 零写。
 - **分片与容量**：每店独立月分片（键 `yyyy-MM`），`MaxArchivedAttemptsPerMonth=500`，互不共享额度；分片文件为 live 文件同目录、同扩展名、`stem+"-archive-"+yyyy-MM`。合并仅接受 `Confirmed`/`Rejected`，拒绝脏相位/非法 `Rejection`/冲突 `AttemptId`/冲突业务键（Make `(DayKey,ArtId)`、GoldCollect `(DayKey,CollectKey)`、Sell `(DayKey,SellKey)`）；完全相同条目已在分片则幂等跳过；满月分片需再写即 `Unavailable`，不截断、不自动轮转。缺失分片视为空可新建；损坏/无效/超容量/超 1MiB/锁忙→`Unavailable` 零写。
-- **入口**：每店默认关闭的 `*LocalEntry`（仅显式调用，无自动定时器、无 Host 启动调用）。`Archive(currentDayKey)`：先取 live 租约、按月份升序取目标分片租约，预检全部通过才写分片+回读验证、全部成功后写裁剪 live+回读；任一写失败保留 live 原状。`ReserveNext`：持有 live + 全部已知分片租约期间读 live+全部分片取最大 `AttemptId+1`（`long.MaxValue`→`Unavailable`），拒绝已存在于 live 或任一分片的相同业务键；不自动先归档，live 满 500 按原规则拒绝。
+- **入口**：每店默认关闭的 `*LocalEntry`（仅显式调用，无自动定时器、无 Host 启动调用）。`Archive(currentDayKey)`：先取 live 租约、按月份升序取目标分片租约，预检全部通过才写分片+回读验证、全部成功后写裁剪 live+回读。写调用返回失败/抛异常且未改动 live 时 live 保持原状；但若 live 已写入而写后回读不一致，live 可能已是裁剪后状态——此时分片已含条目、重试幂等，以回读失败返回 `Unavailable`、可能已生效，需重新读取确认，不得笼统承诺 live 原状。`ReserveNext`：持有 live + 全部已知分片租约期间读 live+全部分片取最大 `AttemptId+1`（`long.MaxValue`→`Unavailable`），拒绝已存在于 live 或任一分片的相同业务键；不自动先归档，live 满 500 按原规则拒绝。
 - **DayKey**：三店统一强制 canonical `yyyy-MM-dd`（精确格式 + 回读相等，Invariant）；非 canonical 读取为 `Invalid` fail-closed，不宽松兼容、不自动迁移。
 - **Host/诊断**：三店 `HostComposition` 保留 live 注册，新增 `ArchiveStorePathForMonth` 与由 `IAtomicLedgerStorage` 单例创建的 archive resolver 及 `LocalEntry`（可解析但绝不自动调用）。动态月分片**不加入 `LedgerCatalog`**，Console/Web/Scanner 状态只显示 live，不宣称监控归档。
 - **限制**：归档仅结构完整性校验，不防本地篡改；满月分片/坏分片 `Unavailable` 需人工处置；归档是只读/本地结构操作，不构成真实到账证据。

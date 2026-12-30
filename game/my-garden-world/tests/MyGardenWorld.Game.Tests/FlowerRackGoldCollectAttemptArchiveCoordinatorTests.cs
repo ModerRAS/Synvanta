@@ -103,6 +103,18 @@ public sealed class FlowerRackGoldCollectAttemptArchiveCoordinatorTests
     }
 
     [Fact]
+    public void archive_shard_existing_pending_is_unavailable_zero_write()
+    {
+        var live = new FakeStore(Ledger(Entry(2, "2026-12-27", "new", FlowerRackGoldCollectAttemptPhase.Confirmed)));
+        var shard = new FakeStore(Ledger(Entry(1, "2026-12-27", "old", FlowerRackGoldCollectAttemptPhase.Pending)));
+        Assert.Equal(FlowerRackGoldCollectAttemptArchiveCoordinator.ArchiveOutcome.Unavailable,
+            FlowerRackGoldCollectAttemptArchiveCoordinator.Archive(live, _ => shard, "2026-12-28"));
+        Assert.False(live.Wrote); Assert.False(shard.Wrote);
+        Assert.Equal(new long[] { 2 }, live.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+        Assert.Equal(new long[] { 1 }, shard.Ledger!.Entries.Select(e => e.AttemptId).ToArray());
+    }
+
+    [Fact]
     public void archive_shard_invalid_read_is_unavailable_zero_write()
     {
         var live = new FakeStore(Ledger(Entry(1, "2026-12-27", "a", FlowerRackGoldCollectAttemptPhase.Confirmed)));

@@ -227,6 +227,13 @@ public static class FlowerRackGoldCollectAttemptRules
         var seenBusinessKeys = new HashSet<(string, string)>();
         foreach (var entry in existing.Entries)
         {
+            // Archive shards only ever hold terminal entries: a live-valid but non-terminal
+            // phase (Reserved/Pending/LockedUnknown) or an invalid rejection in the existing
+            // shard must reject the whole merge, not slip in via the live IsValid check above.
+            if (entry.Phase != FlowerRackGoldCollectAttemptPhase.Confirmed && entry.Phase != FlowerRackGoldCollectAttemptPhase.Rejected) return false;
+            if (entry.Phase == FlowerRackGoldCollectAttemptPhase.Rejected
+                ? entry.Rejection is < (int)FlowerRackGoldCollectRejectionCategory.ServerRejected or > (int)FlowerRackGoldCollectRejectionCategory.SnapshotUnknown
+                : entry.Rejection != NoRejection) return false;
             if (!byId.TryAdd(entry.AttemptId, entry)) return false;
             if (!seenBusinessKeys.Add((entry.DayKey, entry.CollectKey))) return false;
         }
