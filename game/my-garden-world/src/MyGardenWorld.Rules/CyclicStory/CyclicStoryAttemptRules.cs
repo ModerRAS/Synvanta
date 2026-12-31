@@ -53,6 +53,8 @@ public sealed record CyclicStoryAttemptTransition(bool Accepted, string Reason, 
 /// </summary>
 public static class CyclicStoryAttemptRules
 {
+    private static readonly System.Text.UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     public const int MaxKeptAttempts = 500;
 
     /// <summary>Per-period archive shard capacity. A shard holds terminal entries of one
@@ -184,8 +186,16 @@ public static class CyclicStoryAttemptRules
     public static bool IsValidPeriodKey(string? periodKey)
     {
         if (string.IsNullOrEmpty(periodKey)) return false;
-        var byteCount = System.Text.Encoding.UTF8.GetByteCount(periodKey);
-        return byteCount >= 1 && byteCount <= 64;
+        for (var i = 0; i < periodKey.Length; i++)
+        {
+            if (char.IsHighSurrogate(periodKey[i]))
+            {
+                if (i + 1 >= periodKey.Length || !char.IsLowSurrogate(periodKey[i + 1])) return false;
+                i++;
+            }
+            else if (char.IsLowSurrogate(periodKey[i])) return false;
+        }
+        return StrictUtf8.GetByteCount(periodKey) is >= 1 and <= 64;
     }
 
     /// <summary>Validates a caller-declared set of closed period keys. The set must be

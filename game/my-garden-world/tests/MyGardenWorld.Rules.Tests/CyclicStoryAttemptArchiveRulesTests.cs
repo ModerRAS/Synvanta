@@ -9,6 +9,7 @@ public sealed class CyclicStoryAttemptArchiveRulesTests
     private static readonly string[] P1Dup = ["period-1", "period-1"];
     private static readonly string[] EmptyKey = [""];
     private static readonly string[] BadKeySet = ["period-1", ""];
+    private static readonly string[] LoneHighSurrogateKey = ["\uD800"];
 
     private static CyclicStoryAttemptEntry Entry(long id, long batchId = 1, string periodKey = "period-1", long orderIdx = 10, CyclicStoryAttemptPhase phase = CyclicStoryAttemptPhase.Confirmed)
         => new(id, new CyclicStoryAttemptKey(batchId, periodKey, orderIdx), phase);
@@ -99,6 +100,30 @@ public sealed class CyclicStoryAttemptArchiveRulesTests
         Assert.False(CyclicStoryAttemptRules.IsValidPeriodKey(string.Empty));
         Assert.False(CyclicStoryAttemptRules.IsValidPeriodKey(new string('a', 65)));
     }
+
+    [Fact]
+    public void IsValidPeriodKey_RejectsUnpairedSurrogates()
+    {
+        var loneHigh = new string(new[] { (char)0xD800 });
+        var loneLow = new string(new[] { (char)0xDC00 });
+        var reversedPair = new string(new[] { (char)0xDC00, (char)0xD800 });
+        var embeddedLoneHigh = "a" + (char)0xD800 + "b";
+        var loneHighEmoji = new string(new[] { (char)0xD83D });
+        foreach (var periodKey in new[] { loneHigh, loneLow, reversedPair, embeddedLoneHigh, loneHighEmoji })
+            Assert.False(CyclicStoryAttemptRules.IsValidPeriodKey(periodKey));
+    }
+
+    [Theory]
+    [InlineData("\uD83D\uDE00")]
+    [InlineData("\uFFFD")]
+    [InlineData("\u0000")]
+    [InlineData("\u0001")]
+    public void IsValidPeriodKey_AcceptsWellFormedUtf8(string periodKey)
+        => Assert.True(CyclicStoryAttemptRules.IsValidPeriodKey(periodKey));
+
+    [Fact]
+    public void TryValidateClosedPeriodKeys_RejectsUnpairedSurrogateKey()
+        => Assert.False(CyclicStoryAttemptRules.TryValidateClosedPeriodKeys(LoneHighSurrogateKey, out _));
 
     [Fact]
     public void TryValidateClosedPeriodKeys_NullIsRejected()

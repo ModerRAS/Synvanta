@@ -37,6 +37,14 @@ public static class CyclicStoryAttemptArchiveCoordinator
             var liveLease = liveStore.TryAcquireExclusiveLease(out _);
             if (liveLease is null) return ArchiveOutcome.Unavailable;
             leases.Add(liveLease);
+            try
+            {
+                if (resolver.KnownPeriodKeys() is null) return ArchiveOutcome.Unavailable;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            {
+                return ArchiveOutcome.Unavailable;
+            }
             var read = liveStore.Read();
             if (read.Status == CyclicStoryAttemptFileStatus.Invalid
                 || (read.Status == CyclicStoryAttemptFileStatus.Valid && read.Ledger is null)) return ArchiveOutcome.Unavailable;

@@ -8,6 +8,8 @@ public sealed class WeeklyRewardClaimAttemptArchiveRulesTests
     private static readonly string[] Week1 = ["week-1"];
     private static readonly string[] Week1Dup = ["week-1", "week-1"];
     private static readonly string[] EmptyKey = [""];
+    private static readonly string[] LoneHighSurrogateKey = ["\uD800"];
+    private static readonly string[] ReplacementKey = ["\uFFFD"];
 
     private static WeeklyRewardClaimAttemptEntry Entry(long id, string weekKey = "week-1", string claimKey = "claim", WeeklyRewardClaimAttemptPhase phase = WeeklyRewardClaimAttemptPhase.Confirmed, int rejection = WeeklyRewardClaimAttemptRules.NoRejection)
         => new(id, weekKey, WeeklyRewardClaimFamily.WeeklyActivity, claimKey, 1000, phase, rejection);
@@ -162,5 +164,34 @@ public sealed class WeeklyRewardClaimAttemptArchiveRulesTests
         Assert.False(WeeklyRewardClaimAttemptRules.IsValid(Ledger(entries)));
         Assert.True(WeeklyRewardClaimAttemptRules.IsValid(Ledger(entries), 501));
         Assert.False(WeeklyRewardClaimAttemptRules.IsValid(Ledger(entries), 500));
+    }
+
+    [Fact]
+    public void IsValidPeriodKey_RejectsUnpairedSurrogates()
+    {
+        var loneHigh = new string(new[] { (char)0xD800 });
+        var loneLow = new string(new[] { (char)0xDC00 });
+        var reversedPair = new string(new[] { (char)0xDC00, (char)0xD800 });
+        var embeddedLoneHigh = "a" + (char)0xD800 + "b";
+        var loneHighEmoji = new string(new[] { (char)0xD83D });
+        foreach (var periodKey in new[] { loneHigh, loneLow, reversedPair, embeddedLoneHigh, loneHighEmoji })
+            Assert.False(WeeklyRewardClaimAttemptRules.IsValidPeriodKey(periodKey));
+    }
+
+    [Theory]
+    [InlineData("\uD83D\uDE00")]
+    [InlineData("\uFFFD")]
+    [InlineData("\u0000")]
+    [InlineData("\u0001")]
+    [InlineData("\u00E9")]
+    [InlineData("week-1")]
+    public void IsValidPeriodKey_AcceptsWellFormedUtf8(string periodKey)
+        => Assert.True(WeeklyRewardClaimAttemptRules.IsValidPeriodKey(periodKey));
+
+    [Fact]
+    public void TryValidateClosedPeriodKeys_RejectsUnpairedSurrogateKey()
+    {
+        Assert.False(WeeklyRewardClaimAttemptRules.TryValidateClosedPeriodKeys(LoneHighSurrogateKey, out _));
+        Assert.True(WeeklyRewardClaimAttemptRules.TryValidateClosedPeriodKeys(ReplacementKey, out _));
     }
 }

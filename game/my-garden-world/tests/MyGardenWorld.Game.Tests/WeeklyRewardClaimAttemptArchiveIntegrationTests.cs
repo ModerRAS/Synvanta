@@ -87,6 +87,37 @@ public sealed class WeeklyRewardClaimAttemptArchiveIntegrationTests : IDisposabl
     }
 
     [Fact]
+    public void Archive_RealFiles_MalformedShardName_ReturnsUnavailableAndWritesNothing()
+    {
+        var livePath = Path.Combine(_dir, "weekly.json");
+        using var provider = BuildProvider(livePath);
+        var store = provider.GetRequiredService<WeeklyRewardClaimAttemptFileStore>();
+        using (store.TryAcquireExclusiveLease(out _))
+            store.Write(Ledger(Entry(1, "week-1", "a", WeeklyRewardClaimAttemptPhase.Confirmed)));
+        var liveBefore = File.ReadAllBytes(livePath);
+        File.WriteAllText(Path.Combine(_dir, "weekly-archive-ZZ.json"), "{}");
+        var entry = provider.GetRequiredService<WeeklyRewardClaimAttemptLocalEntry>();
+        Assert.Equal(WeeklyRewardClaimAttemptArchiveCoordinator.ArchiveOutcome.Unavailable, entry.Archive(Week1));
+        Assert.Equal(liveBefore, File.ReadAllBytes(livePath));
+        Assert.False(File.Exists(new WeeklyRewardClaimAttemptHostConfiguration(livePath).ArchiveStorePathForPeriod("week-1")));
+    }
+
+    [Fact]
+    public void Archive_RealFiles_UnrelatedFilesAreIgnoredAndArchiveSucceeds()
+    {
+        var livePath = Path.Combine(_dir, "weekly.json");
+        using var provider = BuildProvider(livePath);
+        var store = provider.GetRequiredService<WeeklyRewardClaimAttemptFileStore>();
+        using (store.TryAcquireExclusiveLease(out _))
+            store.Write(Ledger(Entry(1, "week-1", "a", WeeklyRewardClaimAttemptPhase.Confirmed)));
+        File.WriteAllText(Path.Combine(_dir, "other-archive-ZZ.json"), "{}");
+        File.WriteAllText(Path.Combine(_dir, "weekly-archive-ZZ.txt"), "{}");
+        var entry = provider.GetRequiredService<WeeklyRewardClaimAttemptLocalEntry>();
+        Assert.Equal(WeeklyRewardClaimAttemptArchiveCoordinator.ArchiveOutcome.Archived, entry.Archive(Week1));
+        Assert.True(File.Exists(new WeeklyRewardClaimAttemptHostConfiguration(livePath).ArchiveStorePathForPeriod("week-1")));
+    }
+
+    [Fact]
     public void ReserveNext_RealFiles_UsesShardHighWaterAndRejectsArchivedKey()
     {
         var livePath = Path.Combine(_dir, "weekly.json");

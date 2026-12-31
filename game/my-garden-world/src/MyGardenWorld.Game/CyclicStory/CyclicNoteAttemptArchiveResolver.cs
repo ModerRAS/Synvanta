@@ -74,7 +74,7 @@ public sealed class CyclicNoteAttemptArchiveFileResolver : ICyclicNoteAttemptArc
     {
         if (!CyclicNoteAttemptRules.IsValidPeriodKey(periodKey))
             throw new ArgumentException("A 1..64 UTF-8 byte period key is required.", nameof(periodKey));
-        return Convert.ToHexString(Encoding.UTF8.GetBytes(periodKey)).ToLowerInvariant();
+        return Convert.ToHexString(StrictUtf8.GetBytes(periodKey)).ToLowerInvariant();
     }
 
     public static bool TryDecodePeriodKey(string hex, out string periodKey)

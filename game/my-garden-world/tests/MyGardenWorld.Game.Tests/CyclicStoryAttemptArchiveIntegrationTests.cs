@@ -86,6 +86,37 @@ public sealed class CyclicStoryAttemptArchiveIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void Archive_RealFiles_MalformedShardName_ReturnsUnavailableAndWritesNothing()
+    {
+        var livePath = Path.Combine(_dir, "cyclic-story.json");
+        using var provider = BuildProvider(livePath);
+        var store = provider.GetRequiredService<CyclicStoryAttemptFileStore>();
+        using (store.TryAcquireExclusiveLease(out _))
+            store.Write(Ledger(Entry(1, 1, "period-1", 10, CyclicStoryAttemptPhase.Confirmed)));
+        var liveBefore = File.ReadAllBytes(livePath);
+        File.WriteAllText(Path.Combine(_dir, "cyclic-story-archive-ZZ.json"), "{}");
+        var entry = provider.GetRequiredService<CyclicStoryAttemptLocalEntry>();
+        Assert.Equal(CyclicStoryAttemptArchiveCoordinator.ArchiveOutcome.Unavailable, entry.Archive(P1));
+        Assert.Equal(liveBefore, File.ReadAllBytes(livePath));
+        Assert.False(File.Exists(new CyclicStoryAttemptHostConfiguration(livePath).ArchiveStorePathForPeriod("period-1")));
+    }
+
+    [Fact]
+    public void Archive_RealFiles_UnrelatedFilesAreIgnoredAndArchiveSucceeds()
+    {
+        var livePath = Path.Combine(_dir, "cyclic-story.json");
+        using var provider = BuildProvider(livePath);
+        var store = provider.GetRequiredService<CyclicStoryAttemptFileStore>();
+        using (store.TryAcquireExclusiveLease(out _))
+            store.Write(Ledger(Entry(1, 1, "period-1", 10, CyclicStoryAttemptPhase.Confirmed)));
+        File.WriteAllText(Path.Combine(_dir, "other-archive-ZZ.json"), "{}");
+        File.WriteAllText(Path.Combine(_dir, "cyclic-story-archive-ZZ.txt"), "{}");
+        var entry = provider.GetRequiredService<CyclicStoryAttemptLocalEntry>();
+        Assert.Equal(CyclicStoryAttemptArchiveCoordinator.ArchiveOutcome.Archived, entry.Archive(P1));
+        Assert.True(File.Exists(new CyclicStoryAttemptHostConfiguration(livePath).ArchiveStorePathForPeriod("period-1")));
+    }
+
+    [Fact]
     public void CaseSensitivePeriodKeysUseSeparateShards()
     {
         var livePath = Path.Combine(_dir, "cyclic-story.json");

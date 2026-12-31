@@ -74,6 +74,8 @@ public sealed record WeeklyRewardClaimAttemptTransition(bool Accepted, string Re
 /// </summary>
 public static class WeeklyRewardClaimAttemptRules
 {
+    private static readonly System.Text.UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     public const int MaxKeptAttempts = 500;
     public const int MaxArchivedAttemptsPerPeriod = 500;
     public const int NoRejection = -1;
@@ -164,8 +166,16 @@ public static class WeeklyRewardClaimAttemptRules
     public static bool IsValidPeriodKey(string? periodKey)
     {
         if (string.IsNullOrEmpty(periodKey)) return false;
-        var byteCount = System.Text.Encoding.UTF8.GetByteCount(periodKey);
-        return byteCount >= 1 && byteCount <= 64;
+        for (var i = 0; i < periodKey.Length; i++)
+        {
+            if (char.IsHighSurrogate(periodKey[i]))
+            {
+                if (i + 1 >= periodKey.Length || !char.IsLowSurrogate(periodKey[i + 1])) return false;
+                i++;
+            }
+            else if (char.IsLowSurrogate(periodKey[i])) return false;
+        }
+        return StrictUtf8.GetByteCount(periodKey) is >= 1 and <= 64;
     }
 
     /// <summary>Validates a caller-declared set of closed period keys. The set must be
