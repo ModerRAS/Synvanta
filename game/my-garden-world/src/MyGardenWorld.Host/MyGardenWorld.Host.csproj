@@ -7,6 +7,9 @@
     <InternalsVisibleTo Include="MyGardenWorld.Game.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\MyGardenWorld.Game\MyGardenWorld.Game.csproj" />
     <ProjectReference Include="..\..\..\..\src\Synvanta.Automation.Host\Synvanta.Automation.Host.csproj" />
   </ItemGroup>

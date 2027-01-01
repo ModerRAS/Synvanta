@@ -3,9 +3,17 @@ using MyGardenWorld.Host;
 const string Usage = """
     Usage: MyGardenWorld.Console status <state-directory>
            MyGardenWorld.Console serve <state-directory> [--port N]
+           MyGardenWorld.Console sync <config.json>
+           MyGardenWorld.Console run <config.json>
            MyGardenWorld.Console --help
-    Read-only: prints each ledger FileStore status; writes no files and sends no requests.
+    status/serve are read-only; sync is a read-only login+snapshot+lazySync;
+    run is fail-closed in Phase 1 (no game writes). See RunnerCommandLine for exit codes.
     """;
+
+if (args.Length >= 1 && (args[0] == "sync" || args[0] == "run"))
+{
+    return await RunnerCommandLine.RunAsync(args, Console.Out, Console.Error);
+}
 
 if (args.Length == 1 && (args[0] == "--help" || args[0] == "-h"))
 {
