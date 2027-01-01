@@ -238,7 +238,15 @@ public sealed class ProjectGraphTests
         {
             Assert.True(IsValidGameProjectPath(gameProject));
             var parts = gameProject.Split('/');
-            string[] expected = parts[2] == "tests" ? ["xunit.v3"] : [];
+            // MyGardenWorld.Host is the only game project allowed a package: it uses the
+            // System.Security.Cryptography.ProtectedData package for DPAPI (CurrentUser)
+            // credential files. Direct crypt32 P/Invoke fails in this environment, so the
+            // package is required; every other game project stays package-free.
+            string[] expected = parts[2] == "tests"
+                ? ["xunit.v3"]
+                : gameProject.EndsWith("src/MyGardenWorld.Host/MyGardenWorld.Host.csproj", StringComparison.Ordinal)
+                    ? ["System.Security.Cryptography.ProtectedData"]
+                    : [];
             var actual = ReadPackageReferences(Path.Combine(root, gameProject));
             Assert.True(expected.Order(StringComparer.OrdinalIgnoreCase).SequenceEqual(actual, StringComparer.OrdinalIgnoreCase),
                 $"{gameProject} has an unexpected PackageReference set. Expected [{string.Join(", ", expected)}], actual [{string.Join(", ", actual)}].");
