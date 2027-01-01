@@ -65,4 +65,25 @@ public sealed class RunnerConfigTests : IDisposable
         var path = WriteConfig("""{"version":2,"profileId":"p1","stateDirectory":"state"}""");
         Assert.Throws<RunnerConfigException>(() => RunnerConfigLoader.Load(path));
     }
+
+    [Fact]
+    public void LoadRejectsUnknownField()
+    {
+        var path = WriteConfig("""{"version":1,"profileId":"p1","stateDirectory":"state","surprise":true}""");
+        Assert.Throws<RunnerConfigException>(() => RunnerConfigLoader.Load(path));
+    }
+
+    [Fact]
+    public void LoadRejectsEmptyExpectedProtocolVersion()
+    {
+        var path = WriteConfig("""{"version":1,"profileId":"p1","stateDirectory":"state","expectedProtocolVersion":""}""");
+        Assert.Throws<RunnerConfigException>(() => RunnerConfigLoader.Load(path));
+    }
+
+    [Fact]
+    public void LoadRejectsNonPositiveExpectedSchemaCount()
+    {
+        var path = WriteConfig("""{"version":1,"profileId":"p1","stateDirectory":"state","expectedSchemaCount":0}""");
+        Assert.Throws<RunnerConfigException>(() => RunnerConfigLoader.Load(path));
+    }
 }

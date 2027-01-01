@@ -46,6 +46,16 @@ public static class RunnerConfigLoader
             root = parsed;
         }
         catch (JsonException exception) { throw new RunnerConfigException("Runner config is not valid JSON: " + exception.Message); }
+        string[] KnownKeys =
+        [
+            "version", "profileId", "stateDirectory", "webSocketEndpoint", "credentialSource",
+            "credentialEnvVar", "credentialFilePath", "requestTimeoutMs", "connectTimeoutMs",
+            "maxReconnectAttempts", "reconnectBackoffMs", "reconnectJitter", "enabledActions",
+            "schemaFilePath", "expectedSchemaCount", "expectedProtocolVersion",
+        ];
+        foreach (var property in root)
+            if (!KnownKeys.Contains(property.Key, StringComparer.Ordinal))
+                throw new RunnerConfigException($"Unknown runner config field '{property.Key}'.");
         if (ReadInt(root, "version", 1) != 1) throw new RunnerConfigException("Unsupported runner config version.");
         var profileId = ReadString(root, "profileId");
         if (string.IsNullOrWhiteSpace(profileId) || !IsSafeProfileId(profileId))
@@ -77,6 +87,10 @@ public static class RunnerConfigLoader
         if (jitter < 0 || jitter > 0.5) throw new RunnerConfigException("reconnectJitter must be between 0 and 0.5.");
         var enabled = (IReadOnlyList<string>?)ReadStringArray(root, "enabledActions") ?? Array.Empty<string>();
         if (enabled.Any(string.IsNullOrWhiteSpace)) throw new RunnerConfigException("enabledActions entries must be non-empty.");
+        if (ReadString(root, "expectedProtocolVersion") is { } expectedProtocolVersion && string.IsNullOrWhiteSpace(expectedProtocolVersion))
+            throw new RunnerConfigException("expectedProtocolVersion must be non-empty when present.");
+        if (ReadNullableInt(root, "expectedSchemaCount") is int expectedSchemaCount && expectedSchemaCount < 1)
+            throw new RunnerConfigException("expectedSchemaCount must be at least 1 when present.");
         return new RunnerConfig
         {
             ProfileId = profileId,

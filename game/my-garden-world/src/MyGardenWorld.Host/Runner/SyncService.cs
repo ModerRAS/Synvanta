@@ -34,6 +34,10 @@ public sealed record SyncReport(
 /// read interfaces; side effects are limited to the local state directory and redacted log.</summary>
 public sealed class SyncService
 {
+    /// <summary>The only protocol/schema contract version this runner accepts. A config
+    /// whose expectedProtocolVersion differs is rejected before any credential or network use.</summary>
+    public const string SupportedProtocolVersion = "mygarden.sync.v1";
+
     private readonly ICredentialProvider _credentials;
     private readonly IGatewayLoginClient _gateway;
     private readonly ILoginArgumentFactory _loginArguments;
@@ -93,6 +97,8 @@ public sealed class SyncService
         GameSessionService? session = null;
         var generation = 0L;
         var loginOutcome = (GameWsRequestOutcome?)null;
+        try
+        {
         for (var attempt = 0; attempt <= config.MaxReconnectAttempts; attempt++)
         {
             if (cancellationToken.IsCancellationRequested) break;
@@ -156,15 +162,31 @@ public sealed class SyncService
             await session.StopAsync().ConfigureAwait(false);
             return new SyncReport(SyncOutcome.TransportFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), "gs.index.login returned a business error: " + decodedLogin.ErrorMessage);
         }
+        if (decodedLogin.SchemaName is not null && !schemas.TryGet(decodedLogin.SchemaName, out _))
+        {
+            await session.StopAsync().ConfigureAwait(false);
+            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), $"gs.index.login response uses unknown schema '{decodedLogin.SchemaName}'.");
+        }
         if (decodedLogin.Value is not JsonObject snapshotValue)
         {
             await session.StopAsync().ConfigureAwait(false);
             return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), "gs.index.login decoded value is not an object.");
         }
 
-        var previous = LoadSyncState(config);
+        SyncState? previous;
+        try { previous = LoadSyncState(config); }
+        catch (InvalidDataException exception)
+        {
+            _log.Write("error", "sync-state-invalid", RunnerLogFields.Of(("profileId", config.ProfileId)));
+            return new SyncReport(SyncOutcome.GateFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), "Sync state is corrupt: " + exception.Message);
+        }
         if (previous is not null && !SessionStartupRules.IsSnapshotUsable(previous.ProfileId, previous.ServerIndex, previous.Generation, config.ProfileId, gateway.LastGsIdx!.Value, generation).Allowed)
+        {
+            // A state bound to another profile/server/generation is not a usable epoch:
+            // discard it and start a fresh epoch for the current generation.
             _log.Write("warn", "sync-snapshot-binding-mismatch", RunnerLogFields.Of(("profileId", config.ProfileId), ("generation", generation.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            previous = null;
+        }
         var snapshot = (JsonObject)snapshotValue.DeepClone();
         var snapshotPaths = snapshot.Count;
 
@@ -173,11 +195,12 @@ public sealed class SyncService
         await session.StopAsync().ConfigureAwait(false);
         if (!lazyOutcome.IsCompleted)
         {
-            var lazyState = new SyncState(config.ProfileId, gateway.LastGsIdx!.Value, generation, previous?.Epoch ?? 0, _timeProvider.GetUtcNow());
-            WriteSnapshot(config, snapshot, lazyState);
+            // A failed lazySync must not persist a reusable baseline: write nothing.
             return new SyncReport(SyncOutcome.TransportFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), "gs.usr.lazySync did not complete: " + lazyOutcome.Status);
         }
         var decodedLazy = decoder.DecodeFrame(lazyOutcome.Response!.Payload);
+        if (decodedLazy.SchemaName is not null && !schemas.TryGet(decodedLazy.SchemaName, out _))
+            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), $"gs.usr.lazySync response uses unknown schema '{decodedLazy.SchemaName}'.");
         if (IsBusinessError(decodedLazy))
             return new SyncReport(SyncOutcome.TransportFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), "gs.usr.lazySync returned a business error: " + decodedLazy.ErrorMessage);
         var warnings = new List<string>();
@@ -209,9 +232,14 @@ public sealed class SyncService
             return new SyncReport(SyncOutcome.Success, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, applied, skipped, warnings, audit.Reason);
         }
         warnings.Add("lazy-sync-decoded-not-object");
-        var finalState = new SyncState(config.ProfileId, gateway.LastGsIdx!.Value, generation, previous?.Epoch ?? 0, _timeProvider.GetUtcNow());
-        WriteSnapshot(config, snapshot, finalState);
-        return new SyncReport(SyncOutcome.Success, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, warnings, "lazy-sync-merge-ok");
+        return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, warnings, "gs.usr.lazySync decoded value is not an object.");
+        }
+        finally
+        {
+            // Every exit path after a connection attempt (including BuildLoginArgument and
+            // DecodeFrame exceptions) stops the session; StopAsync is idempotent.
+            if (session is not null) await session.StopAsync().ConfigureAwait(false);
+        }
     }
 
     private static bool IsBusinessError(DecodedProtocolResponse decoded) => decoded.ErrorMessage is not null && decoded.ErrorMessage != "0";
@@ -226,12 +254,12 @@ public sealed class SyncService
 
     private static ProtocolSchemaSet LoadSchemas(RunnerConfig config)
     {
-        if (config.SchemaFilePath is null)
-        {
-            if (config.ExpectedProtocolVersion is not null || config.ExpectedSchemaCount is not null)
-                throw new RunnerSchemaException("Schema gate requires schemaFilePath when expectedProtocolVersion or expectedSchemaCount is set.");
-            return new ProtocolSchemaSet(new Dictionary<string, ProtocolSchema>(StringComparer.Ordinal));
-        }
+        // The gate is mandatory and runs before any credential or network use: the runner
+        // accepts exactly one protocol/schema contract, compiled from a schema file.
+        if (config.ExpectedProtocolVersion != SupportedProtocolVersion)
+            throw new RunnerSchemaException($"Protocol version gate: expectedProtocolVersion '{config.ExpectedProtocolVersion ?? "(unset)"}' does not match supported '{SupportedProtocolVersion}'.");
+        if (string.IsNullOrWhiteSpace(config.SchemaFilePath))
+            throw new RunnerSchemaException("Schema gate requires schemaFilePath; uncompiled schemas are not accepted.");
         string text;
         try { text = File.ReadAllText(config.SchemaFilePath, System.Text.Encoding.UTF8); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
@@ -246,34 +274,39 @@ public sealed class SyncService
     private sealed record SyncState(string ProfileId, int ServerIndex, long Generation, long Epoch, DateTimeOffset LastSyncUtc);
 
     private static string SnapshotPath(RunnerConfig config) => Path.Combine(config.StateDirectory, "snapshot-" + config.ProfileId + ".json");
-    private static string SyncStatePath(RunnerConfig config) => Path.Combine(config.StateDirectory, "sync-state.json");
+    private static string SyncStatePath(RunnerConfig config) => Path.Combine(config.StateDirectory, "sync-state-" + config.ProfileId + ".json");
 
     private static SyncState? LoadSyncState(RunnerConfig config)
     {
         var path = SyncStatePath(config);
         if (!File.Exists(path)) return null;
+        JsonObject root;
         try
         {
-            var root = JsonNode.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8)) as JsonObject;
-            if (root is null) return null;
-            return new SyncState(
-                root["profileId"]?.GetValue<string>() ?? string.Empty,
-                root["serverIndex"]?.GetValue<int>() ?? 0,
-                root["generation"]?.GetValue<long>() ?? 0,
-                root["epoch"]?.GetValue<long>() ?? 0,
-                root["lastSyncUtc"]?.GetValue<DateTimeOffset>() ?? DateTimeOffset.MinValue);
+            root = JsonNode.Parse(File.ReadAllText(path, System.Text.Encoding.UTF8)) as JsonObject
+                ?? throw new InvalidDataException($"Sync state '{path}' root must be a JSON object.");
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
-        { return null; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        { throw new InvalidDataException($"Sync state '{path}' cannot be read.", exception); }
+        try
+        {
+            var profileId = root["profileId"]?.GetValue<string>();
+            var serverIndex = root["serverIndex"]?.GetValue<int>();
+            var generation = root["generation"]?.GetValue<long>();
+            var epoch = root["epoch"]?.GetValue<long>();
+            var lastSyncUtc = root["lastSyncUtc"]?.GetValue<DateTimeOffset>();
+            if (string.IsNullOrWhiteSpace(profileId) || serverIndex is null || generation is null || epoch is null || lastSyncUtc is null)
+                throw new InvalidDataException($"Sync state '{path}' is missing required fields.");
+            return new SyncState(profileId, serverIndex.Value, generation.Value, epoch.Value, lastSyncUtc.Value);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or FormatException or InvalidDataException)
+        { throw new InvalidDataException($"Sync state '{path}' is malformed.", exception); }
     }
 
     private static void WriteSnapshot(RunnerConfig config, JsonObject snapshot, SyncState state)
     {
         Directory.CreateDirectory(config.StateDirectory);
-        var snapshotPath = SnapshotPath(config);
-        var tempSnapshot = snapshotPath + ".tmp";
-        File.WriteAllText(tempSnapshot, snapshot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), System.Text.Encoding.UTF8);
-        File.Move(tempSnapshot, snapshotPath, overwrite: true);
+        WriteAllTextDurable(SnapshotPath(config), snapshot.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         var stateObject = new JsonObject
         {
             ["profileId"] = state.ProfileId,
@@ -282,10 +315,22 @@ public sealed class SyncService
             ["epoch"] = state.Epoch,
             ["lastSyncUtc"] = state.LastSyncUtc,
         };
-        var statePath = SyncStatePath(config);
-        var tempState = statePath + ".tmp";
-        File.WriteAllText(tempState, stateObject.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), System.Text.Encoding.UTF8);
-        File.Move(tempState, statePath, overwrite: true);
+        WriteAllTextDurable(SyncStatePath(config), stateObject.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private static void WriteAllTextDurable(string path, string text)
+    {
+        var tempPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        {
+            using (var writer = new StreamWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write(text);
+                writer.Flush();
+            }
+            stream.Flush(flushToDisk: true);
+        }
+        File.Move(tempPath, path, overwrite: true);
     }
 }
 

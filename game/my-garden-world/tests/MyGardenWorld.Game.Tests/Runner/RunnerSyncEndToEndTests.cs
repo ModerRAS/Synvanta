@@ -57,6 +57,7 @@ public sealed class RunnerSyncEndToEndTests : IDisposable
             WebSocketEndpoint = server.Endpoint,
             SchemaFilePath = schemaPath,
             ExpectedSchemaCount = useSchemaFile ? 2 : null,
+            ExpectedProtocolVersion = SyncService.SupportedProtocolVersion,
             RequestTimeoutMs = requestTimeoutMs,
             MaxReconnectAttempts = maxReconnectAttempts,
             ReconnectBackoffMs = backoff ?? new[] { 0 },
@@ -108,14 +109,16 @@ public sealed class RunnerSyncEndToEndTests : IDisposable
     }
 
     [Fact]
-    public async Task SyncTimesOutWhenLazySyncIsLateAndKeepsSnapshot()
+    public async Task SyncTimesOutWhenLazySyncIsLateAndWritesNoSnapshot()
     {
         var server = new FakeGameWebSocketServer(lazySyncDelay: TimeSpan.FromSeconds(3));
         _servers.Add(server);
         var gateway = new FakeGateway { Endpoint = server.Endpoint };
         var report = await MakeService(gateway, new CollectingRunnerLog()).SyncAsync(MakeConfig(server, requestTimeoutMs: 1000), CancellationToken.None);
         Assert.Equal(SyncOutcome.TransportFailed, report.Outcome);
-        Assert.True(File.Exists(Path.Combine(_stateDirectory, "snapshot-test-profile.json")));
+        // A failed sync must not write a reusable baseline or sync-state.
+        Assert.False(File.Exists(Path.Combine(_stateDirectory, "snapshot-test-profile.json")));
+        Assert.False(File.Exists(Path.Combine(_stateDirectory, "sync-state-test-profile.json")));
     }
 
     [Fact]
@@ -171,5 +174,106 @@ public sealed class RunnerSyncEndToEndTests : IDisposable
         Assert.Equal(GameWsRequestStatus.Disconnected, afterStop.Status);
         Assert.Single(server.Received);
         await session.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task SyncRejectsMissingSchemaFileBeforeAnyNetwork()
+    {
+        var server = new FakeGameWebSocketServer();
+        _servers.Add(server);
+        var gateway = new FakeGateway { Endpoint = server.Endpoint };
+        var report = await MakeService(gateway, new CollectingRunnerLog()).SyncAsync(MakeConfig(server, useSchemaFile: false), CancellationToken.None);
+        Assert.Equal(SyncOutcome.UnsupportedSchema, report.Outcome);
+        Assert.Equal(0, gateway.Logins);
+        Assert.Empty(server.Received);
+    }
+
+    [Fact]
+    public async Task SyncRejectsProtocolVersionMismatchBeforeAnyNetwork()
+    {
+        var server = new FakeGameWebSocketServer();
+        _servers.Add(server);
+        var gateway = new FakeGateway { Endpoint = server.Endpoint };
+        var config = MakeConfig(server) with { ExpectedProtocolVersion = "mygarden.sync.v999" };
+        var report = await MakeService(gateway, new CollectingRunnerLog()).SyncAsync(config, CancellationToken.None);
+        Assert.Equal(SyncOutcome.UnsupportedSchema, report.Outcome);
+        Assert.Equal(0, gateway.Logins);
+        Assert.Empty(server.Received);
+    }
+
+    [Fact]
+    public async Task SyncRejectsUnknownLoginSchemaAndWritesNothing()
+    {
+        var server = new FakeGameWebSocketServer { LoginSchema = "G.Unknown" };
+        _servers.Add(server);
+        var gateway = new FakeGateway { Endpoint = server.Endpoint };
+        var report = await MakeService(gateway, new CollectingRunnerLog()).SyncAsync(MakeConfig(server), CancellationToken.None);
+        Assert.Equal(SyncOutcome.UnsupportedSchema, report.Outcome);
+        Assert.False(File.Exists(Path.Combine(_stateDirectory, "snapshot-test-profile.json")));
+    }
+
+    [Fact]
+    public async Task SyncRejectsNonObjectLazySyncAndWritesNothing()
+    {
+        var server = new FakeGameWebSocketServer { LazySyncOverride = new JsonArray(1, 2) };
+        _servers.Add(server);
+        var gateway = new FakeGateway { Endpoint = server.Endpoint };
+        var report = await MakeService(gateway, new CollectingRunnerLog()).SyncAsync(MakeConfig(server), CancellationToken.None);
+        Assert.Equal(SyncOutcome.UnsupportedSchema, report.Outcome);
+        Assert.False(File.Exists(Path.Combine(_stateDirectory, "snapshot-test-profile.json")));
+    }
+
+    [Fact]
+    public async Task SyncRejectsCorruptSyncStateAsGateFailure()
+    {
+        var server = new FakeGameWebSocketServer();
+        _servers.Add(server);
+        var gateway = new FakeGateway { Endpoint = server.Endpoint };
+        Directory.CreateDirectory(_stateDirectory);
+        File.WriteAllText(Path.Combine(_stateDirectory, "sync-state-test-profile.json"), "{ not json");
+        var report = await MakeService(gateway, new CollectingRunnerLog()).SyncAsync(MakeConfig(server), CancellationToken.None);
+        Assert.Equal(SyncOutcome.GateFailed, report.Outcome);
+    }
+
+    [Fact]
+    public async Task StopDuringInFlightRequestBlocksWaitingRequest()
+    {
+        var server = new FakeGameWebSocketServer(lazySyncDelay: TimeSpan.FromSeconds(5));
+        _servers.Add(server);
+        var session = new GameSessionService(new RunnerConfig { ProfileId = "test-profile", StateDirectory = _stateDirectory, RequestTimeoutMs = 30000 }, new CollectingRunnerLog());
+        await session.ConnectAsync(server.Endpoint, CancellationToken.None);
+        var inFlight = session.RequestAsync("gs.usr.lazySync", new JsonObject(), "gateway-token", CancellationToken.None).AsTask();
+        await Task.Delay(300);
+        var waiting = session.RequestAsync("gs.usr.lazySync", new JsonObject(), "gateway-token", CancellationToken.None).AsTask();
+        await Task.Delay(100);
+        await session.StopAsync();
+        var waitingOutcome = await waiting.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(GameWsRequestStatus.Disconnected, waitingOutcome.Status);
+        Assert.True(session.IsStopped);
+        await session.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task BuildLoginArgumentFailureStopsSessionAndWritesNothing()
+    {
+        var server = new FakeGameWebSocketServer();
+        _servers.Add(server);
+        var gateway = new FakeGateway { Endpoint = server.Endpoint };
+        var service = new SyncService(
+            new EnvironmentCredentialProvider("MGW_TEST_CREDENTIAL", _ => "test-secret"),
+            gateway,
+            new ThrowingLoginArguments(),
+            new CollectingRunnerLog(),
+            TimeProvider.System,
+            new Random(42));
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await service.SyncAsync(MakeConfig(server), CancellationToken.None));
+        Assert.Equal(1, gateway.Logins);
+        Assert.False(File.Exists(Path.Combine(_stateDirectory, "snapshot-test-profile.json")));
+    }
+
+    private sealed class ThrowingLoginArguments : ILoginArgumentFactory
+    {
+        public JsonNode BuildLoginArgument(string profileId, int serverIndex, GatewayLoginResult gateway)
+            => throw new InvalidOperationException("login argument factory failed");
     }
 }

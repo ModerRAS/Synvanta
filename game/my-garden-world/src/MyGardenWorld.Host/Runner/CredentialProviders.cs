@@ -1,4 +1,4 @@
-﻿using System.Security.Cryptography;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace MyGardenWorld.Host;
@@ -15,6 +15,9 @@ public interface ICredentialProvider
     ValueTask<AccountCredential> LoadAsync(string profileId, CancellationToken cancellationToken);
 }
 
+/// <summary>Correlation-only fingerprint: the first 12 hex characters of the SHA-256 of the
+/// secret. It exists for log correlation only and must never be used for authentication or
+/// identity decisions.</summary>
 public static class CredentialFingerprint
 {
     public static string Compute(string secret)
@@ -53,6 +56,7 @@ public sealed class DpapiFileCredentialProvider : ICredentialProvider
 {
     private static readonly byte[] Magic = "MGW1"u8.ToArray();
     private readonly string _filePath;
+    private readonly object _storeGate = new();
 
     public DpapiFileCredentialProvider(string filePath)
     {
@@ -77,8 +81,11 @@ public sealed class DpapiFileCredentialProvider : ICredentialProvider
         }
         catch (Exception exception) when (exception is CryptographicException or FormatException)
         { throw new CredentialUnavailableException($"Credential file '{_filePath}' cannot be unprotected for profile '{profileId}'.", exception); }
-        var secret = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(plain);
-        Array.Clear(plain, 0, plain.Length);
+        string secret;
+        try { secret = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(plain); }
+        catch (DecoderFallbackException exception)
+        { throw new CredentialUnavailableException($"Credential file '{_filePath}' does not decode as strict UTF-8.", exception); }
+        finally { Array.Clear(plain, 0, plain.Length); }
         if (string.IsNullOrEmpty(secret)) throw new CredentialUnavailableException("Protected credential file is empty.");
         return new AccountCredential(secret, CredentialFingerprint.Compute(secret), "dpapi-file");
     }
@@ -95,9 +102,16 @@ public sealed class DpapiFileCredentialProvider : ICredentialProvider
             var bytes = Magic.Concat(protectedBytes).ToArray();
             var directory = Path.GetDirectoryName(Path.GetFullPath(_filePath));
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            var tempPath = _filePath + ".tmp";
-            File.WriteAllBytes(tempPath, bytes);
-            File.Move(tempPath, _filePath, overwrite: true);
+            lock (_storeGate)
+            {
+                var tempPath = _filePath + ".tmp-" + Guid.NewGuid().ToString("N");
+                using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush(flushToDisk: true);
+                }
+                File.Move(tempPath, _filePath, overwrite: true);
+            }
         }
         finally { Array.Clear(plain, 0, plain.Length); }
     }

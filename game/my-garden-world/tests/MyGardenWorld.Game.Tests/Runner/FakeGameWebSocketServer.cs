@@ -32,6 +32,7 @@ public sealed class FakeGameWebSocketServer : IAsyncDisposable
     public JsonObject LoginValue { get; set; } = new() { ["0"] = "Garden", ["1"] = 3 };
     public string LoginSchema { get; set; } = "G.TestSnapshot";
     public JsonObject LazySyncValue { get; set; } = new() { ["0"] = "Garden2", ["1"] = 4 };
+    public JsonNode? LazySyncOverride { get; set; }
     public string LazySyncSchema { get; set; } = "G.TestSync";
 
     public FakeGameWebSocketServer(bool dropFirstLogin = false, bool duplicateLazySync = false, TimeSpan? lazySyncDelay = null, bool malformedFirst = false)
@@ -219,7 +220,7 @@ public sealed class FakeGameWebSocketServer : IAsyncDisposable
         var envelopeOut = new JsonObject
         {
             ["k"] = key,
-            ["v"] = iface == "gs.index.login" ? LoginValue.DeepClone() : LazySyncValue.DeepClone(),
+            ["v"] = iface == "gs.index.login" ? LoginValue.DeepClone() : LazySyncOverride?.DeepClone() ?? LazySyncValue.DeepClone(),
             ["d"] = GameTextCodec.Encode(iface == "gs.index.login" ? LoginSchema : LazySyncSchema),
             ["m"] = 0,
             ["r"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),

@@ -22,7 +22,10 @@ public static class RunnerCommandLine
     public static readonly string HelpText = """
         Usage: MyGardenWorld.Console sync <config.json>
                MyGardenWorld.Console run <config.json>
-        sync: read-only login + initial snapshot + lazySync (no game writes).
+        sync: read-only login + initial snapshot + lazySync (no game writes). HARNESS ONLY:
+              the production gateway/login-argument clients are unverified and always throw
+              ProtocolGapException (exit 4), so sync cannot connect to the real game;
+              it is exercised only against a fake WebSocket server.
         run:  gated action loop (Phase 1: fail-closed, never connects).
         Exit codes: 0 success, 1 usage, 2 config/IO, 3 gate refusal, 4 protocol gap,
         5 unsupported schema/version, 6 single instance, 7 transport, 130 cancelled.

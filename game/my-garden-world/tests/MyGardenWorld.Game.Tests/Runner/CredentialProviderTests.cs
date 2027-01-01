@@ -51,4 +51,30 @@ public sealed class CredentialProviderTests : IDisposable
         var provider = new DpapiFileCredentialProvider(Path.Combine(_directory, "missing.bin"));
         await Assert.ThrowsAsync<CredentialUnavailableException>(() => provider.LoadAsync("p1", CancellationToken.None).AsTask());
     }
+
+    [Fact]
+    public async Task DpapiFileProviderRejectsCorruptPayload()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("DPAPI is Windows-only.");
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "corrupt.bin");
+        File.WriteAllBytes(path, "MGW1not-a-real-protected-blob"u8.ToArray());
+        var provider = new DpapiFileCredentialProvider(path);
+        await Assert.ThrowsAsync<CredentialUnavailableException>(() => provider.LoadAsync("p1", CancellationToken.None).AsTask());
+    }
+
+    [Fact]
+    public async Task DpapiFileProviderConcurrentStoresLeaveOneLoadableSecret()
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Skip("DPAPI is Windows-only.");
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "concurrent.bin");
+        var provider = new DpapiFileCredentialProvider(path);
+        var secrets = Enumerable.Range(0, 8).Select(i => "secret-" + i).ToArray();
+        Parallel.ForEach(secrets, secret => provider.Store("p1", secret));
+        var loaded = await provider.LoadAsync("p1", CancellationToken.None);
+        Assert.Contains(loaded.Secret, secrets);
+    }
 }

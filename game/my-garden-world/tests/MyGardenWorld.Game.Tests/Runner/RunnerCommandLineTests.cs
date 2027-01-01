@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MyGardenWorld.Host;
 using Xunit;
 
@@ -73,7 +74,15 @@ public sealed class RunnerCommandLineTests : IDisposable
     [Fact]
     public async Task SyncWithUnverifiedGatewayReportsProtocolGap()
     {
+        var schemaPath = Path.Combine(_directory, "schemas.js");
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(schemaPath, "mo.DS.setSingle(\"G.TestSnapshot\", {name:0});");
         var path = WriteConfig();
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        config["schemaFilePath"] = schemaPath;
+        config["expectedSchemaCount"] = 1;
+        config["expectedProtocolVersion"] = SyncService.SupportedProtocolVersion;
+        File.WriteAllText(path, config.ToJsonString());
         Environment.SetEnvironmentVariable("MGW_CLI_TEST", "cli-test-secret");
         try
         {
