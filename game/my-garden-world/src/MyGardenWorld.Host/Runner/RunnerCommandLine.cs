@@ -89,6 +89,13 @@ public static class RunnerCommandLine
             stderr.WriteLine("protocol gap: " + exception.Message);
             return ExitProtocolGap;
         }
+        catch (Exception exception) when (exception is FormatException or System.Text.Json.JsonException)
+        {
+            // Defense in depth: SyncService already maps decode failures to UnsupportedSchema;
+            // any residual decode-shape exception is a controlled exit 5, never a stack trace.
+            stderr.WriteLine("unsupported schema: response could not be decoded.");
+            return ExitUnsupportedSchema;
+        }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             log.Write("info", "sync-cancelled", RunnerLogFields.Of(("profileId", config.ProfileId)));

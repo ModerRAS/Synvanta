@@ -93,4 +93,35 @@ public sealed class RunnerCommandLineTests : IDisposable
             Environment.SetEnvironmentVariable("MGW_CLI_TEST", null);
         }
     }
+
+    [Fact]
+    public async Task SyncFailureIsControlledExitWithoutStackTraceOrSecret()
+    {
+        var schemaPath = Path.Combine(_directory, "schemas.js");
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(schemaPath, "mo.DS.setSingle(\"G.TestSnapshot\", {name:0});");
+        var path = WriteConfig();
+        var config = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        config["schemaFilePath"] = schemaPath;
+        config["expectedSchemaCount"] = 1;
+        config["expectedProtocolVersion"] = SyncService.SupportedProtocolVersion;
+        File.WriteAllText(path, config.ToJsonString());
+        Environment.SetEnvironmentVariable("MGW_CLI_TEST", "cli-test-secret");
+        try
+        {
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            var exitCode = await RunnerCommandLine.RunAsync(new[] { "sync", path }, stdout, stderr);
+            Assert.Equal(4, exitCode);
+            Assert.Contains("protocol gap", stderr.ToString(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("StackTrace", stderr.ToString());
+            Assert.DoesNotContain(" at MyGardenWorld", stderr.ToString());
+            Assert.DoesNotContain("cli-test-secret", stderr.ToString());
+            Assert.DoesNotContain("cli-test-secret", stdout.ToString());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("MGW_CLI_TEST", null);
+        }
+    }
 }

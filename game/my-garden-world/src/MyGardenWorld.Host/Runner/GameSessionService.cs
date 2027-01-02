@@ -22,6 +22,7 @@ public sealed class GameSessionService : IAsyncDisposable
     private GameWebSocketConnection? _connection;
     private GameWsRequestSession? _session;
     private volatile bool _stopped;
+    private Task? _stopTask;
     private long _generation;
 
     public GameSessionService(RunnerConfig config, IRunnerLog log, TimeProvider? timeProvider = null)
@@ -94,11 +95,22 @@ public sealed class GameSessionService : IAsyncDisposable
 
     public async ValueTask StopAsync()
     {
+        Task stopTask;
         lock (_flagLock)
         {
-            if (_stopped) return;
-            _stopped = true;
+            if (_stopTask is not null) { stopTask = _stopTask; }
+            else
+            {
+                _stopped = true;
+                stopTask = DoStopAsync();
+                _stopTask = stopTask;
+            }
         }
+        await stopTask.ConfigureAwait(false);
+    }
+
+    private async Task DoStopAsync()
+    {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {

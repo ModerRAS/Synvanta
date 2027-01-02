@@ -156,16 +156,22 @@ public sealed class SyncService
         }
 
         var decoder = new ProtocolResponseDecoder(schemas);
-        var decodedLogin = decoder.DecodeFrame(loginOutcome.Response!.Payload);
+        DecodedProtocolResponse decodedLogin;
+        try { decodedLogin = decoder.DecodeFrame(loginOutcome.Response!.Payload); }
+        catch (Exception exception) when (exception is FormatException or JsonException or InvalidOperationException)
+        {
+            await session.StopAsync().ConfigureAwait(false);
+            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), "gs.index.login response could not be decoded: " + exception.Message);
+        }
         if (IsBusinessError(decodedLogin))
         {
             await session.StopAsync().ConfigureAwait(false);
             return new SyncReport(SyncOutcome.TransportFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), "gs.index.login returned a business error: " + decodedLogin.ErrorMessage);
         }
-        if (decodedLogin.SchemaName is not null && !schemas.TryGet(decodedLogin.SchemaName, out _))
+        if (decodedLogin.SchemaName is null || !schemas.TryGet(decodedLogin.SchemaName, out _))
         {
             await session.StopAsync().ConfigureAwait(false);
-            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), $"gs.index.login response uses unknown schema '{decodedLogin.SchemaName}'.");
+            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, 0, 0, 0, Array.Empty<string>(), decodedLogin.SchemaName is null ? "gs.index.login response is missing a schema (d)." : $"gs.index.login response uses unknown schema '{decodedLogin.SchemaName}'.");
         }
         if (decodedLogin.Value is not JsonObject snapshotValue)
         {
@@ -198,9 +204,15 @@ public sealed class SyncService
             // A failed lazySync must not persist a reusable baseline: write nothing.
             return new SyncReport(SyncOutcome.TransportFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), "gs.usr.lazySync did not complete: " + lazyOutcome.Status);
         }
-        var decodedLazy = decoder.DecodeFrame(lazyOutcome.Response!.Payload);
-        if (decodedLazy.SchemaName is not null && !schemas.TryGet(decodedLazy.SchemaName, out _))
-            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), $"gs.usr.lazySync response uses unknown schema '{decodedLazy.SchemaName}'.");
+        DecodedProtocolResponse decodedLazy;
+        try { decodedLazy = decoder.DecodeFrame(lazyOutcome.Response!.Payload); }
+        catch (Exception exception) when (exception is FormatException or JsonException or InvalidOperationException)
+        {
+            await session.StopAsync().ConfigureAwait(false);
+            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), "gs.usr.lazySync response could not be decoded: " + exception.Message);
+        }
+        if (decodedLazy.SchemaName is null || !schemas.TryGet(decodedLazy.SchemaName, out _))
+            return new SyncReport(SyncOutcome.UnsupportedSchema, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), decodedLazy.SchemaName is null ? "gs.usr.lazySync response is missing a schema (d)." : $"gs.usr.lazySync response uses unknown schema '{decodedLazy.SchemaName}'.");
         if (IsBusinessError(decodedLazy))
             return new SyncReport(SyncOutcome.TransportFailed, config.ProfileId, gateway.LastGsIdx, generation, requestsSent, 0, unknownIntents, snapshotPaths, 0, 0, Array.Empty<string>(), "gs.usr.lazySync returned a business error: " + decodedLazy.ErrorMessage);
         var warnings = new List<string>();

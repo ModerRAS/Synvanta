@@ -34,6 +34,11 @@ public sealed class FakeGameWebSocketServer : IAsyncDisposable
     public JsonObject LazySyncValue { get; set; } = new() { ["0"] = "Garden2", ["1"] = 4 };
     public JsonNode? LazySyncOverride { get; set; }
     public string LazySyncSchema { get; set; } = "G.TestSync";
+    // Raw JSON text for the response envelope's d field. Null keeps the normal encoded schema;
+    // empty omits d entirely; any other text is parsed and sent verbatim (null, number, string,
+    // malformed integer array, ...).
+    public string? LoginDRawJson { get; set; }
+    public string? LazySyncDRawJson { get; set; }
 
     public FakeGameWebSocketServer(bool dropFirstLogin = false, bool duplicateLazySync = false, TimeSpan? lazySyncDelay = null, bool malformedFirst = false)
     {
@@ -221,11 +226,17 @@ public sealed class FakeGameWebSocketServer : IAsyncDisposable
         {
             ["k"] = key,
             ["v"] = iface == "gs.index.login" ? LoginValue.DeepClone() : LazySyncOverride?.DeepClone() ?? LazySyncValue.DeepClone(),
-            ["d"] = GameTextCodec.Encode(iface == "gs.index.login" ? LoginSchema : LazySyncSchema),
             ["m"] = 0,
             ["r"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             ["t"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         };
+        var dRaw = iface == "gs.index.login" ? LoginDRawJson : LazySyncDRawJson;
+        if (dRaw is not null)
+        {
+            if (dRaw.Length > 0) envelopeOut["d"] = JsonNode.Parse(dRaw);
+            // empty raw omits d entirely
+        }
+        else envelopeOut["d"] = GameTextCodec.Encode(iface == "gs.index.login" ? LoginSchema : LazySyncSchema);
         var responseText = new JsonObject { ["e"] = "response", ["d"] = envelopeOut }.ToJsonString();
         if (iface == "gs.usr.lazySync" && Interlocked.Exchange(ref _duplicateLazySync, 0) == 1)
             return new[] { responseText, responseText };

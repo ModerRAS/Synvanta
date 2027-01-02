@@ -19,6 +19,11 @@
 
 - 解码所依赖的 schema：仅当 schema 文件已编译且 `expectedProtocolVersion` 恰为 `mygarden.sync.v1` 时才放行；未知 schema、非对象解码值一律 `UnsupportedSchema`，不写快照。
 
+## 接口与 schema 的绑定（未实现、未证实）
+
+- 当前校验仅为 `ProtocolSchemaSet.TryGet`：响应 `d` 解码出的 schema 只要已编译即通过，**未实现接口→预期 schema 的绑定**。例如 `gs.index.login` 响应若声明 `gs.usr.lazySync` 的 schema 也会通过；每接口预期 schema 名/形状仍无证据，保持 **blocked**。不得宣称已完全校验“未知/错 schema”，只校验“未编译 schema”与 `d` 缺失/畸形。
+- 同样，`d` 缺失、null、非字符串或空串时 `SchemaName` 为 null，一律按 `UnsupportedSchema` 拒绝、零写；畸形 `d`（`GameTextCodec.Decode` 抛 `FormatException` 等）映射为受控 `UnsupportedSchema`，不崩溃。
+
 ## `lastGsIdx`
 
 - 区服索引取自网关登录返回的 `acc.lastGsIdx`；缺失或非正数必须拒绝启动，不得以默认 730 猜测。
